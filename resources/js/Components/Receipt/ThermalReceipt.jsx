@@ -88,8 +88,12 @@ export default function ThermalReceipt({
 
     return (
         <div
-            className="thermal-receipt font-mono text-xs leading-tight"
-            style={{ width: `${widthMm}mm`, padding: is58 ? "2mm" : "4mm" }}
+            className="thermal-receipt bg-white font-mono text-xs leading-tight text-black [&_*]:text-black"
+            style={{
+                width: `${widthMm}mm`,
+                padding: is58 ? "2mm" : "4mm",
+                colorScheme: "light",
+            }}
         >
             {/* Store Header */}
             {/* Header Profil Toko, tiap elemen bisa disembunyikan */}
@@ -158,7 +162,7 @@ export default function ThermalReceipt({
                             )}
                             {Number(item.discount_total || 0) > 0 &&
                                 baseUnitPrice > unitPrice && (
-                                    <div className="flex justify-between text-[10px] text-slate-500">
+                                    <div className="flex justify-between text-[10px] text-black">
                                         <span>
                                             Promo:{" "}
                                             {item.pricing_group_label ||
@@ -274,7 +278,7 @@ export default function ThermalReceipt({
                         src={route("transactions.qr", transaction.invoice)}
                         alt="QRIS"
                         style={{ width: is58 ? "42mm" : "48mm" }}
-                        className="mx-auto"
+                        className="mx-auto bg-white"
                     />
                     <p className="text-xs">{formatCurrency(total)}</p>
                     <p className="text-[10px]">Pembayaran Non Tunai</p>

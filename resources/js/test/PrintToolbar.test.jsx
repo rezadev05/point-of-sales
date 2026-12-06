@@ -51,6 +51,30 @@ describe('PrintToolbar', () => {
         expect(screen.queryByRole('link', { name: /Unduh QR QRIS/ })).not.toBeInTheDocument();
     });
 
+    it('urutan tombol Bluetooth, PDF, Unduh QRIS, lalu Share', () => {
+        render(
+            <PrintToolbar
+                {...baseProps}
+                printMode="thermal58"
+                canDownloadQris
+            />,
+        );
+
+        const controls = [
+            screen.getByRole('button', { name: /Bluetooth 58mm/ }),
+            screen.getByRole('link', { name: /PDF Struk 58mm/ }),
+            screen.getByRole('link', { name: /Unduh QR QRIS/ }),
+            screen.getByRole('button', { name: /Share/ }),
+        ];
+
+        controls.slice(0, -1).forEach((control, index) => {
+            expect(
+                control.compareDocumentPosition(controls[index + 1]) &
+                    Node.DOCUMENT_POSITION_FOLLOWING,
+            ).toBeTruthy();
+        });
+    });
+
     it('teks Share memuat nama outlet, sosmed, dan link invoice', () => {
         const writeText = vi.fn();
         Object.defineProperty(navigator, 'clipboard', {

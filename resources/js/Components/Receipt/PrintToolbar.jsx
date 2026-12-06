@@ -97,6 +97,21 @@ export default function PrintToolbar({
                     </Button>
                 </div>
 
+                {onBluetoothPrint && printMode !== "shipping" && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={onBluetoothPrint}
+                        disabled={bluetoothPrinting}
+                        className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
+                    >
+                        <IconBluetooth size={18} />
+                        {bluetoothPrinting
+                            ? "Mengirim…"
+                            : `Bluetooth ${printMode === "thermal58" ? "58mm" : printMode === "thermal80" ? "80mm" : bluetoothPaperSize}`}
+                    </Button>
+                )}
+
                 {printMode === "invoice" && (
                     <a
                         href={route("pdf.transactions.invoice", transaction.invoice)}
@@ -134,21 +149,6 @@ export default function PrintToolbar({
                         <IconPrinter size={18} />
                         PDF Resi
                     </a>
-                )}
-
-                {onBluetoothPrint && printMode !== "shipping" && (
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={onBluetoothPrint}
-                        disabled={bluetoothPrinting}
-                        className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                    >
-                        <IconBluetooth size={18} />
-                        {bluetoothPrinting
-                            ? "Mengirim…"
-                            : `Bluetooth ${printMode === "thermal58" ? "58mm" : printMode === "thermal80" ? "80mm" : bluetoothPaperSize}`}
-                    </Button>
                 )}
 
                 {showPaymentLink && (
