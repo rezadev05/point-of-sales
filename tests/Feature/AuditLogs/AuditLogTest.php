@@ -200,6 +200,7 @@ class AuditLogTest extends TestCase
             'account_number' => '1234567890',
             'account_name' => 'PT Audit',
             'is_active' => true,
+            'current_password' => 'password',
         ])->assertRedirect(route('settings.bank-accounts.index'));
 
         $bankAudit = AuditLog::query()
@@ -294,7 +295,7 @@ class AuditLogTest extends TestCase
         ]);
 
         $this->withSession($this->recentlyConfirmedSession())->actingAs($user)
-            ->patch(route('transactions.confirm-payment', $transaction))
+            ->patch(route('transactions.confirm-payment', $transaction), ['current_password' => 'password'])
             ->assertRedirect();
 
         $this->assertDatabaseHas('audit_logs', [

@@ -12,6 +12,7 @@ import Textarea from "@/Components/UI/Textarea";
 import { useAuthorization } from "@/Utils/authorization";
 import { IconBuildingStore, IconBuildingWarehouse, IconCheck, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 const emptyForm = { name: "", code: "", address: "", phone: "", email: "", is_active: true, is_sales_enabled: true, warehouse_name: "", warehouse_code: "" };
 
@@ -24,6 +25,7 @@ export default function Outlets({ outlets = [] }) {
     const [confirming, setConfirming] = useState(null);
     const [form, setForm] = useState(emptyForm);
     const [errors, setErrors] = useState({});
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
     const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
 
     useEffect(() => {
@@ -33,16 +35,37 @@ export default function Outlets({ outlets = [] }) {
 
     const submit = (event) => {
         event.preventDefault();
-        const action = editing
-            ? router.put(route("settings.outlets.update", editing.id), form, {
-                onError: setErrors,
-                onSuccess: () => { setShowForm(false); setEditing(null); setForm(emptyForm); },
-            })
-            : router.post(route("settings.outlets.store"), form, {
-            onError: setErrors,
-            onSuccess: () => { setShowForm(false); setForm(emptyForm); },
-        });
-        return action;
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                const payload = { ...form, current_password: password };
+                const options = makeCallbacks({
+                    onError: (formErrors) => {
+                        if (!formErrors?.current_password) {
+                            setErrors(formErrors);
+                        }
+                    },
+                    onSuccess: () => {
+                        setShowForm(false);
+                        setEditing(null);
+                        setForm(emptyForm);
+                    },
+                });
+                if (editing) {
+                    router.put(
+                        route("settings.outlets.update", editing.id),
+                        payload,
+                        options
+                    );
+                } else {
+                    router.post(route("settings.outlets.store"), payload, options);
+                }
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan outlet.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     const openEdit = (outlet) => {
@@ -53,8 +76,20 @@ export default function Outlets({ outlets = [] }) {
     };
 
     const handleDelete = () => {
-        router.delete(route("settings.outlets.destroy", confirming.id));
+        const outlet = confirming;
         setConfirming(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.delete(route("settings.outlets.destroy", outlet.id), {
+                    data: { current_password: password },
+                    ...makeCallbacks(),
+                }),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menghapus outlet ini.",
+                confirmLabel: "Konfirmasi & Hapus",
+            }
+        );
     };
 
     return (
@@ -154,6 +189,7 @@ export default function Outlets({ outlets = [] }) {
                     title="Hapus Outlet"
                     description="Hapus outlet ini?"
                 />
+                {passwordConfirmDialog}
             </div>
         </DashboardLayout>
     );

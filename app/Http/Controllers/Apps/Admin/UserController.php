@@ -9,6 +9,8 @@ use App\Models\Outlet;
 use App\Models\User;
 use App\Queries\Users\UserQuery;
 use App\Services\AuditLogService;
+use App\Support\CurrentPasswordConfirmation;
+use Illuminate\Http\Request;
 use DomainException;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -189,8 +191,10 @@ class UserController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
+        CurrentPasswordConfirmation::validate($request);
+
         try {
             $this->deleteUsersAction->execute((string) $id, auth()->id());
         } catch (DomainException $e) {

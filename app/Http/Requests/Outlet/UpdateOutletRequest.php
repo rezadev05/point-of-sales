@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Outlet;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateOutletRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         return true;
@@ -24,6 +27,12 @@ class UpdateOutletRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:255'],
             'is_active' => ['boolean'],
             'is_sales_enabled' => ['boolean'],
+            ...$this->currentPasswordRules(['settings.outlets.update']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

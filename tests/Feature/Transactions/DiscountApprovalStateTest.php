@@ -144,7 +144,7 @@ class DiscountApprovalStateTest extends TestCase
         ]);
 
         $this->from(route('dashboard.access'))
-            ->patch(route('transactions.confirm-payment', $transaction))
+            ->patch(route('transactions.confirm-payment', $transaction), ['current_password' => 'password'])
             ->assertSessionHas('success');
 
         $this->assertEquals(PaymentStatus::Paid, $transaction->fresh()->payment_status);

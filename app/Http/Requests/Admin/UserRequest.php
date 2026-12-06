@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use App\Models\Outlet;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -10,6 +11,8 @@ use Illuminate\Validation\Validator;
 
 class UserRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -38,6 +41,7 @@ class UserRequest extends FormRequest
             'outlet_ids' => ['nullable', 'array'],
             'outlet_ids.*' => ['integer', 'exists:outlets,id'],
             'default_outlet_id' => ['nullable', 'integer', 'exists:outlets,id'],
+            ...$this->currentPasswordRules(['users.store', 'users.update']),
         ];
     }
 
@@ -65,5 +69,10 @@ class UserRequest extends FormRequest
                 }
             }
         });
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

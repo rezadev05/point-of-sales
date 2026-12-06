@@ -9,12 +9,14 @@ import PageHeader from "@/Components/UI/PageHeader";
 import PromptDialog from "@/Components/UI/PromptDialog";
 import SearchInput from "@/Components/UI/SearchInput";
 import { formatNumber } from "@/Utils/format";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function PriceListItems({ priceList, products }) {
     const { flash } = usePage().props;
     const [search, setSearch] = useState("");
     const [promptProduct, setPromptProduct] = useState(null);
     const [confirming, setConfirming] = useState(null);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
     if (flash?.success) toast.success(flash.success);
 
     const filtered = products.filter(p => p.title.toLowerCase().includes(search.toLowerCase()) || (p.sku || "").includes(search));
@@ -25,13 +27,48 @@ export default function PriceListItems({ priceList, products }) {
     };
 
     const submitPrice = (price) => {
-        router.post(route("price-lists.items.update", priceList.id), { product_id: promptProduct.id, price: parseInt(price) });
+        const product = promptProduct;
         setPromptProduct(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.post(
+                    route("price-lists.items.update", priceList.id),
+                    {
+                        product_id: product.id,
+                        price: parseInt(price),
+                        current_password: password,
+                    },
+                    makeCallbacks()
+                ),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan harga produk ini.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     const removeItem = () => {
-        router.delete(route("price-lists.items.destroy", [priceList.id, confirming.product_id]));
+        const item = confirming;
         setConfirming(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.delete(
+                    route("price-lists.items.destroy", [
+                        priceList.id,
+                        item.product_id,
+                    ]),
+                    {
+                        data: { current_password: password },
+                        ...makeCallbacks(),
+                    }
+                ),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menghapus item price list ini.",
+                confirmLabel: "Konfirmasi & Hapus",
+            }
+        );
     };
 
     return (
@@ -113,6 +150,7 @@ export default function PriceListItems({ priceList, products }) {
                     title="Hapus Item"
                     description={`Hapus ${confirming?.product?.title} dari price list?`}
                 />
+                {passwordConfirmDialog}
             </div>
         </>
     );

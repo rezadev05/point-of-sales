@@ -10,6 +10,8 @@ use App\Models\BankAccount;
 use App\Queries\BankAccounts\BankAccountQuery;
 use App\Services\AuditLogService;
 use App\Services\OutletAccessService;
+use App\Support\CurrentPasswordConfirmation;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -127,7 +129,7 @@ class BankAccountController extends Controller
     /**
      * Delete bank account
      */
-    public function destroy(BankAccount $bankAccount)
+    public function destroy(Request $request, BankAccount $bankAccount)
     {
         $this->bankAccountQuery->ensureVisible(request()->user(), $bankAccount);
         $before = $this->bankAccountQuery->payload($bankAccount);
@@ -138,6 +140,8 @@ class BankAccountController extends Controller
                 ->route('settings.bank-accounts.index')
                 ->with('error', 'Rekening bank tidak bisa dihapus karena sudah digunakan di transaksi.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
 
         // Delete logo
         if ($bankAccount->logo) {
@@ -162,9 +166,11 @@ class BankAccountController extends Controller
     /**
      * Toggle active status
      */
-    public function toggleActive(BankAccount $bankAccount)
+    public function toggleActive(Request $request, BankAccount $bankAccount)
     {
         $this->bankAccountQuery->ensureVisible(request()->user(), $bankAccount);
+        CurrentPasswordConfirmation::validate($request);
+
         $before = $this->bankAccountQuery->payload($bankAccount);
 
         $bankAccount->update([

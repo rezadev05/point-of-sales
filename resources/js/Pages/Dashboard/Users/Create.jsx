@@ -16,12 +16,14 @@ import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function Create() {
     const { roles, outlets = [] } = usePage().props;
     const { t } = useTranslation();
 
-    const { data, setData, post, errors, processing } = useForm({
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
+    const { data, setData, post, transform, errors, processing } = useForm({
         name: "",
         email: "",
         password: "",
@@ -46,10 +48,31 @@ export default function Create() {
 
     const submit = (e) => {
         e.preventDefault();
-        post(route("users.store"), {
-            onSuccess: () => toast.success("Pengguna berhasil ditambahkan"),
-            onError: () => toast.error("Gagal menyimpan pengguna"),
-        });
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                transform((formData) => ({
+                    ...formData,
+                    current_password: password,
+                }));
+                post(
+                    route("users.store"),
+                    makeCallbacks({
+                        onSuccess: () =>
+                            toast.success("Pengguna berhasil ditambahkan"),
+                        onError: (formErrors) => {
+                            if (!formErrors?.current_password) {
+                                toast.error("Gagal menyimpan pengguna");
+                            }
+                        },
+                    })
+                );
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menambahkan pengguna.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     return (
@@ -276,6 +299,7 @@ export default function Create() {
                     </div>
                 </div>
             </form>
+            {passwordConfirmDialog}
         </>
     );
 }

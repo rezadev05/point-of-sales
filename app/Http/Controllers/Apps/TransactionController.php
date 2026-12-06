@@ -20,6 +20,7 @@ use App\Models\Transaction;
 use App\Models\TransactionTender;
 use App\Queries\Transactions\TransactionIndexQuery;
 use App\Services\AuditLogService;
+use App\Support\CurrentPasswordConfirmation;
 use App\Services\BatchService;
 use App\Services\CashierShiftService;
 use App\Services\CheckoutService;
@@ -727,6 +728,8 @@ class TransactionController extends Controller
                 ->back()
                 ->with('error', 'Status transaksi tidak dapat dikonfirmasi saat ini.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
 
         $beforeStatus = $transaction->payment_status?->value;
         $transaction->update([

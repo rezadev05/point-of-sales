@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Apps;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CashierShift\CloseCashierShiftRequest;
-use App\Http\Requests\CashierShift\ConfirmPasswordForForceCloseRequest;
 use App\Http\Requests\CashierShift\StoreCashierShiftRequest;
 use App\Http\Requests\CashierShift\StoreCashMovementRequest;
 use App\Models\CashierShift;
@@ -14,6 +13,7 @@ use App\Services\AuditLogService;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
 use App\Services\ThermalPrintService;
+use App\Support\CurrentPasswordConfirmation;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -100,7 +100,7 @@ class CashierShiftController extends Controller
         return redirect($target)->with('success', 'Shift kasir berhasil dibuka.');
     }
 
-    public function close(CloseCashierShiftRequest $request, CashierShift $cashierShift, ConfirmPasswordForForceCloseRequest $confirmPasswordRequest): RedirectResponse
+    public function close(CloseCashierShiftRequest $request, CashierShift $cashierShift): RedirectResponse
     {
         $cashierShift = $this->cashierShiftQuery->resolveVisible($request->user(), $cashierShift);
         $before = $this->cashierShiftQuery->auditPayload($cashierShift);
@@ -108,27 +108,11 @@ class CashierShiftController extends Controller
 
         abort_unless(Gate::forUser($request->user())->allows('close', $cashierShift), 403);
 
-        if ($forceClose && ! $confirmPasswordRequest->recentlyConfirmed()) {
-            $request->session()->put('url.intended', $request->headers->get('referer') ?: route('cashier-shifts.show', $cashierShift));
-            $request->session()->put('security.step_up_context', [
-                'route' => $request->route()?->getName(),
-                'method' => $request->method(),
-                'intended' => $request->headers->get('referer') ?: route('cashier-shifts.show', $cashierShift),
-                'target' => $cashierShift->id,
-            ]);
-
-            $this->auditLogService->log(
-                event: 'security.privileged_action_challenged',
-                module: 'security',
-                auditable: $cashierShift,
-                description: 'Force close shift memerlukan konfirmasi password ulang.',
-                meta: [
-                    'severity' => 'high',
-                    'route' => $request->route()?->getName(),
-                ],
-            );
-
-            return redirect()->route('password.confirm');
+        // Force close shift milik kasir lain dikonfirmasi lewat popup
+        // dialog password di halaman shift, dikirim bersama data tutup
+        // shift dalam satu request.
+        if ($forceClose) {
+            CurrentPasswordConfirmation::validate($request);
         }
 
         $closedShift = $this->cashierShiftService->closeShift(

@@ -17,6 +17,7 @@ use App\Services\OutletAccessService;
 use App\Services\PayableAgingService;
 use App\Services\ReceiptDisplayService;
 use App\Services\ReceivableService;
+use App\Support\CurrentPasswordConfirmation;
 use App\Support\ProductionSecurityBaseline;
 use Closure;
 use Illuminate\Http\Request;
@@ -330,12 +331,10 @@ class SharedProps
         if ($request->user()) {
             $securityWarnings = ProductionSecurityBaseline::issues();
 
-            $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at', 0);
-            if ($confirmedAt > 0) {
-                $stepUpFreshUntil = now()
-                    ->setTimestamp($confirmedAt + (int) config('auth.password_timeout', 900))
-                    ->toISOString();
-            }
+            // Sesi konfirmasi password popup berlaku 30 menit; UI
+            // memakai nilai ini untuk tidak menampilkan popup selama
+            // sesi masih berlaku.
+            $stepUpFreshUntil = CurrentPasswordConfirmation::freshUntil($request);
         }
 
         return [

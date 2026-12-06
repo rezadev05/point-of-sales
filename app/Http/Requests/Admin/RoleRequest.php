@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class RoleRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -26,6 +29,12 @@ class RoleRequest extends FormRequest
             'name' => ['required', 'string', 'max:255', Rule::unique('roles')->ignore($this->role?->id)],
             'selectedPermission' => ['nullable', 'array'],
             'selectedPermission.*' => ['exists:permissions,id'],
+            ...$this->currentPasswordRules(['roles.store', 'roles.update']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

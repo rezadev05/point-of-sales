@@ -284,6 +284,7 @@ class CashierShiftTest extends TestCase
             ->actingAs($admin)
             ->post(route('cashier-shifts.close', $shift), [
                 'actual_cash' => 80000,
+                'current_password' => 'password',
             ]);
 
         $response->assertRedirect(route('cashier-shifts.show', $shift));
@@ -294,7 +295,7 @@ class CashierShiftTest extends TestCase
         ]);
     }
 
-    public function test_force_close_redirects_to_confirm_password_when_confirmation_is_stale(): void
+    public function test_force_close_without_current_password_is_rejected_without_redirect_to_confirm_page(): void
     {
         $cashier = $this->createUserWithPermissions(['cashier-shifts-access']);
         $admin = $this->createUserWithPermissions([
@@ -317,7 +318,13 @@ class CashierShiftTest extends TestCase
             ->post(route('cashier-shifts.close', $shift), [
                 'actual_cash' => 80000,
             ])
-            ->assertRedirect(route('password.confirm'));
+            ->assertRedirect(route('cashier-shifts.show', $shift))
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertDatabaseHas('cashier_shifts', [
+            'id' => $shift->id,
+            'status' => CashierShift::STATUS_OPEN,
+        ]);
     }
 
     public function test_open_shift_without_warehouse_falls_back_to_sales_warehouse(): void

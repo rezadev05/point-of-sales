@@ -88,17 +88,19 @@ describe('BankAccounts drag order', () => {
         expect(rowOrder(container)).toEqual([2, 3, 1]);
         expect(mocks.post).toHaveBeenCalledTimes(2);
 
-        // Fallback keyboard + Batal: urutan kembali semula, tidak terkirim.
+        // Sesi konfirmasi 30 menit masih berlaku: fallback keyboard
+        // langsung tersimpan tanpa popup password lagi.
+        mocks.post.mockResolvedValueOnce({ data: { success: true } });
         const mandiriGrip = screen.getByRole('button', {
             name: /seret untuk mengurutkan mandiri/i,
         });
         fireEvent.keyDown(mandiriGrip, { key: 'ArrowDown' });
+        expect(screen.queryByText('Konfirmasi Password')).not.toBeInTheDocument();
+        await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(3));
+        expect(mocks.post).toHaveBeenLastCalledWith('/settings.bank-accounts.order', {
+            order: [3, 2, 1],
+            current_password: '',
+        });
         expect(rowOrder(container)).toEqual([3, 2, 1]);
-        fireEvent.click(screen.getByRole('button', { name: 'Batal' }));
-        await waitFor(() =>
-            expect(screen.queryByText('Konfirmasi Password')).not.toBeInTheDocument(),
-        );
-        expect(rowOrder(container)).toEqual([2, 3, 1]);
-        expect(mocks.post).toHaveBeenCalledTimes(2);
     });
 });

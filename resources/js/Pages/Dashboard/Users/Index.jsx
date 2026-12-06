@@ -22,6 +22,7 @@ import {
     IconList,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 // User Card for Grid View
 function UserCard({
@@ -137,12 +138,9 @@ export default function Index() {
     const canCreateUsers = can("users-create");
     const canUpdateUsers = can("users-update");
     const canDeleteUsers = can("users-delete");
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
-    const {
-        data,
-        setData,
-        delete: destroy,
-    } = useForm({
+    const { data, setData } = useForm({
         selectedUser: [],
     });
 
@@ -171,15 +169,29 @@ export default function Index() {
             cancelButtonText: t("common.buttons.cancel"),
         }).then((result) => {
             if (result.isConfirmed) {
-                destroy(route("users.destroy", [id]));
-                Swal.fire({
-                    title: "Berhasil!",
-                    text: "Data berhasil dihapus!",
-                    icon: "success",
-                    showConfirmButton: false,
-                    timer: 1500,
-                });
-                setData("selectedUser", []);
+                confirmWithPassword(
+                    (password, makeCallbacks) =>
+                        router.delete(route("users.destroy", [id]), {
+                            data: { current_password: password },
+                            ...makeCallbacks({
+                                onSuccess: () => {
+                                    Swal.fire({
+                                        title: "Berhasil!",
+                                        text: "Data berhasil dihapus!",
+                                        icon: "success",
+                                        showConfirmButton: false,
+                                        timer: 1500,
+                                    });
+                                    setData("selectedUser", []);
+                                },
+                            }),
+                        }),
+                    {
+                        description:
+                            "Masukkan password akun Anda untuk menghapus pengguna ini.",
+                        confirmLabel: "Konfirmasi & Hapus",
+                    }
+                );
             }
         });
     };
@@ -434,6 +446,7 @@ export default function Index() {
             )}
 
             {users.last_page !== 1 && <Pagination links={users.links} />}
+            {passwordConfirmDialog}
         </>
     );
 }

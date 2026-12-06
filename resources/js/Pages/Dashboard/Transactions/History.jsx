@@ -10,6 +10,7 @@ import HistoryMobileList from "@/Components/POS/HistoryMobileList";
 import Table from "@/Components/UI/Table";
 import PaymentConfirmModal from "@/Components/POS/PaymentConfirmModal";
 import { useAuthorization } from "@/Utils/authorization";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import {
     IconDatabaseOff,
     IconReceipt,
@@ -38,6 +39,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
         transaction: null,
     });
     const [isConfirming, setIsConfirming] = useState(false);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     useEffect(() => {
         setFilterData({
@@ -90,21 +92,23 @@ const History = ({ transactions, filters, warehouses = [] }) => {
     };
 
     const confirmPayment = () => {
-        setIsConfirming(true);
-        router.patch(
-            route(
-                "transactions.confirm-payment",
-                confirmModal.transaction.id
-            ),
-            {},
+        const transaction = confirmModal.transaction;
+        closeConfirmModal();
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                setIsConfirming(true);
+                router.patch(
+                    route("transactions.confirm-payment", transaction.id),
+                    { current_password: password },
+                    makeCallbacks({
+                        onFinish: () => setIsConfirming(false),
+                    })
+                );
+            },
             {
-                onSuccess: () => {
-                    closeConfirmModal();
-                    setIsConfirming(false);
-                },
-                onError: () => {
-                    setIsConfirming(false);
-                },
+                description:
+                    "Masukkan password akun Anda untuk mengonfirmasi pembayaran transfer ini.",
+                confirmLabel: "Konfirmasi Pembayaran",
             }
         );
     };
@@ -217,6 +221,7 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                 }}
                 onConfirm={confirmPayment}
             />
+            {passwordConfirmDialog}
         </>
     );
 };

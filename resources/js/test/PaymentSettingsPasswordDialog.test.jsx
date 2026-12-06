@@ -5,6 +5,7 @@ import Payment from '../Pages/Dashboard/Settings/Payment';
 
 const mocks = vi.hoisted(() => ({
     put: vi.fn(),
+    transformed: null,
     errors: {},
 }));
 
@@ -33,6 +34,9 @@ vi.mock('@inertiajs/react', async () => {
             return {
                 data,
                 setData,
+                transform: (callback) => {
+                    mocks.transformed = callback(data);
+                },
                 put: mocks.put,
                 processing: false,
                 errors: mocks.errors,
@@ -91,6 +95,7 @@ describe('Payment settings password dialog', () => {
         fireEvent.click(screen.getByRole('button', { name: /konfirmasi & simpan/i }));
         expect(mocks.put).toHaveBeenCalledOnce();
         expect(mocks.put.mock.calls[0][0]).toBe('/settings.payments.update');
+        expect(mocks.transformed.current_password).toBe('password-salah');
 
         // Password salah: error tampil di dialog dan dialog tetap terbuka.
         mocks.errors = { current_password: 'Password yang dimasukkan salah.' };

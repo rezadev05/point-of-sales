@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\PriceList;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use App\Models\PriceList;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
@@ -9,6 +10,8 @@ use Illuminate\Validation\Rule;
 
 class UpdatePriceListRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         $priceList = $this->route('priceList') ?? $this->route('price_list');
@@ -39,6 +42,12 @@ class UpdatePriceListRequest extends FormRequest
             'is_active' => ['boolean'],
             'priority' => ['integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
+            ...$this->currentPasswordRules(['price-lists.update']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

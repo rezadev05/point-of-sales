@@ -8,6 +8,7 @@ import PrintToolbar from "@/Components/Receipt/PrintToolbar";
 import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
 import { useAuthorization } from "@/Utils/authorization";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import { buildReceiptBytes, hasCachedPrinter, kickDrawer, printReceipt } from "@/Utils/escpos";
 import { printViaBluetooth } from "@/Utils/bluetoothPrinter";
 import toast from "react-hot-toast";
@@ -29,6 +30,7 @@ export default function Print({ transaction }) {
     const canConfirmPayment = can("transactions-confirm-payment");
     const canPrintBluetooth = can("transactions-print-bluetooth");
     const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     const showQris =
         Boolean(transaction?.qr_string) && liveStatus === "pending";
@@ -302,21 +304,22 @@ export default function Print({ transaction }) {
     }, [transaction?.id, printerSettings?.autoPrint, receiptData]);
 
     const handleConfirmPayment = () => {
-        setIsConfirming(true);
-        router.patch(
-            route(
-                "transactions.confirm-payment",
-                transaction.id
-            ),
-            {},
+        setShowConfirmModal(false);
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                setIsConfirming(true);
+                router.patch(
+                    route("transactions.confirm-payment", transaction.id),
+                    { current_password: password },
+                    makeCallbacks({
+                        onFinish: () => setIsConfirming(false),
+                    })
+                );
+            },
             {
-                onSuccess: () => {
-                    setShowConfirmModal(false);
-                    setIsConfirming(false);
-                },
-                onError: () => {
-                    setIsConfirming(false);
-                },
+                description:
+                    "Masukkan password akun Anda untuk mengonfirmasi pembayaran transfer ini.",
+                confirmLabel: "Konfirmasi Pembayaran",
             }
         );
     };
@@ -409,6 +412,7 @@ export default function Print({ transaction }) {
                     onConfirm={handleConfirmPayment}
                 />
             )}
+            {passwordConfirmDialog}
         </>
     );
 }

@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Head, useForm, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import Button from "@/Components/UI/Button";
 import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
-import Modal from "@/Components/UI/Modal";
 import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
 import Switch from "@/Components/UI/Switch";
 import { useAuthorization } from "@/Utils/authorization";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import {
     IconCreditCard,
     IconDeviceFloppy,
@@ -32,10 +32,9 @@ export default function Payment({
     const canAccessQris = can("settings-qris-access");
     const canUpdateQris = can("settings-qris-update");
 
-    const [confirmPasswordOpen, setConfirmPasswordOpen] = useState(false);
-    const passwordInputRef = useRef(null);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
-    const { data, setData, put, errors, processing, clearErrors } = useForm({
+    const { data, setData, put, transform, errors, processing } = useForm({
         default_gateway: setting?.default_gateway ?? "cash",
         bank_transfer_enabled: setting?.bank_transfer_enabled ?? false,
         qris_enabled: setting?.qris_enabled ?? false,
@@ -49,7 +48,6 @@ export default function Payment({
         xendit_public_key: setting?.xendit_public_key ?? "",
         xendit_callback_token: "",
         xendit_production: setting?.xendit_production ?? false,
-        current_password: "",
     });
 
     useEffect(() => {
@@ -57,43 +55,27 @@ export default function Payment({
         if (flash?.error) toast.error(flash.error);
     }, [flash]);
 
-    // Klik Simpan hanya membuka dialog konfirmasi password di halaman ini.
-    // Konfigurasi + password dikirim sekali saat dialog dikonfirmasi, jadi
-    // tidak ada lagi redirect ke halaman confirm password yang membuang
-    // payload form (penyebab harus simpan dua kali).
+    // Klik Simpan hanya membuka popup dialog konfirmasi password di
+    // halaman ini. Konfigurasi + password dikirim sekali saat dialog
+    // dikonfirmasi, jadi tidak ada redirect confirm password yang
+    // membuang payload form (penyebab harus simpan dua kali).
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!canUpdatePaymentSettings || processing) return;
-        clearErrors("current_password");
-        setConfirmPasswordOpen(true);
-    };
-
-    const closeConfirmPassword = () => {
-        if (processing) return;
-        setConfirmPasswordOpen(false);
-        setData("current_password", "");
-        clearErrors("current_password");
-    };
-
-    const handleConfirmPassword = (e) => {
-        e.preventDefault();
-        if (processing) return;
-        put(route("settings.payments.update"), {
-            preserveScroll: true,
-            onSuccess: () => {
-                setConfirmPasswordOpen(false);
-                setData("current_password", "");
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                transform((formData) => ({
+                    ...formData,
+                    current_password: password,
+                }));
+                put(route("settings.payments.update"), makeCallbacks());
             },
-            onError: (formErrors) => {
-                // Password salah/kosong: dialog tetap terbuka untuk coba
-                // lagi, isian konfigurasi tidak hilang. Error field lain
-                // menutup dialog supaya pesan di form terlihat.
-                setData("current_password", "");
-                if (!formErrors?.current_password) {
-                    setConfirmPasswordOpen(false);
-                }
-            },
-        });
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan konfigurasi payment gateway.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     const isGatewaySelectable = (gateway) => {
@@ -528,53 +510,7 @@ export default function Payment({
                 </div>
             </form>
 
-            <Modal
-                open={confirmPasswordOpen}
-                onClose={closeConfirmPassword}
-                title="Konfirmasi Password"
-                description="Masukkan password akun Anda untuk menyimpan konfigurasi payment gateway."
-                size="sm"
-                initialFocus={passwordInputRef}
-            >
-                <form onSubmit={handleConfirmPassword} className="space-y-4">
-                    <Field
-                        label="Password"
-                        error={errors?.current_password}
-                        required
-                    >
-                        <Input
-                            ref={passwordInputRef}
-                            type="password"
-                            autoComplete="current-password"
-                            value={data.current_password}
-                            onChange={(e) =>
-                                setData("current_password", e.target.value)
-                            }
-                            placeholder="Password akun Anda"
-                            disabled={processing}
-                        />
-                    </Field>
-                    <div className="flex justify-end gap-2">
-                        <Button
-                            type="button"
-                            variant="secondary"
-                            onClick={closeConfirmPassword}
-                            disabled={processing}
-                        >
-                            Batal
-                        </Button>
-                        <Button
-                            type="submit"
-                            disabled={processing || !data.current_password}
-                            loading={processing}
-                        >
-                            {processing
-                                ? t("common.buttons.saving")
-                                : "Konfirmasi & Simpan"}
-                        </Button>
-                    </div>
-                </form>
-            </Modal>
+            {passwordConfirmDialog}
         </>
     );
 }

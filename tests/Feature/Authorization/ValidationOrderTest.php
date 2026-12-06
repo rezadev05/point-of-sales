@@ -104,6 +104,7 @@ class ValidationOrderTest extends TestCase
             'account_number' => '123456789',
             'account_name' => 'Updated Account',
             'is_active' => true,
+            'current_password' => 'password',
         ];
 
         $this->withSession($this->recentlyConfirmedSession())->actingAs($this->allowedUser)
@@ -280,8 +281,8 @@ class ValidationOrderTest extends TestCase
         $allowed = $this->makePriceList($this->allowedOutlet);
         $blocked = $this->makePriceList($this->blockedOutlet);
         $product = $this->makeProduct();
-        $listPayload = ['name' => 'Updated List', 'slug' => 'updated-list', 'customer_scope' => 'all'];
-        $itemPayload = ['product_id' => $product->id, 'price' => 5000];
+        $listPayload = ['name' => 'Updated List', 'slug' => 'updated-list', 'customer_scope' => 'all', 'current_password' => 'password'];
+        $itemPayload = ['product_id' => $product->id, 'price' => 5000, 'current_password' => 'password'];
 
         $this->withSession($this->recentlyConfirmedSession())->actingAs($this->allowedUser)
             ->put(route('price-lists.update', $blocked), [])

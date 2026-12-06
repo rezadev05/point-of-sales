@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Head, usePage, router, Link } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import {
@@ -10,14 +10,12 @@ import {
 } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 import { useAuthorization } from "@/Utils/authorization";
-import Button, { IconButton, buttonStyles } from "@/Components/UI/Button";
+import { IconButton, buttonStyles } from "@/Components/UI/Button";
 import ConfirmDialog from "@/Components/UI/ConfirmDialog";
-import Field from "@/Components/UI/Field";
-import Input from "@/Components/UI/Input";
-import Modal from "@/Components/UI/Modal";
 import PageHeader from "@/Components/UI/PageHeader";
 import Switch from "@/Components/UI/Switch";
 import { post } from "@/Services/http";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function BankAccounts({ bankAccounts = [] }) {
     const { flash } = usePage().props;
@@ -26,12 +24,7 @@ export default function BankAccounts({ bankAccounts = [] }) {
     const [accounts, setAccounts] = useState(bankAccounts);
     const [draggedId, setDraggedId] = useState(null);
     const [dropTarget, setDropTarget] = useState(null);
-    // Urutan baru yang menunggu konfirmasi password: { order, previous }.
-    const [pendingOrder, setPendingOrder] = useState(null);
-    const [password, setPassword] = useState("");
-    const [passwordError, setPasswordError] = useState(null);
-    const [processing, setProcessing] = useState(false);
-    const passwordInputRef = useRef(null);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
     const canUpdatePaymentSettings = can("payment-settings-update");
     const canReorder = canUpdatePaymentSettings && accounts.length > 1;
 
@@ -56,12 +49,37 @@ export default function BankAccounts({ bankAccounts = [] }) {
     }, [bankAccounts]);
 
     const handleDelete = () => {
-        router.delete(route("settings.bank-accounts.destroy", confirming.id));
+        const bank = confirming;
         setConfirming(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.delete(route("settings.bank-accounts.destroy", bank.id), {
+                    data: { current_password: password },
+                    ...makeCallbacks(),
+                }),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menghapus rekening bank ini.",
+                confirmLabel: "Konfirmasi & Hapus",
+            }
+        );
     };
 
     const handleToggle = (bank) => {
-        router.patch(route("settings.bank-accounts.toggle", bank.id));
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.patch(
+                    route("settings.bank-accounts.toggle", bank.id),
+                    { current_password: password },
+                    makeCallbacks()
+                ),
+            {
+                description: `Masukkan password akun Anda untuk ${
+                    bank.is_active ? "menonaktifkan" : "mengaktifkan"
+                } rekening bank ini.`,
+                confirmLabel: "Konfirmasi",
+            }
+        );
     };
 
     // Tampilkan urutan baru lalu minta konfirmasi password lewat dialog di
@@ -72,10 +90,34 @@ export default function BankAccounts({ bankAccounts = [] }) {
         const order = nextAccounts.map((bank) => bank.id);
         if (order.every((id, index) => id === accounts[index]?.id)) return;
 
+        const previous = accounts;
         setAccounts(nextAccounts);
-        setPendingOrder({ order, previous: accounts });
-        setPassword("");
-        setPasswordError(null);
+        confirmWithPassword(
+            async (password) => {
+                try {
+                    await post(route("settings.bank-accounts.order"), {
+                        order,
+                        current_password: password,
+                    });
+                    const byId = new Map(
+                        previous.map((bank) => [bank.id, bank])
+                    );
+                    setAccounts(order.map((id) => byId.get(id)));
+                    toast.success("Urutan rekening bank berhasil disimpan.");
+                } catch (error) {
+                    // Gagal/password salah: kembalikan urutan semula,
+                    // error tampil di dialog yang tetap terbuka.
+                    setAccounts(previous);
+                    throw error;
+                }
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan urutan rekening bank.",
+                confirmLabel: "Konfirmasi & Simpan",
+                onCancel: () => setAccounts(previous),
+            }
+        );
     };
 
     const moveAccount = (fromIndex, toIndex) => {
@@ -136,46 +178,6 @@ export default function BankAccounts({ bankAccounts = [] }) {
         }
     };
 
-    const cancelPendingOrder = () => {
-        if (processing) return;
-        if (pendingOrder) setAccounts(pendingOrder.previous);
-        setPendingOrder(null);
-        setPassword("");
-        setPasswordError(null);
-    };
-
-    const handleConfirmPassword = async (event) => {
-        event.preventDefault();
-        if (!pendingOrder || processing) return;
-        setProcessing(true);
-        setPasswordError(null);
-
-        try {
-            await post(route("settings.bank-accounts.order"), {
-                order: pendingOrder.order,
-                current_password: password,
-            });
-            const byId = new Map(
-                pendingOrder.previous.map((bank) => [bank.id, bank]),
-            );
-            setAccounts(pendingOrder.order.map((id) => byId.get(id)));
-            setPendingOrder(null);
-            setPassword("");
-            toast.success("Urutan rekening bank berhasil disimpan.");
-        } catch (error) {
-            // Gagal/password salah: kembalikan urutan semula, error tampil
-            // di dialog yang tetap terbuka untuk coba lagi.
-            setAccounts(pendingOrder.previous);
-            setPassword("");
-            setPasswordError(
-                error?.errors?.current_password?.[0] ??
-                    error?.errors?.order?.[0] ??
-                    "Urutan rekening gagal disimpan. Coba lagi.",
-            );
-        } finally {
-            setProcessing(false);
-        }
-    };
 
     return (
         <>
@@ -338,53 +340,7 @@ export default function BankAccounts({ bankAccounts = [] }) {
                     description={`Hapus rekening ${confirming?.bank_name}?`}
                 />
 
-                <Modal
-                    open={Boolean(pendingOrder)}
-                    onClose={cancelPendingOrder}
-                    title="Konfirmasi Password"
-                    description="Masukkan password akun Anda untuk menyimpan urutan rekening bank."
-                    size="sm"
-                    initialFocus={passwordInputRef}
-                >
-                    <form onSubmit={handleConfirmPassword} className="space-y-4">
-                        <Field
-                            label="Password"
-                            error={passwordError}
-                            required
-                        >
-                            <Input
-                                ref={passwordInputRef}
-                                type="password"
-                                autoComplete="current-password"
-                                value={password}
-                                onChange={(event) =>
-                                    setPassword(event.target.value)
-                                }
-                                placeholder="Password akun Anda"
-                                disabled={processing}
-                            />
-                        </Field>
-                        <div className="flex justify-end gap-2">
-                            <Button
-                                type="button"
-                                variant="secondary"
-                                onClick={cancelPendingOrder}
-                                disabled={processing}
-                            >
-                                Batal
-                            </Button>
-                            <Button
-                                type="submit"
-                                disabled={processing || !password}
-                                loading={processing}
-                            >
-                                {processing
-                                    ? "Menyimpan..."
-                                    : "Konfirmasi & Simpan"}
-                            </Button>
-                        </div>
-                    </form>
-                </Modal>
+                {passwordConfirmDialog}
             </div>
         </>
     );

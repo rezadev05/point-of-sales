@@ -10,6 +10,7 @@ import Input from "@/Components/UI/Input";
 import PageHeader from "@/Components/UI/PageHeader";
 import Switch from "@/Components/UI/Switch";
 import { useAuthorization } from "@/Utils/authorization";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function BankAccountForm({ bankAccount = null }) {
     const { t } = useTranslation();
@@ -17,7 +18,8 @@ export default function BankAccountForm({ bankAccount = null }) {
     const { flash } = usePage().props;
     const { can } = useAuthorization();
     const canUpdatePaymentSettings = can("payment-settings-update");
-    const { data, setData, post, processing, errors } = useForm({
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
+    const { data, setData, post, transform, processing, errors } = useForm({
         _method: isEdit ? "PUT" : "POST",
         bank_name: bankAccount?.bank_name || "",
         account_number: bankAccount?.account_number || "",
@@ -33,16 +35,25 @@ export default function BankAccountForm({ bankAccount = null }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-
-        if (isEdit) {
-            post(route("settings.bank-accounts.update", bankAccount.id), {
-                forceFormData: true,
-            });
-        } else {
-            post(route("settings.bank-accounts.store"), {
-                forceFormData: true,
-            });
-        }
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                transform((formData) => ({
+                    ...formData,
+                    current_password: password,
+                }));
+                post(
+                    isEdit
+                        ? route("settings.bank-accounts.update", bankAccount.id)
+                        : route("settings.bank-accounts.store"),
+                    makeCallbacks({ forceFormData: true })
+                );
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan rekening bank.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     return (
@@ -134,6 +145,7 @@ export default function BankAccountForm({ bankAccount = null }) {
                     </div>
                 </form>
             </div>
+            {passwordConfirmDialog}
         </>
     );
 }

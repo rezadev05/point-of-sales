@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\PaymentSetting;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use App\Models\PaymentSetting;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdatePaymentSettingRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         return true;
@@ -34,33 +37,14 @@ class UpdatePaymentSettingRequest extends FormRequest
             'xendit_production' => ['boolean'],
         ];
 
-        // Jalur web dashboard mengonfirmasi password lewat dialog di halaman
-        // payments, dikirim bersama konfigurasi dalam satu request. Jalur API
-        // tetap memakai api_step_up, jadi tidak meminta current_password.
-        if ($this->routeIs('settings.payments.update')) {
-            $rules['current_password'] = ['required', 'current_password'];
-        }
+        $rules = [...$rules, ...$this->currentPasswordRules(['settings.payments.update'])];
 
         return $rules;
     }
 
     public function messages(): array
     {
-        return [
-            'current_password.required' => 'Password konfirmasi wajib diisi.',
-            'current_password.current_password' => 'Password yang dimasukkan salah.',
-        ];
+        return $this->currentPasswordMessages();
     }
 
-    public function validated($key = null, $default = null)
-    {
-        $validated = parent::validated($key, $default);
-
-        if ($key === null) {
-            // Password konfirmasi tidak pernah diteruskan ke penyimpanan/audit.
-            unset($validated['current_password']);
-        }
-
-        return $validated;
-    }
 }

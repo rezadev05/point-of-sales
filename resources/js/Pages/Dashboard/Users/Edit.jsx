@@ -16,12 +16,14 @@ import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function Edit() {
     const { roles, user, outlets = [] } = usePage().props;
     const { t } = useTranslation();
 
-    const { data, setData, post, errors, processing } = useForm({
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
+    const { data, setData, post, transform, errors, processing } = useForm({
         name: user.name,
         email: user.email,
         password: "",
@@ -49,10 +51,31 @@ export default function Edit() {
 
     const submit = (e) => {
         e.preventDefault();
-        post(route("users.update", user.id), {
-            onSuccess: () => toast.success("Pengguna berhasil diperbarui"),
-            onError: () => toast.error("Gagal memperbarui pengguna"),
-        });
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                transform((formData) => ({
+                    ...formData,
+                    current_password: password,
+                }));
+                post(
+                    route("users.update", user.id),
+                    makeCallbacks({
+                        onSuccess: () =>
+                            toast.success("Pengguna berhasil diperbarui"),
+                        onError: (formErrors) => {
+                            if (!formErrors?.current_password) {
+                                toast.error("Gagal memperbarui pengguna");
+                            }
+                        },
+                    })
+                );
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan perubahan pengguna.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     return (
@@ -284,6 +307,7 @@ export default function Edit() {
                     </div>
                 </div>
             </form>
+            {passwordConfirmDialog}
         </>
     );
 }
