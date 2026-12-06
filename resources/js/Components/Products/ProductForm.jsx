@@ -112,6 +112,18 @@ export default function ProductForm({
         }
     };
 
+    // Info berhasil ditampilkan dari flash server di halaman daftar
+    // produk (tujuan redirect), bukan dari callback onSuccess di sini:
+    // toast dari halaman form bisa hilang saat halaman berganti.
+    // Kegagalan tetap di halaman form, jadi toast dari callback ini
+    // yang menampilkannya (validasi, HTTP exception, jaringan).
+    const saveCallbacks = (fallbackMessage) => ({
+        onError: (formErrors) =>
+            toast.error(Object.values(formErrors)[0] ?? fallbackMessage),
+        onHttpException: () => toast.error(fallbackMessage),
+        onNetworkError: () => toast.error(fallbackMessage),
+    });
+
     const submit = (e) => {
         e.preventDefault();
 
@@ -119,10 +131,10 @@ export default function ProductForm({
             if (data.is_composite) {
                 setData("sell_price", 0);
             }
-            post(route("products.update", product.id), {
-                onSuccess: () => toast.success("Produk berhasil diperbarui"),
-                onError: () => toast.error("Gagal memperbarui produk"),
-            });
+            post(
+                route("products.update", product.id),
+                saveCallbacks("Gagal memperbarui produk. Coba lagi.")
+            );
             return;
         }
 
@@ -132,120 +144,116 @@ export default function ProductForm({
             stock: current.is_composite ? 0 : current.stock,
         }));
 
-        post(route("products.store"), {
-            onSuccess: () => toast.success("Produk berhasil ditambahkan."),
-            onError: () => toast.error("Gagal menambahkan produk."),
-        });
+        post(
+            route("products.store"),
+            saveCallbacks("Gagal menambahkan produk. Coba lagi.")
+        );
     };
 
     return (
-        <form onSubmit={submit}>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="lg:col-span-1">
-                    <ProductImageSection
-                        imagePreview={imagePreview}
-                        label={
-                            isEdit ? "Ganti Gambar" : "Upload Gambar (opsional)"
-                        }
-                        error={errors.image}
-                        onChange={handleImageChange}
-                    />
-                </div>
+        <form onSubmit={submit} className="w-full">
+            {/* Card form full width: semua section selebar area konten. */}
+            <div className="w-full space-y-6">
+                <ProductImageSection
+                    imagePreview={imagePreview}
+                    label={
+                        isEdit ? "Ganti Gambar" : "Upload Gambar (opsional)"
+                    }
+                    error={errors.image}
+                    onChange={handleImageChange}
+                />
+                <ProductBasicInfo
+                    categories={categories}
+                    data={data}
+                    setData={setData}
+                    errors={errors}
+                    selectedCategory={selectedCategory}
+                    onCategoryChange={setSelectedCategoryHandler}
+                    isEdit={isEdit}
+                />
 
-                <div className="lg:col-span-2 space-y-6">
-                    <ProductBasicInfo
-                        categories={categories}
-                        data={data}
-                        setData={setData}
-                        errors={errors}
-                        selectedCategory={selectedCategory}
-                        onCategoryChange={setSelectedCategoryHandler}
-                        isEdit={isEdit}
-                    />
-
-                    {isEdit ? (
-                        <>
-                            {!data.is_composite && (
-                                <ProductUnitsSection
-                                    data={data}
-                                    setData={setData}
-                                    units={units}
-                                    errors={errors}
-                                />
-                            )}
-                            <ProductPricingSection
+                {isEdit ? (
+                    <>
+                        {!data.is_composite && (
+                            <ProductUnitsSection
                                 data={data}
                                 setData={setData}
-                                errors={errors}
-                                product={product}
-                                isEdit
-                            >
-                                {data.is_composite && (
-                                    <ProductComponentsSection
-                                        data={data}
-                                        setData={setData}
-                                        products={products}
-                                        errors={errors}
-                                        product={product}
-                                        embedded
-                                    />
-                                )}
-                            </ProductPricingSection>
-                            <ProductModifiersSection
-                                modifierGroups={modifierGroups}
-                                data={data}
-                                setData={setData}
+                                units={units}
                                 errors={errors}
                             />
-                        </>
-                    ) : (
-                        <>
-                            <ProductPricingSection
-                                data={data}
-                                setData={setData}
-                                errors={errors}
-                            />
-                            <ProductModifiersSection
-                                modifierGroups={modifierGroups}
-                                data={data}
-                                setData={setData}
-                                errors={errors}
-                            />
-                            {!data.is_composite && (
-                                <ProductUnitsSection
-                                    data={data}
-                                    setData={setData}
-                                    units={units}
-                                    errors={errors}
-                                />
-                            )}
+                        )}
+                        <ProductPricingSection
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                            product={product}
+                            isEdit
+                        >
                             {data.is_composite && (
                                 <ProductComponentsSection
                                     data={data}
                                     setData={setData}
                                     products={products}
                                     errors={errors}
+                                    product={product}
+                                    embedded
                                 />
                             )}
-                        </>
-                    )}
+                        </ProductPricingSection>
+                        <ProductModifiersSection
+                            modifierGroups={modifierGroups}
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                        />
+                    </>
+                ) : (
+                    <>
+                        <ProductPricingSection
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                        />
+                        <ProductModifiersSection
+                            modifierGroups={modifierGroups}
+                            data={data}
+                            setData={setData}
+                            errors={errors}
+                        />
+                        {!data.is_composite && (
+                            <ProductUnitsSection
+                                data={data}
+                                setData={setData}
+                                units={units}
+                                errors={errors}
+                            />
+                        )}
+                        {data.is_composite && (
+                            <ProductComponentsSection
+                                data={data}
+                                setData={setData}
+                                products={products}
+                                errors={errors}
+                            />
+                        )}
+                    </>
+                )}
 
-                    <div className="flex justify-end gap-3">
-                        <Link
-                            href={route("products.index")}
-                            className={buttonStyles({ variant: "secondary" })}
-                        >
-                            {t("common.buttons.cancel")}
-                        </Link>
-                        <Button type="submit" disabled={processing}>
-                            <IconDeviceFloppy size={18} />
-                            {processing
-                                ? t("common.buttons.saving")
-                                : isEdit
-                                  ? t("common.buttons.saveChanges")
-                                  : "Simpan Produk"}
-                        </Button>
-                    </div>
+                <div className="flex justify-end gap-3">
+                    <Link
+                        href={route("products.index")}
+                        className={buttonStyles({ variant: "secondary" })}
+                    >
+                        {t("common.buttons.cancel")}
+                    </Link>
+                    <Button type="submit" disabled={processing}>
+                        <IconDeviceFloppy size={18} />
+                        {processing
+                            ? t("common.buttons.saving")
+                            : isEdit
+                              ? t("common.buttons.saveChanges")
+                              : "Simpan Produk"}
+                    </Button>
                 </div>
             </div>
         </form>

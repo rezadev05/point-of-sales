@@ -156,9 +156,12 @@ class SettingController extends Controller
     }
 
     /**
-     * Halaman Pengaturan Umum: logo web, favicon, nominal cepat,
-     * prefix ID transaksi, dan zona waktu. Tiap bagian digating
-     * permission access/update-nya sendiri di route + UI.
+     * Halaman Pengaturan Umum: title website, logo web, favicon,
+     * nominal cepat, prefix ID transaksi, dan zona waktu. Tiap bagian
+     * digating permission access/update-nya sendiri di route + UI.
+     * Title website adalah identitas branding yang sama dengan
+     * logo/favicon, jadi memakai permission settings-branding-* yang
+     * sudah ada, bukan permission baru.
      */
     public function general(Request $request)
     {
@@ -166,6 +169,7 @@ class SettingController extends Controller
 
         return Inertia::render('Dashboard/Settings/General', [
             'settings' => [
+                'website_title' => Setting::get('website_title') ?: '',
                 'web_logo' => $this->brandingUrl(Setting::get('web_logo')),
                 'favicon' => $this->brandingUrl(Setting::get('favicon')),
                 'transaction_id_prefix' => Setting::get('transaction_id_prefix') ?: '',
@@ -198,6 +202,13 @@ class SettingController extends Controller
 
     public function updateBranding(UpdateBrandingSettingsRequest $request)
     {
+        // Hanya ubah title bila field-nya dikirim: submit logo/favicon
+        // saja (tanpa website_title) tidak boleh mengosongkan title.
+        // Field terkirim kosong = reset ke fallback "Dikasir".
+        if ($request->has('website_title')) {
+            Setting::set('website_title', $request->validated('website_title'), 'Title website (tab browser)');
+        }
+
         $this->replaceBrandingFile($request, 'web_logo', 'remove_web_logo', 'Logo web');
         $this->replaceBrandingFile($request, 'favicon', 'remove_favicon', 'Favicon');
 
@@ -205,9 +216,10 @@ class SettingController extends Controller
             event: 'branding.setting.updated',
             module: 'general_settings',
             auditable: ['target_label' => 'Branding'],
-            description: 'Logo web / favicon diperbarui.',
+            description: 'Title website / logo web / favicon diperbarui.',
             before: [],
             after: [
+                'website_title' => $request->has('website_title') ? $request->validated('website_title') : Setting::get('website_title'),
                 'web_logo_changed' => $request->hasFile('web_logo') || $request->boolean('remove_web_logo'),
                 'favicon_changed' => $request->hasFile('favicon') || $request->boolean('remove_favicon'),
             ],

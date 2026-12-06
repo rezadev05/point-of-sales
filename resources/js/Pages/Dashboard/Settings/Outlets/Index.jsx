@@ -108,7 +108,7 @@ export default function Outlets({ outlets = [] }) {
                     )
                 }
             />
-            <div className="max-w-4xl space-y-6">
+            <div className="w-full space-y-6">
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                     {outlets.length ? outlets.map((outlet) => (
                         <div key={outlet.id} className={`flex items-center gap-4 border-b border-slate-200 p-4 last:border-b-0 dark:border-slate-800 ${!outlet.is_active ? "opacity-60" : ""}`}>
@@ -159,7 +159,7 @@ export default function Outlets({ outlets = [] }) {
                             <Field label="Email" error={errors.email}>
                                 <Input type="email" value={form.email} onChange={(event) => update("email", event.target.value)} />
                             </Field>
-                            <Field label="Website / Sosmed" error={errors.website}>
+                            <Field label="Website / Sosmed" error={errors.website} className="sm:col-span-2">
                                 <Input placeholder="mis. @dcelup atau https://…" value={form.website} onChange={(event) => update("website", event.target.value)} />
                             </Field>
                         </div>

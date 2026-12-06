@@ -11,7 +11,7 @@ use App\Services\AuditLogService;
 use App\Services\DineBillService;
 use App\Services\DineSessionService;
 use App\Services\OutletAccessService;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection;
 
 class DiscountApprovalQuery
 {
@@ -22,6 +22,16 @@ class DiscountApprovalQuery
         private readonly DineSessionService $sessionService,
     ) {}
 
+    /**
+     * Daftar approval pending sebagai array ringkas (bukan model).
+     * Eloquent Collection::map() mengubah hasil berisi non-Model
+     * menjadi Support Collection (toBase), tapi hasil kosong tetap
+     * Eloquent Collection; toBase() eksplisit di bawah membuat tipe
+     * selalu Support Collection. Mendeklarasikan Eloquent Collection
+     * di sini menyebabkan TypeError begitu ada transaksi pending.
+     *
+     * @return Collection<int, array{id: int, invoice: string, cashier: ?string, customer: string, discount: int, grand_total: int, created_at: ?string}>
+     */
     public function pendingFor(User $user): Collection
     {
         $warehouseIds = $this->outletAccessService->warehousesFor($user)->pluck('id');
@@ -49,7 +59,8 @@ class DiscountApprovalQuery
                 'discount' => (int) $t->discount,
                 'grand_total' => (int) $t->grand_total,
                 'created_at' => $t->created_at?->toISOString(),
-            ]);
+            ])
+            ->toBase();
     }
 
     public function ensureOutletAccess(Transaction $transaction): void

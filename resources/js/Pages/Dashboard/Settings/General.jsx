@@ -34,9 +34,11 @@ const INDONESIA_TIMEZONES = [
     "Asia/Jayapura",
 ];
 
-function Section({ icon, title, description, children }) {
+function Section({ icon, title, description, children, className = "" }) {
     return (
-        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+        <section
+            className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 ${className}`}
+        >
             <div>
                 <h2 className="text-lg font-semibold text-slate-800 dark:text-white flex items-center gap-2">
                     {icon}
@@ -55,6 +57,7 @@ function Section({ icon, title, description, children }) {
 
 function BrandingSection({ settings, canUpdate }) {
     const form = useForm({
+        website_title: settings.website_title || "",
         web_logo: null,
         remove_web_logo: false,
         favicon: null,
@@ -120,10 +123,25 @@ function BrandingSection({ settings, canUpdate }) {
     return (
         <Section
             icon={<IconPhoto size={20} className="text-primary-500" />}
-            title="Logo Web & Favicon"
-            description="Logo web tampil di sidebar, header, dan halaman login. Kosong = memakai logo toko, lalu logo bawaan. Favicon kosong = favicon bawaan."
+            title="Title Website, Logo Web & Favicon"
+            description="Title tampil di tab browser; kosong = Dikasir. Logo web tampil di sidebar, header, dan halaman login. Kosong = memakai logo toko, lalu logo bawaan. Favicon kosong = favicon bawaan."
         >
             <form onSubmit={submit} className="space-y-4">
+                <div className="max-w-md">
+                    <Field
+                        label="Title Website"
+                        error={form.errors.website_title}
+                        hint="Nama di tab browser, mis. nama toko. Kosongkan untuk kembali ke Dikasir. Maks 60 karakter."
+                    >
+                        <Input
+                            value={form.data.website_title}
+                            disabled={!canUpdate}
+                            maxLength={60}
+                            onChange={(e) => form.setData("website_title", e.target.value)}
+                            placeholder="Dikasir"
+                        />
+                    </Field>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     {fileField({
                         label: "Logo Web",
@@ -327,37 +345,46 @@ function TransactionIdSection({ settings, canUpdate }) {
             icon={<IconHash size={20} className="text-primary-500" />}
             title="Prefix ID Transaksi"
             description="Berlaku untuk transaksi baru saja; transaksi lama tidak berubah. Kosongkan untuk kembali ke TRX."
+            className="h-full"
         >
-            <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-                <div className="w-56">
-                    <Field
-                        label="Prefix"
-                        error={form.errors.transaction_id_prefix}
-                        hint="Huruf/angka di awal, lalu huruf/angka/-/_ , maks 12 karakter."
-                    >
-                        <Input
-                            value={form.data.transaction_id_prefix}
-                            disabled={!canUpdate}
-                            maxLength={12}
-                            onChange={(e) =>
-                                form.setData("transaction_id_prefix", e.target.value)
-                            }
-                            placeholder="TRX"
-                        />
-                    </Field>
+            <form onSubmit={submit} className="space-y-3">
+                {/* Tombol sejajar kotak input: offset label (20px) + gap Field (6px). */}
+                <div className="flex items-start gap-3">
+                    <div className="flex-1 min-w-0">
+                        <Field
+                            label="Prefix"
+                            error={form.errors.transaction_id_prefix}
+                            hint="Huruf/angka di awal, lalu huruf/angka/-/_ , maks 12 karakter."
+                        >
+                            <Input
+                                value={form.data.transaction_id_prefix}
+                                disabled={!canUpdate}
+                                maxLength={12}
+                                onChange={(e) =>
+                                    form.setData("transaction_id_prefix", e.target.value)
+                                }
+                                placeholder="TRX"
+                            />
+                        </Field>
+                    </div>
+                    {canUpdate && (
+                        <Button
+                            type="submit"
+                            disabled={form.processing}
+                            loading={form.processing}
+                            className="mt-[26px] shrink-0"
+                        >
+                            <IconDeviceFloppy size={18} />
+                            Simpan Prefix
+                        </Button>
+                    )}
                 </div>
-                <p className="text-sm text-slate-500 pb-2">
+                <p className="text-sm text-slate-500">
                     Contoh:{" "}
                     <span className="font-mono font-semibold text-slate-800 dark:text-white">
                         {previewPrefix}-AB12CD34EF
                     </span>
                 </p>
-                {canUpdate && (
-                    <Button type="submit" disabled={form.processing} loading={form.processing}>
-                        <IconDeviceFloppy size={18} />
-                        Simpan Prefix
-                    </Button>
-                )}
             </form>
         </Section>
     );
@@ -382,9 +409,11 @@ function TimezoneSection({ settings, timezoneOptions, canUpdate }) {
             icon={<IconClock size={20} className="text-primary-500" />}
             title="Zona Waktu"
             description="Waktu transaksi, struk, dan invoice ditampilkan di zona ini. Timestamp database tidak diubah."
+            className="h-full"
         >
-            <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
-                <div className="w-72">
+            {/* Tombol sejajar kotak select: offset label (20px) + gap Field (6px). */}
+            <form onSubmit={submit} className="flex items-start gap-3">
+                <div className="flex-1 min-w-0">
                     <Field label="Zona waktu tampilan" error={form.errors.timezone}>
                         <Select
                             value={form.data.timezone}
@@ -400,7 +429,12 @@ function TimezoneSection({ settings, timezoneOptions, canUpdate }) {
                     </Field>
                 </div>
                 {canUpdate && (
-                    <Button type="submit" disabled={form.processing} loading={form.processing}>
+                    <Button
+                        type="submit"
+                        disabled={form.processing}
+                        loading={form.processing}
+                        className="mt-[26px] shrink-0"
+                    >
                         <IconDeviceFloppy size={18} />
                         Simpan Zona Waktu
                     </Button>
@@ -429,7 +463,7 @@ export default function General({
             <div className="space-y-6">
                 <PageHeader
                     title="Pengaturan Umum"
-                    description="Logo web, favicon, nominal cepat, prefix ID transaksi, dan zona waktu."
+                    description="Title website, logo web, favicon, nominal cepat, prefix ID transaksi, dan zona waktu."
                 />
                 {can.brandingAccess && (
                     <BrandingSection settings={settings} canUpdate={can.brandingUpdate} />
@@ -437,18 +471,26 @@ export default function General({
                 {can.quickNominalsAccess && (
                     <QuickNominalsSection nominals={quickCashNominals} can={can} />
                 )}
-                {can.transactionIdAccess && (
-                    <TransactionIdSection
-                        settings={settings}
-                        canUpdate={can.transactionIdUpdate}
-                    />
-                )}
-                {can.timezoneAccess && (
-                    <TimezoneSection
-                        settings={settings}
-                        timezoneOptions={timezoneOptions}
-                        canUpdate={can.timezoneUpdate}
-                    />
+                {(can.transactionIdAccess || can.timezoneAccess) && (
+                    <div
+                        className={`grid grid-cols-1 gap-6 ${
+                            can.transactionIdAccess && can.timezoneAccess ? "lg:grid-cols-2" : ""
+                        }`}
+                    >
+                        {can.transactionIdAccess && (
+                            <TransactionIdSection
+                                settings={settings}
+                                canUpdate={can.transactionIdUpdate}
+                            />
+                        )}
+                        {can.timezoneAccess && (
+                            <TimezoneSection
+                                settings={settings}
+                                timezoneOptions={timezoneOptions}
+                                canUpdate={can.timezoneUpdate}
+                            />
+                        )}
+                    </div>
                 )}
             </div>
         </>

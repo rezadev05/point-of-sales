@@ -49,7 +49,7 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
         );
 
     return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+        <div className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
             <div className="flex items-center justify-between mb-4">
                 <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
                     <IconRulerMeasure size={18} />
@@ -76,8 +76,8 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
             )}
             <div className="space-y-3">
                 {data.units.map((row, index) => (
-                    <div key={index} className="flex items-end gap-3">
-                        <div className="flex-1">
+                    <div key={index} className="flex flex-wrap items-end gap-3">
+                        <div className="min-w-60 flex-[2_1_15rem]">
                             <Combobox
                                 label={`Satuan ${index + 1}`}
                                 options={availableUnits(index)}
@@ -95,10 +95,11 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
                                 displayValue={(option) => option?.code ?? ""}
                                 getKey={(option) => option.id}
                                 placeholder="Pilih satuan"
+                                inputClassName="py-2.5"
                                 error={errors[`units.${index}.unit_id`]}
                             />
                         </div>
-                        <div className="w-36">
+                        <div className="w-32 shrink-0">
                             <Input
                                 type="number"
                                 id={`unit-${index}-conversion-factor`}
@@ -138,7 +139,7 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
                                 }
                             </FieldError>
                         </div>
-                        <div className="w-40">
+                        <div className="w-36 shrink-0">
                             <Input
                                 type="number"
                                 id={`unit-${index}-sell-price`}
@@ -166,7 +167,7 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
                                 {errors[`units.${index}.sell_price`]}
                             </FieldError>
                         </div>
-                        <div className="w-44">
+                        <div className="w-40 shrink-0">
                             <Input
                                 type="text"
                                 id={`unit-${index}-barcode`}

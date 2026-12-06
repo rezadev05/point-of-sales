@@ -307,9 +307,9 @@ class SharedProps
 
     /**
      * Pengaturan umum global untuk semua halaman (termasuk login):
-     * logo web (fallback logo toko, lalu null = logo bawaan),
-     * favicon (null = favicon bawaan), zona waktu efektif, dan
-     * prefix ID transaksi efektif.
+     * title website (fallback "Dikasir"), logo web (fallback logo
+     * toko, lalu null = logo bawaan), favicon (null = favicon
+     * bawaan), zona waktu efektif, dan prefix ID transaksi efektif.
      */
     private function appSettings(?Outlet $outlet): array
     {
@@ -317,7 +317,7 @@ class SharedProps
         // tabel settings belum ada (pra-migrasi) = nilai bawaan.
         try {
             $rows = DB::table('settings')
-                ->whereIn('key', ['web_logo', 'favicon', 'timezone', 'transaction_id_prefix', 'store_logo'])
+                ->whereIn('key', ['website_title', 'web_logo', 'favicon', 'timezone', 'transaction_id_prefix', 'store_logo'])
                 ->where(function ($query) use ($outlet) {
                     $query->whereNull('outlet_id');
                     if ($outlet) {
@@ -336,6 +336,7 @@ class SharedProps
             : $global->get('store_logo');
 
         return [
+            'websiteTitle' => trim((string) ($global->get('website_title') ?? '')) ?: 'Dikasir',
             'webLogo' => $this->assetUrl($global->get('web_logo'))
                 ?? $this->assetUrl($storeLogo),
             'favicon' => $this->assetUrl($global->get('favicon')),

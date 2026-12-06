@@ -184,6 +184,63 @@ class GeneralSettingsTest extends TestCase
             ->assertSessionHasErrors('web_logo');
     }
 
+    public function test_website_title_saved_used_in_shared_props_and_blade_with_fallback(): void
+    {
+        Storage::fake('public');
+
+        // Belum diatur: fallback Dikasir di shared props + title blade.
+        $response = $this->get('/login')->assertOk();
+        $this->assertSame('Dikasir', $this->sharedProps($response)['appSettings']['websiteTitle']);
+        $response->assertSee('<title data-inertia>Dikasir</title>', false);
+
+        // Tanpa permission update branding ditolak, setting tidak berubah.
+        $viewer = $this->userWith(['settings-branding-access']);
+        $this->actingAs($viewer)
+            ->post(route('settings.general.branding.update'), ['website_title' => 'Kasir Saya'])
+            ->assertForbidden();
+        $this->assertNull(Setting::get('website_title'));
+
+        // Tersimpan (di-trim) oleh pemegang settings-branding-update.
+        $editor = $this->userWith(['settings-branding-access', 'settings-branding-update']);
+        $this->actingAs($editor)
+            ->post(route('settings.general.branding.update'), ['website_title' => '  Kasir D Celup  '])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Kasir D Celup', Setting::get('website_title'));
+
+        // Terpakai di shared props, blade, dan props halaman Pengaturan Umum.
+        // (/login me-redirect user yang sudah login, jadi logout dulu.)
+        auth()->logout();
+        $response = $this->get('/login')->assertOk();
+        $this->assertSame('Kasir D Celup', $this->sharedProps($response)['appSettings']['websiteTitle']);
+        $response->assertSee('<title data-inertia>Kasir D Celup</title>', false);
+        $this->actingAs($editor)
+            ->get(route('settings.general'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('settings.website_title', 'Kasir D Celup'));
+
+        // Terlalu panjang ditolak, nilai lama bertahan.
+        $this->actingAs($editor)
+            ->post(route('settings.general.branding.update'), ['website_title' => str_repeat('a', 61)])
+            ->assertSessionHasErrors('website_title');
+        $this->assertSame('Kasir D Celup', Setting::get('website_title'));
+
+        // Submit branding tanpa field website_title tidak mengosongkannya.
+        $this->actingAs($editor)
+            ->post(route('settings.general.branding.update'), ['remove_web_logo' => true])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Kasir D Celup', Setting::get('website_title'));
+
+        // Dikosongkan kembali ke fallback Dikasir.
+        $this->actingAs($editor)
+            ->post(route('settings.general.branding.update'), ['website_title' => ''])
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Setting::get('website_title'));
+        auth()->logout();
+        $response = $this->get('/login')->assertOk();
+        $this->assertSame('Dikasir', $this->sharedProps($response)['appSettings']['websiteTitle']);
+        $response->assertSee('<title data-inertia>Dikasir</title>', false);
+    }
+
     public function test_quick_cash_nominal_crud_reorder_and_gating(): void
     {
         $user = $this->userWith([

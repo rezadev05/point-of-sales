@@ -73,15 +73,19 @@
 
     <link rel="manifest" href="/manifest.json">
     @php
-        // Favicon custom dari Pengaturan Umum (setting global `favicon`);
-        // kosong/tabel belum ada = favicon bawaan di bawah.
+        // Favicon + title custom dari Pengaturan Umum (setting global
+        // `favicon` / `website_title`); kosong/tabel belum ada =
+        // favicon bawaan dan title "Dikasir".
         $customFavicon = null;
+        $websiteTitle = 'Dikasir';
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
                 $customFavicon = \App\Models\Setting::get('favicon');
+                $websiteTitle = trim((string) (\App\Models\Setting::get('website_title') ?? '')) ?: 'Dikasir';
             }
         } catch (\Throwable $e) {
             $customFavicon = null;
+            $websiteTitle = 'Dikasir';
         }
         $customFaviconUrl = $customFavicon
             ? (str_starts_with($customFavicon, 'http') || str_starts_with($customFavicon, '/storage')
@@ -106,7 +110,7 @@
     @endif
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-    <title data-inertia>{{ config('app.name', 'Dikasir') }}</title>
+    <title data-inertia>{{ $websiteTitle }}</title>
 
     <!-- Fonts - Preconnect for performance -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -14,7 +14,7 @@ export default function ProductBasicInfo({
     isEdit = false,
 }) {
     return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+        <div className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
             <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
                 <IconBarcode size={18} />
                 Informasi Dasar
@@ -32,7 +32,11 @@ export default function ProductBasicInfo({
                         error={errors.category_id}
                     />
                 </div>
-                <Field label="Barcode" error={errors.barcode}>
+                <Field
+                    label="Barcode"
+                    error={errors.barcode}
+                    hint="Opsional untuk menu F&B yang tidak memakai barcode."
+                >
                     <Input
                         type="text"
                         value={data.barcode}
@@ -42,9 +46,6 @@ export default function ProductBasicInfo({
                         }
                     />
                 </Field>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Opsional untuk menu F&B yang tidak memakai barcode.
-                </p>
                 <Field label="SKU" error={errors.sku}>
                     <Input
                         type="text"

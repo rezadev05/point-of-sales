@@ -7,10 +7,13 @@ use App\Models\BankAccount;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Queries\DiscountApprovals\DiscountApprovalQuery;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -74,6 +77,36 @@ class DiscountApprovalStateTest extends TestCase
     private function confirmPassword(): void
     {
         $this->session(['auth.password_confirmed_at' => time()]);
+    }
+
+    public function test_pending_for_returns_support_collection_of_arrays_without_type_error(): void
+    {
+        $query = app(DiscountApprovalQuery::class);
+
+        // Kosong pun tipenya sama (sebelumnya kosong lolos sebagai
+        // Eloquent Collection, berisi meledak TypeError).
+        $empty = $query->pendingFor($this->admin);
+        $this->assertInstanceOf(Collection::class, $empty);
+        $this->assertNotInstanceOf(EloquentCollection::class, $empty);
+        $this->assertCount(0, $empty);
+
+        $pending = $this->makeTransaction();
+        $this->makeTransaction(['discount_approval_status' => 'approved']);
+
+        $result = $query->pendingFor($this->admin);
+
+        $this->assertInstanceOf(Collection::class, $result);
+        $this->assertNotInstanceOf(EloquentCollection::class, $result);
+        $this->assertCount(1, $result);
+        $this->assertSame([
+            'id' => $pending->id,
+            'invoice' => $pending->invoice,
+            'cashier' => $this->admin->name,
+            'customer' => 'Umum',
+            'discount' => 20000,
+            'grand_total' => 100000,
+            'created_at' => $pending->fresh()->created_at?->toISOString(),
+        ], $result->first());
     }
 
     public function test_approving_cash_transaction_sets_paid_and_keeps_discount(): void

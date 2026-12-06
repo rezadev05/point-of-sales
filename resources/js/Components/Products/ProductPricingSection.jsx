@@ -24,38 +24,43 @@ export default function ProductPricingSection({
         (!isEdit || !data.is_composite);
 
     return (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
+        <div className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
             <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
                 <IconCurrencyDollar size={18} />
                 {isEdit ? "Harga Produk" : "Harga & Stok"}
             </h3>
-            <label className="flex items-center gap-2 mb-4 cursor-pointer">
-                <Checkbox
-                    id="is_composite"
-                    checked={data.is_composite}
-                    onChange={(e) => toggleComposite(e.target.checked)}
-                />
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <IconPackages size={16} />
-                    Produk Komposit (bundling / paket)
-                </span>
-            </label>
-            <label className="flex items-start gap-3 cursor-pointer mt-4">
-                <Checkbox
-                    id="track_stock"
-                    checked={data.track_stock}
-                    onChange={(e) => setData("track_stock", e.target.checked)}
-                    className="mt-0.5"
-                />
-                <span>
-                    <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
-                        Lacak stok
+            <div className="mb-4 flex flex-wrap items-start gap-x-8 gap-y-3">
+                <label className="flex items-center gap-2 cursor-pointer">
+                    <Checkbox
+                        id="is_composite"
+                        checked={data.is_composite}
+                        onChange={(e) => toggleComposite(e.target.checked)}
+                    />
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                        <IconPackages size={16} />
+                        Produk Komposit (bundling / paket)
                     </span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
-                        Matikan untuk menu F&B yang tidak perlu dihitung stoknya.
+                </label>
+                <label className="flex items-start gap-3 cursor-pointer">
+                    <Checkbox
+                        id="track_stock"
+                        checked={data.track_stock}
+                        onChange={(e) =>
+                            setData("track_stock", e.target.checked)
+                        }
+                        className="mt-0.5"
+                    />
+                    <span>
+                        <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
+                            Lacak stok
+                        </span>
+                        <span className="block text-xs text-slate-500 dark:text-slate-400">
+                            Matikan untuk menu F&B yang tidak perlu dihitung
+                            stoknya.
+                        </span>
                     </span>
-                </span>
-            </label>
+                </label>
+            </div>
             {isEdit ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Field label="Harga Beli" error={errors.buy_price}>
