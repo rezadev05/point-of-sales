@@ -43,6 +43,7 @@ export default function PrintInvoiceView({
     paymentMethodLabel,
     paymentMethodKey,
     tenderLabels,
+    timezone = "Asia/Jakarta",
 }) {
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xl print:shadow-none print:border-slate-300">
@@ -105,7 +106,7 @@ export default function PrintInvoiceView({
                                 {transaction.invoice}
                             </p>
                             <p className="text-xs sm:text-sm opacity-80 print:opacity-100 mt-1">
-                                {`${formatDate(transaction.created_at)}, ${formatTime(transaction.created_at)}`}
+                                {`${formatDate(transaction.created_at, { timeZone: timezone })}, ${formatTime(transaction.created_at, { timeZone: timezone })}`}
                             </p>
                         </div>
                     </div>

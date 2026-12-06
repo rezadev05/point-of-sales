@@ -13,9 +13,9 @@ use App\Models\Transaction;
 use App\Models\TransactionTender;
 use App\Support\Checkout\CheckoutContext;
 use App\Support\Checkout\CheckoutResult;
+use App\Support\TransactionId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CheckoutService
@@ -100,7 +100,7 @@ class CheckoutService
                 'cashier_shift_id' => $activeShift->id,
                 'warehouse_id' => $activeShift->warehouse_id,
                 'customer_id' => $ctx->customer?->id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => TransactionId::generate(),
                 'cash' => $ctx->useTenders ? $tenderCash : $ctx->cashAmount,
                 'change' => $ctx->useTenders ? $tenderChange : max(0, $ctx->cashAmount - $grandTotal),
                 'discount' => $appliedManualDiscount,

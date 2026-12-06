@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { render, waitFor } from '@testing-library/react';
+import { beforeEach } from 'vitest';
 import { describe, expect, it, vi } from 'vitest';
 import Print from '../Pages/Dashboard/Transactions/Print';
 
@@ -13,9 +14,8 @@ vi.mock('@inertiajs/react', () => ({
     router: { reload: vi.fn() },
     usePage: () => ({
         props: {
-            storeProfile: { name: 'Toko' },
             printerSettings: { autoPrint: true, paperSize: '58mm' },
-            receiptSettings: { store: { name: 'Toko' }, footerText: 'Terima kasih' },
+            receiptSettings: { outlet: { name: 'Outlet' }, footerText: 'Terima kasih', timezone: 'Asia/Jakarta' },
         },
     }),
 }));
@@ -49,25 +49,55 @@ vi.mock('react-hot-toast', () => ({
 globalThis.route = (name) => `/${name}`;
 
 describe('auto print halaman print', () => {
-    it('mencetak otomatis via Bluetooth ukuran setting 58mm', async () => {
-        render(
-            <Print
-                transaction={{
-                    id: 1,
-                    invoice: 'TRX-1',
-                    created_at: '2026-12-06T10:00:00',
-                    payment_status: 'paid',
-                    payment_method: 'qris',
-                    grand_total: 15000,
-                    details: [{ id: 1, qty: 1, price: 15000, product: { title: 'Ayam' } }],
-                }}
-            />,
-        );
+    const transaction = (overrides = {}) => ({
+        id: 1,
+        invoice: 'TRX-1',
+        created_at: new Date().toISOString(),
+        payment_status: 'paid',
+        payment_method: 'qris',
+        grand_total: 15000,
+        details: [{ id: 1, qty: 1, price: 15000, product: { title: 'Ayam' } }],
+        ...overrides,
+    });
 
-        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
+    beforeEach(() => {
+        window.sessionStorage.clear();
+        mocks.printViaBluetooth.mockClear();
+        mocks.buildReceiptBytes.mockClear();
+    });
+
+    it('transaksi baru mencetak otomatis via Bluetooth ukuran setting 58mm', async () => {
+        render(<Print transaction={transaction()} />);
+
+        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalledTimes(1));
         expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
             expect.objectContaining({ invoice: 'TRX-1' }),
             '58mm',
         );
+    });
+
+    it('membuka kembali invoice transaksi lama tidak mencari Bluetooth', async () => {
+        render(
+            <Print
+                transaction={transaction({
+                    id: 2,
+                    invoice: 'TRX-LAMA',
+                    created_at: '2026-12-01T10:00:00.000Z',
+                })}
+            />,
+        );
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(mocks.printViaBluetooth).not.toHaveBeenCalled();
+    });
+
+    it('flag sekali pakai: reload/remount transaksi sama tidak mencetak lagi', async () => {
+        const first = render(<Print transaction={transaction()} />);
+        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalledTimes(1));
+        first.unmount();
+
+        render(<Print transaction={transaction()} />);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(mocks.printViaBluetooth).toHaveBeenCalledTimes(1);
     });
 });

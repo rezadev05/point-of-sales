@@ -1,8 +1,8 @@
 {{--
     Struk PDF 58/80mm meniru tampilan POS lama (ThermalReceipt.jsx):
-    font monospace, logo + nama toko di tengah, garis pemisah karakter,
+    font monospace, logo + nama outlet di tengah, garis pemisah karakter,
     item "qtyx @ Rp", total, Bayar/Kembali, footer, lalu QRIS.
-    Data tetap dari sistem baru: identitas toko Profil Toko, toggle
+    Data tetap dari sistem baru: header OUTLET (logo dari Profil Toko), toggle
     settings printer, footer text, kolom tambahan snapshot, voucher,
     QRIS Dinamis. Urutan footer dipertahankan: QRIS -> footer -> barcode
     paling bawah tanpa kode TRX di dekat barcode.
@@ -61,7 +61,8 @@
             max-height: {{ $is58 ? '30mm' : '40mm' }};
             max-width: {{ $is58 ? '50mm' : '60mm' }};
         }
-        .qris img { width: 37mm; height: 37mm; }
+        /* QR QRIS diperbesar, tetap muat kertas: 58mm->42mm, 80mm->48mm */
+        .qris img { width: {{ $is58 ? '42mm' : '48mm' }}; height: {{ $is58 ? '42mm' : '48mm' }}; }
         .barcode img { height: {{ $is58 ? '24px' : '28px' }}; width: 90%; }
     </style>
 </head>
@@ -72,7 +73,7 @@
     @if($receipt['receipt_show_store_name'] ?? true)
         <div class="center" style="margin-bottom:6px;"><span class="store-name">{{ $store['name'] }}</span></div>
     @endif
-    {{-- Header identitas toko (pengganti header_text POS lama) --}}
+    {{-- Header outlet (pengganti header_text POS lama); telepon satu, nomor outlet --}}
     <div class="center">
         @if(($receipt['receipt_show_store_address'] ?? true) && $store['address'])<div>{{ $store['address'] }}</div>@endif
         @if(($receipt['receipt_show_store_phone'] ?? true) && $store['phone'])<div>Telp: {{ $store['phone'] }}</div>@endif
@@ -84,7 +85,7 @@
 
     <table class="rows">
         <tr><td>No:</td><td class="r">{{ $transaction->invoice }}</td></tr>
-        <tr><td>Tgl:</td><td class="r">{{ \Carbon\Carbon::parse($transaction->created_at)->format('d/m/Y H:i') }}</td></tr>
+        <tr><td>Tgl:</td><td class="r">{{ \Carbon\Carbon::parse($transaction->created_at)->setTimezone($timezone ?? 'Asia/Jakarta')->format('d/m/Y H:i') }}</td></tr>
         <tr><td>Kasir:</td><td class="r">{{ $transaction->cashier->name ?? '-' }}</td></tr>
         <tr><td>Pelanggan:</td><td class="r">{{ $transaction->customer->name ?? 'Umum' }}</td></tr>
     </table>

@@ -31,11 +31,23 @@ describe('PrintToolbar', () => {
         expect(screen.getByRole('button', { name: /Bluetooth 58mm/ })).toBeInTheDocument();
     });
 
-    it('mode invoice hanya menampilkan PDF tanpa Thermal dan Bluetooth', () => {
-        render(<PrintToolbar {...baseProps} printMode="invoice" />);
+    it('mode invoice menampilkan PDF dan Bluetooth manual ukuran setting', () => {
+        render(<PrintToolbar {...baseProps} printMode="invoice" bluetoothPaperSize="58mm" />);
 
         expect(screen.queryByRole('button', { name: /Thermal/ })).not.toBeInTheDocument();
         expect(screen.getByRole('link', { name: /PDF Invoice/ })).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: /Bluetooth/ })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Bluetooth 58mm/ })).toBeInTheDocument();
+    });
+
+    it('tombol unduh QR hanya untuk QRIS Dinamis', () => {
+        const { rerender } = render(
+            <PrintToolbar {...baseProps} printMode="invoice" canDownloadQris />,
+        );
+        const download = screen.getByRole('link', { name: /Unduh QR QRIS/ });
+        expect(download.getAttribute('href')).toContain('download=1');
+        expect(download.getAttribute('download')).toBe('qris-TRX-1.svg');
+
+        rerender(<PrintToolbar {...baseProps} printMode="invoice" canDownloadQris={false} />);
+        expect(screen.queryByRole('link', { name: /Unduh QR QRIS/ })).not.toBeInTheDocument();
     });
 });

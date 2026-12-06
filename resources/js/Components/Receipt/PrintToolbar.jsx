@@ -9,6 +9,7 @@ import {
     IconCheck,
     IconShare,
     IconBluetooth,
+    IconDownload,
 } from "@tabler/icons-react";
 import Button from "@/Components/UI/Button";
 import toast from "react-hot-toast";
@@ -21,6 +22,8 @@ export default function PrintToolbar({
     bluetoothPrinting,
     showPaymentLink,
     showQris,
+    canDownloadQris = false,
+    bluetoothPaperSize = "80mm",
     canConfirmPayment,
     paymentMethodKey,
     paymentStatusKey,
@@ -131,7 +134,7 @@ export default function PrintToolbar({
                     </a>
                 )}
 
-                {onBluetoothPrint && (printMode === "thermal80" || printMode === "thermal58") && (
+                {onBluetoothPrint && printMode !== "shipping" && (
                     <Button
                         type="button"
                         variant="secondary"
@@ -140,7 +143,9 @@ export default function PrintToolbar({
                         className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
                     >
                         <IconBluetooth size={18} />
-                        {bluetoothPrinting ? "Mengirim…" : `Bluetooth ${printMode === "thermal58" ? "58mm" : "80mm"}`}
+                        {bluetoothPrinting
+                            ? "Mengirim…"
+                            : `Bluetooth ${printMode === "thermal58" ? "58mm" : printMode === "thermal80" ? "80mm" : bluetoothPaperSize}`}
                     </Button>
                 )}
 
@@ -161,16 +166,37 @@ export default function PrintToolbar({
                         <img
                             src={route("transactions.qr", transaction.invoice)}
                             alt="QRIS"
-                            className="w-48 h-48 rounded-lg bg-white p-2"
+                            className="w-56 h-56 max-w-full rounded-lg bg-white p-2"
                         />
                         <p className="text-xs font-semibold text-primary-700 dark:text-primary-300">
                             Scan QRIS untuk membayar
                         </p>
+                        {canDownloadQris && (
+                            <a
+                                href={`${route("transactions.qr", transaction.invoice)}?download=1`}
+                                download={`qris-${transaction.invoice}.svg`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300 dark:border-primary-700 text-xs font-semibold text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"
+                            >
+                                <IconDownload size={14} />
+                                Unduh QR QRIS
+                            </a>
+                        )}
                         <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                             <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
                             Menunggu pembayaran…
                         </span>
                     </div>
+                )}
+
+                {canDownloadQris && !showQris && (
+                    <a
+                        href={`${route("transactions.qr", transaction.invoice)}?download=1`}
+                        download={`qris-${transaction.invoice}.svg`}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-primary-200 dark:border-primary-800 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950/50 transition-colors w-full sm:w-auto"
+                    >
+                        <IconDownload size={18} />
+                        Unduh QR QRIS
+                    </a>
                 )}
 
                 <Button

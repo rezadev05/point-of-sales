@@ -45,7 +45,23 @@ export default function BankAccountForm({ bankAccount = null }) {
                     isEdit
                         ? route("settings.bank-accounts.update", bankAccount.id)
                         : route("settings.bank-accounts.store"),
-                    makeCallbacks({ forceFormData: true })
+                    makeCallbacks({
+                        forceFormData: true,
+                        // Error per-field tetap tampil di form dan error
+                        // password di dialog; toast memastikan kegagalan
+                        // tambah/edit selalu terlihat.
+                        onError: (formErrors) => {
+                            const first = formErrors
+                                ? Object.values(formErrors).flat()[0]
+                                : null;
+                            toast.error(
+                                first ||
+                                    (isEdit
+                                        ? "Gagal memperbarui rekening bank."
+                                        : "Gagal menambahkan rekening bank.")
+                            );
+                        },
+                    })
                 );
             },
             {

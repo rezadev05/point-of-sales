@@ -20,6 +20,10 @@ class TransactionFieldController extends Controller
     {
         return Inertia::render('Dashboard/Settings/TransactionFields', [
             'fields' => TransactionField::ordered()->get(),
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
             'can' => [
                 'create' => $request->user()->can('transaction-fields-create'),
                 'update' => $request->user()->can('transaction-fields-update'),
@@ -40,14 +44,14 @@ class TransactionFieldController extends Controller
             ]);
         });
 
-        return redirect()->back()->with('success', 'Kolom transaksi berhasil ditambahkan');
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil ditambahkan.');
     }
 
     public function update(Request $request, TransactionField $transactionField)
     {
         $transactionField->update($this->validateField($request));
 
-        return redirect()->back()->with('success', 'Kolom transaksi berhasil diperbarui');
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil diperbarui.');
     }
 
     public function destroy(TransactionField $transactionField)
@@ -56,7 +60,7 @@ class TransactionFieldController extends Controller
         // nullOnDelete); only the definition disappears.
         $transactionField->delete();
 
-        return redirect()->back()->with('success', 'Kolom transaksi berhasil dihapus');
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil dihapus.');
     }
 
     public function reorder(Request $request, TransactionField $transactionField)
@@ -65,7 +69,9 @@ class TransactionFieldController extends Controller
             'direction' => 'required|in:up,down',
         ]);
 
-        DB::transaction(function () use ($transactionField, $validated) {
+        $moved = false;
+
+        DB::transaction(function () use ($transactionField, $validated, &$moved) {
             $fields = TransactionField::ordered()->lockForUpdate()->get();
 
             foreach ($fields as $index => $field) {
@@ -88,9 +94,22 @@ class TransactionFieldController extends Controller
             $currentOrder = $current->sort_order;
             $current->forceFill(['sort_order' => $neighbour->sort_order])->save();
             $neighbour->forceFill(['sort_order' => $currentOrder])->save();
+            $moved = true;
         });
 
-        return redirect()->back()->with('success', 'Urutan kolom transaksi berhasil diubah');
+        $directionLabel = $validated['direction'] === 'up' ? 'atas' : 'bawah';
+
+        if (! $moved) {
+            return redirect()->back()->with(
+                'error',
+                "Kolom transaksi tidak dapat dipindahkan ke {$directionLabel}."
+            );
+        }
+
+        return redirect()->back()->with(
+            'success',
+            "Kolom transaksi berhasil dipindahkan ke {$directionLabel}."
+        );
     }
 
     private function validateField(Request $request): array

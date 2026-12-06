@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Timezone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -55,6 +56,10 @@ class TransactionResource extends JsonResource
             ])),
             'discount_approval_status' => $this->discount_approval_status,
             'created_at' => optional($this->created_at)->toISOString(),
+            // Waktu tampilan di zona terpilih admin; created_at ISO
+            // di atas tetap instant asli untuk klien API.
+            'timezone' => Timezone::current(),
+            'created_at_local' => Timezone::format($this->created_at, 'Y-m-d H:i:s'),
             'details' => $this->whenLoaded('details', fn () => $this->details->map(fn ($d) => [
                 'id' => $d->id,
                 'product_id' => $d->product_id,

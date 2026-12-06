@@ -17,6 +17,11 @@ import Switch from "@/Components/UI/Switch";
 import { post } from "@/Services/http";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
+const firstErrorMessage = (errors, fallback) => {
+    const first = errors ? Object.values(errors).flat()[0] : null;
+    return first || fallback;
+};
+
 export default function BankAccounts({ bankAccounts = [] }) {
     const { flash } = usePage().props;
     const { can } = useAuthorization();
@@ -55,7 +60,15 @@ export default function BankAccounts({ bankAccounts = [] }) {
             (password, makeCallbacks) =>
                 router.delete(route("settings.bank-accounts.destroy", bank.id), {
                     data: { current_password: password },
-                    ...makeCallbacks(),
+                    ...makeCallbacks({
+                        onError: (errors) =>
+                            toast.error(
+                                firstErrorMessage(
+                                    errors,
+                                    "Gagal menghapus rekening bank."
+                                )
+                            ),
+                    }),
                 }),
             {
                 description:
@@ -71,7 +84,15 @@ export default function BankAccounts({ bankAccounts = [] }) {
                 router.patch(
                     route("settings.bank-accounts.toggle", bank.id),
                     { current_password: password },
-                    makeCallbacks()
+                    makeCallbacks({
+                        onError: (errors) =>
+                            toast.error(
+                                firstErrorMessage(
+                                    errors,
+                                    "Gagal mengubah status rekening bank."
+                                )
+                            ),
+                    })
                 ),
             {
                 description: `Masukkan password akun Anda untuk ${
@@ -95,19 +116,33 @@ export default function BankAccounts({ bankAccounts = [] }) {
         confirmWithPassword(
             async (password) => {
                 try {
-                    await post(route("settings.bank-accounts.order"), {
-                        order,
-                        current_password: password,
-                    });
+                    const response = await post(
+                        route("settings.bank-accounts.order"),
+                        {
+                            order,
+                            current_password: password,
+                        }
+                    );
                     const byId = new Map(
                         previous.map((bank) => [bank.id, bank])
                     );
                     setAccounts(order.map((id) => byId.get(id)));
-                    toast.success("Urutan rekening bank berhasil disimpan.");
+                    toast.success(
+                        response?.data?.message ||
+                            "Urutan rekening bank berhasil disimpan."
+                    );
                 } catch (error) {
                     // Gagal/password salah: kembalikan urutan semula,
-                    // error tampil di dialog yang tetap terbuka.
+                    // error tampil di dialog yang tetap terbuka dan
+                    // sebagai toast agar kegagalan tidak terlewat.
                     setAccounts(previous);
+                    toast.error(
+                        firstErrorMessage(
+                            error?.errors,
+                            error?.message ||
+                                "Gagal menyimpan urutan rekening bank."
+                        )
+                    );
                     throw error;
                 }
             },

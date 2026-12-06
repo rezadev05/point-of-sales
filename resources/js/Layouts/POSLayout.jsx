@@ -26,16 +26,16 @@ import {
     getPendingCount,
     pruneExpiredPendingTransactions,
 } from "@/Utils/offlineDb";
-import { formatDate, formatNumber, formatTime } from "@/Utils/format";
+import { formatNumber } from "@/Utils/format";
+import PosClock from "@/Components/POS/PosClock";
 
 export default function POSLayout({ children }) {
-    const { auth, activeCashierShift, appVersion } = usePage().props;
+    const { auth, activeCashierShift, appVersion, appSettings } = usePage().props;
     const { darkMode, themeSwitcher } = useTheme();
     const { start: startTour, isActive: tourActive } = useTour("pos");
     const [pendingSyncCount, setPendingSyncCount] = useState(0);
     const isOnline = useOnlineStatus();
     const offlineScopeKey = `${auth?.user?.id ?? "guest"}:${activeCashierShift?.warehouse_id ?? "none"}`;
-    const [currentTime, setCurrentTime] = useState(new Date());
     const [showMobileMenu, setShowMobileMenu] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -51,14 +51,6 @@ export default function POSLayout({ children }) {
         const handler = () => setIsFullscreen(!!document.fullscreenElement);
         document.addEventListener('fullscreenchange', handler);
         return () => document.removeEventListener('fullscreenchange', handler);
-    }, []);
-
-    // Update time every minute
-    useEffect(() => {
-        const timer = setInterval(() => {
-            setCurrentTime(new Date());
-        }, 60000);
-        return () => clearInterval(timer);
     }, []);
 
     // Pending offline transaction count (refresh on mount and on reconnect)
@@ -115,13 +107,8 @@ export default function POSLayout({ children }) {
                     <div className="hidden md:block w-px h-8 bg-slate-200 dark:bg-slate-700" />
 
                     {/* Time & Date */}
-                    <div className="hidden md:flex items-center gap-3">
-                        <div className="text-2xl font-semibold text-slate-800 dark:text-white tabular-nums">
-                            {formatTime(currentTime)}
-                        </div>
-                        <div className="text-sm text-slate-500 dark:text-slate-400">
-                            {formatDate(currentTime, { weekday: "long", day: "numeric" })}
-                        </div>
+                    <div className="hidden md:block">
+                        <PosClock timeZone={appSettings?.timezone ?? "Asia/Jakarta"} />
                     </div>
                 </div>
 

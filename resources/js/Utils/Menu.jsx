@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import {
+    IconAdjustments,
     IconBox,
     IconChartArrowsVertical,
     IconChartBar,
@@ -74,6 +75,12 @@ export default function Menu() {
                     href: route("products.index"),
                     icon: <IconBox size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["products-access"]),
+                },
+                {
+                    title: t("sidebar.items.modifiers"),
+                    href: route("modifiers.index"),
+                    icon: <IconAdjustments size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["modifiers-access"]),
                 },
                 {
                     title: t("sidebar.items.customers"),
@@ -358,6 +365,17 @@ export default function Menu() {
                     href: route("settings.store"),
                     icon: <IconBuildingStore size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["dashboard-access"]),
+                },
+                {
+                    title: t("sidebar.items.generalSettings"),
+                    href: route("settings.general"),
+                    icon: <IconSettings size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission([
+                        "settings-branding-access",
+                        "settings-quick-nominals-access",
+                        "settings-transaction-id-access",
+                        "settings-timezone-access",
+                    ]),
                 },
                 {
                     title: t("sidebar.items.receiptPrinter"),

@@ -15,6 +15,10 @@ class SupplierController extends Controller
 
         return Inertia::render('Dashboard/Suppliers/Index', [
             'suppliers' => $suppliers,
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 
@@ -43,6 +47,6 @@ class SupplierController extends Controller
         }
         $supplier->delete();
 
-        return back()->with('success', 'Supplier dihapus.');
+        return back()->with('success', 'Supplier berhasil dihapus.');
     }
 }

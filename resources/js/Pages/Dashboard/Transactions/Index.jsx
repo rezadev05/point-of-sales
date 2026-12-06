@@ -44,6 +44,7 @@ export default function Index({
         errors,
         flash,
         activeCashierShift,
+        quickCashNominals,
     } = usePage().props;
     const offlineScopeKey = `${auth?.user?.id ?? "guest"}:${activeCashierShift?.warehouse_id ?? "none"}`;
     const { can } = useAuthorization();
@@ -93,6 +94,7 @@ export default function Index({
         refreshPendingCount,
         initialPricingPreview,
         setActivePricingPreview: pricing.setActivePricingPreview,
+        quickCashNominals: quickCashNominals ?? [],
     });
 
     const {
@@ -166,123 +168,125 @@ export default function Index({
         <>
             <Head title="Transaksi" />
 
-            <div className="h-[calc(100vh-4rem)] flex flex-col lg:flex-row">
-                <PosMobileTabs
-                    mobileView={mobileView}
-                    setMobileView={setMobileView}
-                    cartCount={cartCount}
-                />
-
-                <div
-                    data-tour="pos-products"
-                    className={`flex-1 bg-slate-100 dark:bg-slate-950 overflow-hidden ${
-                        mobileView !== "products"
-                            ? "hidden lg:flex lg:flex-col"
-                            : "flex flex-col"
-                    }`}
-                >
-                    <ProductGrid
-                        products={allProducts}
-                        categories={categories}
-                        selectedCategory={selectedCategory}
-                        onCategoryChange={(categoryId) =>
-                            setSelectedCategory(
-                                categoryId === null ? null : Number(categoryId)
-                            )
-                        }
-                        searchQuery={searchQuery}
-                        onSearchChange={setSearchQuery}
-                        isSearching={isSearching}
-                        onAddToCart={handleAddToCart}
-                        onSelectModifiers={handleSelectModifiers}
-                        addingProductId={addingProductId}
-                        searchInputRef={searchInputRef}
+            <div className="h-[calc(100vh-4rem)] flex flex-col">
+                <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+                    <PosMobileTabs
+                        mobileView={mobileView}
+                        setMobileView={setMobileView}
+                        cartCount={cartCount}
                     />
-                </div>
-
-                <div
-                    className={`w-full min-w-0 lg:w-[420px] xl:w-[480px] flex flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 min-h-0 overflow-hidden ${
-                        mobileView !== "cart" ? "hidden lg:flex" : "flex"
-                    }`}
-                    style={{ height: "calc(100vh - 4rem)" }}
-                >
-                    {dineTables.length > 0 && (
-                        <div className="border-b border-slate-200 dark:border-slate-800 flex-shrink-0 p-3">
-                            <TableSelector
-                                tables={dineTables}
-                                sessions={dineSessions}
-                                selectedTable={checkout.selectedDineTable}
-                                selectedBillId={checkout.selectedDineBillId}
-                                onSelectTable={(table) => {
-                                    checkout.setSelectedDineTable(table);
-                                    const session = table
-                                        ? (dineSessions ?? []).find((candidate) => candidate.dine_table_id === table.id)
-                                        : null;
-                                    checkout.setSelectedDineBillId(
-                                        (session?.bills ?? []).find((bill) => bill.status === "open")?.id ?? null
-                                    );
-                                }}
-                                onSelectBill={checkout.setSelectedDineBillId}
-                                onClear={() => {
-                                    checkout.setSelectedDineTable(null);
-                                    checkout.setSelectedDineBillId(null);
-                                }}
-                            />
-                        </div>
-                    )}
 
                     <div
-                        data-tour="pos-customer"
-                        className="min-w-0 p-3 border-b border-slate-200 dark:border-slate-800 flex-shrink-0"
+                        data-tour="pos-products"
+                        className={`min-h-0 flex-1 bg-slate-100 dark:bg-slate-950 overflow-hidden ${
+                            mobileView !== "products"
+                                ? "hidden lg:flex lg:flex-col"
+                                : "flex flex-col"
+                        }`}
                     >
-                        <CustomerSelect
-                            customers={customers}
-                            selected={selectedCustomer}
-                            onSelect={setSelectedCustomer}
-                            placeholder="Pilih pelanggan..."
-                            error={errors?.customer_id}
-                            label="Pelanggan"
-                            tierOptions={loyaltyTierOptions}
+                        <ProductGrid
+                            products={allProducts}
+                            categories={categories}
+                            selectedCategory={selectedCategory}
+                            onCategoryChange={(categoryId) =>
+                                setSelectedCategory(
+                                    categoryId === null ? null : Number(categoryId)
+                                )
+                            }
+                            searchQuery={searchQuery}
+                            onSearchChange={setSearchQuery}
+                            isSearching={isSearching}
+                            onAddToCart={handleAddToCart}
+                            onSelectModifiers={handleSelectModifiers}
+                            addingProductId={addingProductId}
+                            searchInputRef={searchInputRef}
                         />
                     </div>
 
-                    {heldCarts.length > 0 && (
-                        <div className="p-3 border-b border-slate-200 dark:border-slate-800">
-                            <HeldTransactions
-                                heldCarts={heldCarts}
-                                hasActiveCart={carts.length > 0}
+                    <div
+                        className={`w-full min-w-0 lg:w-[420px] xl:w-[480px] flex flex-col bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 min-h-0 overflow-hidden ${
+                            mobileView !== "cart" ? "hidden lg:flex" : "flex"
+                        }`}
+                        style={{ height: "calc(100vh - 4rem)" }}
+                    >
+                        {dineTables.length > 0 && (
+                            <div className="border-b border-slate-200 dark:border-slate-800 flex-shrink-0 p-3">
+                                <TableSelector
+                                    tables={dineTables}
+                                    sessions={dineSessions}
+                                    selectedTable={checkout.selectedDineTable}
+                                    selectedBillId={checkout.selectedDineBillId}
+                                    onSelectTable={(table) => {
+                                        checkout.setSelectedDineTable(table);
+                                        const session = table
+                                            ? (dineSessions ?? []).find((candidate) => candidate.dine_table_id === table.id)
+                                            : null;
+                                        checkout.setSelectedDineBillId(
+                                            (session?.bills ?? []).find((bill) => bill.status === "open")?.id ?? null
+                                        );
+                                    }}
+                                    onSelectBill={checkout.setSelectedDineBillId}
+                                    onClear={() => {
+                                        checkout.setSelectedDineTable(null);
+                                        checkout.setSelectedDineBillId(null);
+                                    }}
+                                />
+                            </div>
+                        )}
+
+                        <div
+                            data-tour="pos-customer"
+                            className="min-w-0 p-3 border-b border-slate-200 dark:border-slate-800 flex-shrink-0"
+                        >
+                            <CustomerSelect
+                                customers={customers}
+                                selected={selectedCustomer}
+                                onSelect={setSelectedCustomer}
+                                placeholder="Pilih pelanggan..."
+                                error={errors?.customer_id}
+                                label="Pelanggan"
+                                tierOptions={loyaltyTierOptions}
                             />
                         </div>
-                    )}
 
-                    <div data-tour="pos-cart" className="flex-1 overflow-y-auto min-h-0">
-                        <PosCartTable
-                            carts={carts}
-                            cartCount={cartCount}
-                            pricingItemsByCartId={pricing.pricingItemsByCartId}
-                            onEditModifiers={handleEditModifiers}
-                            onUpdateQty={handleUpdateQty}
-                            onRemoveFromCart={handleRemoveFromCart}
-                            onHold={handleHoldCart}
-                            isHolding={isHolding}
-                        />
+                        {heldCarts.length > 0 && (
+                            <div className="p-3 border-b border-slate-200 dark:border-slate-800">
+                                <HeldTransactions
+                                    heldCarts={heldCarts}
+                                    hasActiveCart={carts.length > 0}
+                                />
+                            </div>
+                        )}
 
-                        <PosPaymentSection
+                        <div data-tour="pos-cart" className="flex-1 overflow-y-auto min-h-0">
+                            <PosCartTable
+                                carts={carts}
+                                cartCount={cartCount}
+                                pricingItemsByCartId={pricing.pricingItemsByCartId}
+                                onEditModifiers={handleEditModifiers}
+                                onUpdateQty={handleUpdateQty}
+                                onRemoveFromCart={handleRemoveFromCart}
+                                onHold={handleHoldCart}
+                                isHolding={isHolding}
+                            />
+
+                            <PosPaymentSection
+                                checkout={checkout}
+                                pricing={pricing}
+                                selectedCustomer={selectedCustomer}
+                                bankAccounts={bankAccounts}
+                                hidden={Boolean(checkout.selectedDineTable)}
+                            />
+                        </div>
+
+                        <PosSummary
                             checkout={checkout}
                             pricing={pricing}
+                            carts={carts}
                             selectedCustomer={selectedCustomer}
-                            bankAccounts={bankAccounts}
-                            hidden={Boolean(checkout.selectedDineTable)}
+                            isLoadingPricing={pricing.isLoadingPricing}
                         />
                     </div>
-
-                    <PosSummary
-                        checkout={checkout}
-                        pricing={pricing}
-                        carts={carts}
-                        selectedCustomer={selectedCustomer}
-                        isLoadingPricing={pricing.isLoadingPricing}
-                    />
                 </div>
             </div>
 

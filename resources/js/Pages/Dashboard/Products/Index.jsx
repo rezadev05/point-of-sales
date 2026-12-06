@@ -61,7 +61,7 @@ function ProductCard({
                         checked={isSelected}
                         onChange={() => onToggle(product)}
                         aria-label={`Pilih ${product.title}`}
-                        className="border-2 border-white bg-white/80 shadow-sm cursor-pointer"
+                        className="h-6 w-6 border-2 border-white bg-white/80 shadow-sm cursor-pointer"
                     />
                 </div>
                 {product.image ? (
@@ -343,8 +343,9 @@ export default function Index({ products }) {
                             placeholder="Cari produk..."
                         />
                     </form>
-                    {/* Select All Checkbox */}
-                    <label className="flex items-center gap-2 cursor-pointer">
+                    {/* Select All Checkbox: setinggi input cari produk
+                        (SearchInput h-11), sejajar dengan inputnya. */}
+                    <label className="flex h-11 shrink-0 items-center gap-2 self-end cursor-pointer">
                         <Checkbox
                             checked={
                                 selectedProducts.length ===
@@ -353,6 +354,7 @@ export default function Index({ products }) {
                             }
                             onChange={toggleSelectAll}
                             aria-label="Pilih semua produk"
+                            className="h-11 w-11 shrink-0 cursor-pointer"
                         />
                         <span className="text-sm text-slate-600 dark:text-slate-400 hidden sm:inline">
                             Pilih Semua

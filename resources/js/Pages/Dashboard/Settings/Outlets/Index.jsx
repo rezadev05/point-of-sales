@@ -14,7 +14,7 @@ import { IconBuildingStore, IconBuildingWarehouse, IconCheck, IconPencil, IconPl
 import toast from "react-hot-toast";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
-const emptyForm = { name: "", code: "", address: "", phone: "", email: "", is_active: true, is_sales_enabled: true, warehouse_name: "", warehouse_code: "" };
+const emptyForm = { name: "", code: "", address: "", phone: "", email: "", website: "", is_active: true, is_sales_enabled: true, warehouse_name: "", warehouse_code: "" };
 
 export default function Outlets({ outlets = [] }) {
     const { t } = useTranslation();
@@ -70,7 +70,7 @@ export default function Outlets({ outlets = [] }) {
 
     const openEdit = (outlet) => {
         setEditing(outlet);
-        setForm({ name: outlet.name, code: outlet.code, address: outlet.address || "", phone: outlet.phone || "", email: outlet.email || "", is_active: outlet.is_active, is_sales_enabled: outlet.is_sales_enabled, warehouse_name: "", warehouse_code: "" });
+        setForm({ name: outlet.name, code: outlet.code, address: outlet.address || "", phone: outlet.phone || "", email: outlet.email || "", website: outlet.website || "", is_active: outlet.is_active, is_sales_enabled: outlet.is_sales_enabled, warehouse_name: "", warehouse_code: "" });
         setErrors({});
         setShowForm(true);
     };
@@ -158,6 +158,9 @@ export default function Outlets({ outlets = [] }) {
                             </Field>
                             <Field label="Email" error={errors.email}>
                                 <Input type="email" value={form.email} onChange={(event) => update("email", event.target.value)} />
+                            </Field>
+                            <Field label="Website / Sosmed" error={errors.website}>
+                                <Input placeholder="mis. @dcelup atau https://…" value={form.website} onChange={(event) => update("website", event.target.value)} />
                             </Field>
                         </div>
                         <Field label="Alamat">

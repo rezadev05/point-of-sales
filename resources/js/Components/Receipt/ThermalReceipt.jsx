@@ -92,7 +92,7 @@ export default function ThermalReceipt({
             style={{ width: `${widthMm}mm`, padding: is58 ? "2mm" : "4mm" }}
         >
             {/* Store Header */}
-            {/* Header sepenuhnya dari identitas toko, tiap elemen bisa disembunyikan */}
+            {/* Header OUTLET (logo dari Profil Toko), tiap elemen bisa disembunyikan */}
             <div className="text-center mb-2">
                 {receiptSettings?.showLogo !== false && storeLogo && (
                     <img src={storeLogo} alt="Logo" className="mx-auto mb-1 max-h-12 object-contain grayscale" />
@@ -116,7 +116,7 @@ export default function ThermalReceipt({
                 </div>
                 <div className="flex justify-between">
                     <span>Tgl:</span>
-                    <span>{formatDate(transaction?.created_at, { day: "2-digit", month: "2-digit", year: "numeric" })}, {formatTime(transaction?.created_at)}</span>
+                    <span>{formatDate(transaction?.created_at, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: receiptSettings?.timezone || "Asia/Jakarta" })}, {formatTime(transaction?.created_at, { timeZone: receiptSettings?.timezone || "Asia/Jakarta" })}</span>
                 </div>
                 <div className="flex justify-between">
                     <span>Kasir:</span>
@@ -145,6 +145,17 @@ export default function ThermalReceipt({
                             <p className="font-medium truncate">
                                 {item.product?.title}
                             </p>
+                            {(item.modifiers || []).map((modifier, modifierIndex) => (
+                                <p key={modifier.id || modifierIndex} className="text-[10px] pl-2">
+                                    + {modifier.name}
+                                    {Number(modifier.price_delta || 0) !== 0
+                                        ? ` (${Number(modifier.price_delta) > 0 ? "+" : "-"}${formatCurrency(Math.abs(Number(modifier.price_delta)))})`
+                                        : ""}
+                                </p>
+                            ))}
+                            {item.note && (
+                                <p className="text-[10px] italic pl-2">Catatan: {item.note}</p>
+                            )}
                             {Number(item.discount_total || 0) > 0 &&
                                 baseUnitPrice > unitPrice && (
                                     <div className="flex justify-between text-[10px] text-slate-500">
@@ -258,14 +269,15 @@ export default function ThermalReceipt({
 
             {qrisValue && (
                 <div className="text-center my-2">
-                    <p className="text-xs font-bold mb-1">Scan QRIS</p>
+                    <p className="text-xs font-bold mb-1">Scan QRIS !</p>
                     <img
                         src={route("transactions.qr", transaction.invoice)}
                         alt="QRIS"
-                        style={{ width: is58 ? "32mm" : "40mm" }}
+                        style={{ width: is58 ? "42mm" : "48mm" }}
                         className="mx-auto"
                     />
                     <p className="text-xs">{formatCurrency(total)}</p>
+                    <p className="text-[10px]">Pembayaran Non Tunai</p>
                 </div>
             )}
 

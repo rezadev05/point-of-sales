@@ -181,7 +181,7 @@
                         <div style="font-size:12px;color:#475569; margin-top:2px;">{{ $store['address'] }}</div>
                     @endif
                     <div style="font-size:12px;color:#475569; margin-top:2px;">
-                        {{ $store['phone'] ? 'Telp: ' . $store['phone'] . ' • ' : '' }}{{ $store['email'] }}
+                        {{ collect([$store['phone'] ? 'Telp: ' . $store['phone'] : null, $store['email'] ?: null, $store['website'] ?? null])->filter()->implode(' • ') }}
                     </div>
                 </div>
             </div>
@@ -190,7 +190,7 @@
             <div class="badge">INVOICE</div>
             <div style="font-size:25px;font-weight:700; margin-top:8px;">{{ $transaction->invoice }}</div>
             <div style="font-size:12px;color:#475569; margin-top:6px;">
-                {{ \Carbon\Carbon::parse($transaction->created_at)->format('d M Y H:i') }}
+                {{ \Carbon\Carbon::parse($transaction->created_at)->setTimezone($timezone ?? 'Asia/Jakarta')->format('d M Y H:i') }}
             </div>
         </td>
     </table>

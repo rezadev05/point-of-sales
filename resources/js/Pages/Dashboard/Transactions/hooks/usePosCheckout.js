@@ -3,7 +3,7 @@ import { router } from "@inertiajs/react";
 import toast from "react-hot-toast";
 import { formatCurrency } from "@/Utils/format";
 import { queueTransaction } from "@/Utils/offlineDb";
-import { quickCashAmounts as buildQuickCashAmounts } from "../posMath";
+import { normalizeQuickCashNominals } from "../posMath";
 
 const emptyTender = {
     method: "",
@@ -33,6 +33,7 @@ export default function usePosCheckout({
     refreshPendingCount,
     initialPricingPreview,
     setActivePricingPreview,
+    quickCashNominals: adminQuickCashNominals = [],
 }) {
     const [cashInput, setCashInput] = useState("");
     const [orderType, setOrderType] = useState("in_store");
@@ -77,16 +78,12 @@ export default function usePosCheckout({
         () => (isCashPayment ? Math.max(0, Number(cashInput) || 0) : payable),
         [cashInput, isCashPayment, payable]
     );
-    const quickCashAmounts = useMemo(
-        () => buildQuickCashAmounts(payable),
-        [payable]
+    // Nominal cepat hanya dari admin; tidak diturunkan dari total dan
+    // uang pas tidak terisi otomatis (hanya lewat tombol "Uang Pas").
+    const quickCashNominals = useMemo(
+        () => normalizeQuickCashNominals(adminQuickCashNominals),
+        [adminQuickCashNominals]
     );
-
-    useEffect(() => {
-        if (!isCashPayment && payable >= 0) {
-            setCashInput(String(payable));
-        }
-    }, [isCashPayment, payable]);
 
     const activeSplitTenders = useMemo(
         () => splitTenders.filter((t) => t.method && Number(t.amount) > 0),
@@ -414,7 +411,7 @@ export default function usePosCheckout({
         isCashPayment,
         isDelivery,
         cash,
-        quickCashAmounts,
+        quickCashNominals,
         handleOrderTypeChange,
         handleSubmitTransaction,
         handleSendToTable,

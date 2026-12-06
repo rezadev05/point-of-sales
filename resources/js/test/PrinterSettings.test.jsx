@@ -7,7 +7,7 @@ vi.mock('@inertiajs/react', async () => {
     const React = await import('react');
     return {
         Head: () => null,
-        usePage: () => ({ props: { receiptSettings: { store: {} } } }),
+        usePage: () => ({ props: { receiptSettings: { outlet: { name: 'Outlet Bogor', phone: '080000000001', website: '@outlet' }, timezone: 'Asia/Jakarta' } } }),
         useForm: (initial) => {
             const [data, setDataState] = React.useState(initial);
             return {
@@ -84,7 +84,13 @@ describe('Pengaturan Printer', () => {
         fireEvent.click(testPrint);
         await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
         expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
-            expect.objectContaining({ store_name: 'TEST PRINT' }),
+            expect.objectContaining({
+                store_name: 'Outlet Bogor',
+                store_phone: '080000000001',
+                store_website: '@outlet',
+                invoice: 'TRX-CONTOH',
+                payment_method_label: 'TUNAI',
+            }),
             '58mm',
         );
         expect(testPrint.parentElement.className).toContain('flex-wrap');

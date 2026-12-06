@@ -10,12 +10,15 @@ use App\Http\Requests\Settings\UpdateSalesTargetRequest;
 use App\Http\Requests\Settings\UpdateStoreProfileRequest;
 use App\Http\Requests\Settings\UpdateWhatsappSettingsRequest;
 use App\Http\Traits\ApiResponder;
+use App\Models\QuickCashNominal;
 use App\Models\Setting;
 use App\Services\AuditLogService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
 use App\Services\ReceiptDisplayService;
 use App\Services\WhatsAppService;
+use App\Support\Timezone;
+use App\Support\TransactionId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -31,6 +34,36 @@ class SettingController extends Controller
         private readonly OutletAccessService $outletAccessService,
         private readonly ReceiptDisplayService $receiptDisplayService,
     ) {}
+
+    /**
+     * GET /api/v1/settings/general
+     *
+     * Pengaturan umum global (sama dengan shared props web):
+     * logo web, favicon, zona waktu, prefix ID transaksi,
+     * dan nominal cepat aktif.
+     */
+    public function general(): JsonResponse
+    {
+        $outlet = $this->outletAccessService->activeOutlet(request());
+        $webLogo = Setting::get('web_logo') ?: Setting::getForOutlet('store_logo', $outlet);
+        $favicon = Setting::get('favicon');
+
+        $url = fn ($path) => $path
+            ? (str_starts_with($path, 'http') || str_starts_with($path, '/storage')
+                ? $path
+                : asset('storage/'.ltrim($path, '/')))
+            : null;
+
+        return $this->ok([
+            'appSettings' => [
+                'webLogo' => $url($webLogo),
+                'favicon' => $url($favicon),
+                'timezone' => Timezone::current(),
+                'transactionIdPrefix' => TransactionId::prefix(),
+            ],
+            'quickCashNominals' => QuickCashNominal::activeAmounts(),
+        ]);
+    }
 
     /**
      * GET /api/v1/settings/target

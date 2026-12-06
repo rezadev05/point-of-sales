@@ -15,8 +15,8 @@ use App\Models\TransactionTender;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Support\Dine\DineSettlementContext;
 use App\Support\Dine\DineSettlementResult;
+use App\Support\TransactionId;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DineBillSettlementService
@@ -118,7 +118,7 @@ class DineBillSettlementService
                 'cashier_shift_id' => $shift->id,
                 'warehouse_id' => $shift->warehouse_id,
                 'customer_id' => $context->customer?->id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => TransactionId::generate(),
                 'cash' => $context->useTenders ? $tenderCash : ($context->isCashPayment ? $context->cashAmount : 0),
                 'change' => $context->useTenders ? $tenderChange : max(0, $context->cashAmount - $grandTotal),
                 'discount' => (int) data_get($preview, 'summary.manual_discount_total', 0),

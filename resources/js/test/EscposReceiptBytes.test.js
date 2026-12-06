@@ -41,6 +41,18 @@ describe('buildReceiptBytes', () => {
             expect(text).toContain('Email: halo@dcelup.id');
             expect(text).toContain('@dcelup');
 
+            // Struktur sama PDF POS lama: garis utama, No/Tgl, item qtyx @, Bayar (QRIS).
+            expect(text).toContain(paperSize === '58mm' ? '-'.repeat(32) : '='.repeat(48));
+            expect(text).toContain('No:');
+            expect(text).toContain('1x @ Rp15.000');
+            expect(text).toContain('Bayar (QRIS)');
+            expect(text).toContain('Pembayaran Non Tunai');
+            // QR module diperbesar: 58mm 7, 80mm 9 (GS ( k ... 0x43 size).
+            const qrSizeIndex = bytes.findIndex(
+                (byte, index) => byte === 0x1d && bytes[index + 1] === 0x28 && bytes[index + 5] === 0x31 && bytes[index + 6] === 0x43,
+            );
+            expect(bytes[qrSizeIndex + 7]).toBe(paperSize === '58mm' ? 7 : 9);
+
             const qrisPos = text.indexOf('Scan QRIS');
             const footerPos = text.indexOf('Sampai jumpa lagi');
             expect(qrisPos).toBeGreaterThan(-1);

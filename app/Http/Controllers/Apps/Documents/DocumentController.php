@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Outlet;
 use App\Models\Payable;
 use App\Models\Receivable;
-use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\Warehouse;
 use App\Services\OutletAccessService;
@@ -36,24 +35,17 @@ class DocumentController extends Controller
         }
     }
 
-    private function storeProfile(?Outlet $outlet = null): array
+    /**
+     * Header dokumen (invoice/struk/resi): nama/alamat/telepon/email/
+     * website-sosmed dari OUTLET, hanya logo dari Profil Toko/logo web.
+     * Field outlet kosong dibiarkan kosong agar nomor tidak dobel.
+     */
+    private function outletHeader(?Outlet $outlet = null): array
     {
-        $logo = Setting::getForOutlet('store_logo', $outlet);
-        if ($logo && ! str_starts_with($logo, 'http') && ! str_starts_with($logo, '/storage')) {
-            $logo = asset('storage/'.ltrim($logo, '/'));
-        }
+        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
+        $header['logo_data'] = $this->logoData($header['logo'] ?? null);
 
-        $logoData = $this->logoData($logo);
-
-        return [
-            'name' => Setting::getForOutlet('store_name', $outlet, 'Dikasir'),
-            'logo' => $logo,
-            'logo_data' => $logoData,
-            'address' => Setting::getForOutlet('store_address', $outlet, ''),
-            'phone' => Setting::getForOutlet('store_phone', $outlet, ''),
-            'email' => Setting::getForOutlet('store_email', $outlet, ''),
-            'website' => Setting::getForOutlet('store_website', $outlet, ''),
-        ];
+        return $header;
     }
 
     private function logoData(?string $logo): ?string
@@ -93,7 +85,8 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.invoice', [
             'transaction' => $transaction,
-            'store' => $this->storeProfile($transaction->warehouse?->outlet),
+            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ])->setPaper('a4');
 
@@ -114,7 +107,8 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.invoice', [
             'transaction' => $transaction,
-            'store' => $this->storeProfile($transaction->warehouse?->outlet),
+            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ])->setPaper('a4');
 
@@ -136,7 +130,7 @@ class DocumentController extends Controller
         $width = $size === '58' ? 164.4 : 226.8; // points (mm*2.8346)
         $outlet = $transaction->warehouse?->outlet;
         $display = app(ReceiptDisplayService::class);
-        $header = $display->storeHeaderForOutlet($outlet);
+        $header = $display->outletHeaderForOutlet($outlet);
         $header['logo_data'] = $this->logoData($header['logo'] ?? null);
         $qrString = $transaction->qr_string
             ?: $transaction->tenders()->where('method', 'qris')->value('qr_string');
@@ -146,9 +140,10 @@ class DocumentController extends Controller
         ];
         $pdf = Pdf::loadView($template, [
             'transaction' => $transaction,
-            // Header struk dari identitas toko saja (telepon satu, dari Profil Toko).
+            // Header struk dari outlet saja (telepon satu, nomor outlet); logo dari Profil Toko.
             'store' => $header,
             'receipt' => $receiptSettings,
+            'timezone' => ReceiptDisplayService::timezone(),
             'qris' => $qrString
                 ? 'data:image/svg+xml;base64,'.base64_encode(QrCode::format('svg')->size(300)->margin(2)->generate($qrString))
                 : null,
@@ -206,7 +201,7 @@ class DocumentController extends Controller
             $height += 64;
         }
         if ($hasQris) {
-            $height += 37 * 2.8346 + 3 * $lineHeight + 12;
+            $height += ($is58 ? 42 : 48) * 2.8346 + 3 * $lineHeight + 12;
         }
         if ($receipt['receipt_show_barcode'] ?? true) {
             $height += 36;
@@ -226,7 +221,8 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.shipping_label', [
             'transaction' => $transaction,
-            'store' => $this->storeProfile($transaction->warehouse?->outlet),
+            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ]);
 
@@ -259,7 +255,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.receivable', [
             'receivable' => $receivable,
-            'store' => $this->storeProfile($receivable->transaction?->warehouse?->outlet),
+            'store' => $this->outletHeader($receivable->transaction?->warehouse?->outlet),
             'barcode' => $this->barcode($receivable->invoice),
         ])->setPaper('a5', 'portrait');
 
@@ -275,7 +271,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.payable', [
             'payable' => $payable,
-            'store' => $this->storeProfile($payable->purchaseOrder?->warehouse?->outlet),
+            'store' => $this->outletHeader($payable->purchaseOrder?->warehouse?->outlet),
             'barcode' => $this->barcode($payable->document_number),
         ])->setPaper('a5', 'portrait');
 

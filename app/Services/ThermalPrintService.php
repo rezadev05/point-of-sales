@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\OrderType;
 use App\Models\CashierShift;
-use App\Models\Setting;
 use App\Models\ShiftCashMovement;
 use App\Models\Transaction;
 
@@ -13,9 +12,10 @@ class ThermalPrintService
     public function generateReceiptText(Transaction $transaction, string $paperSize = '80mm'): string
     {
         $outlet = $transaction->warehouse?->outlet;
-        // Header sepenuhnya dari identitas toko (Profil Toko); telepon hanya dari toko.
+        // Header dari OUTLET (telepon satu, nomor outlet); logo tidak dicetak di teks thermal.
         $display = app(ReceiptDisplayService::class);
-        $header = $display->storeHeaderForOutlet($outlet);
+        $header = $display->outletHeaderForOutlet($outlet);
+        $timezone = ReceiptDisplayService::timezone();
         $toggles = $display->togglesForOutlet($outlet);
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
 
@@ -38,15 +38,15 @@ class ThermalPrintService
         if ($toggles['receipt_show_store_website'] && $header['website']) {
             $lines[] = $this->center($header['website'], $maxWidth);
         }
-        $lines[] = $this->line($maxWidth);
+        $lines[] = $this->mainLine($maxWidth, $paperSize);
         $lines[] = $this->left('No: '.($transaction->invoice ?? ''), $maxWidth);
-        $lines[] = $this->left('Tgl: '.($transaction->created_at?->format('d/m/Y H:i') ?? ''), $maxWidth);
+        $lines[] = $this->left('Tgl: '.($transaction->created_at?->copy()->setTimezone($timezone)->format('d/m/Y H:i') ?? ''), $maxWidth);
         $lines[] = $this->left('Kasir: '.($transaction->cashier?->name ?? '-'), $maxWidth);
         $lines[] = $this->left('Pelanggan: '.($transaction->customer?->name ?? 'Umum'), $maxWidth);
         if ($transaction->order_type instanceof OrderType) {
             $lines[] = $this->left('Tipe: '.$transaction->order_type->label(), $maxWidth);
         }
-        $lines[] = $this->line($maxWidth);
+        $lines[] = $this->mainLine($maxWidth, $paperSize);
 
         $transaction->loadMissing(['details.product', 'details.modifiers']);
 
@@ -73,11 +73,24 @@ class ThermalPrintService
         }
 
         $lines[] = $this->line($maxWidth);
+        $promoDiscount = (int) $transaction->details->sum('discount_total');
+        $voucherDiscount = (int) ($transaction->customer_voucher_discount ?? 0);
+        $loyaltyDiscount = (int) ($transaction->loyalty_discount_total ?? 0);
         $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0)
-            + (int) ($transaction->custom_reducing_total ?? 0) - (int) ($transaction->custom_additive_total ?? 0);
+            + (int) ($transaction->custom_reducing_total ?? 0) - (int) ($transaction->custom_additive_total ?? 0)
+            + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
         $lines[] = $this->leftRight('Subtotal', number_format($subtotal, 0, ',', '.'), $maxWidth);
+        if ($promoDiscount > 0) {
+            $lines[] = $this->leftRight('Promo', '-'.number_format($promoDiscount, 0, ',', '.'), $maxWidth);
+        }
         if (($transaction->discount ?? 0) > 0) {
-            $lines[] = $this->leftRight('Diskon Manual', '-'.number_format((int) $transaction->discount, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->leftRight('Diskon', '-'.number_format((int) $transaction->discount, 0, ',', '.'), $maxWidth);
+        }
+        if ($voucherDiscount > 0) {
+            $lines[] = $this->leftRight('Voucher', '-'.number_format($voucherDiscount, 0, ',', '.'), $maxWidth);
+        }
+        if ($loyaltyDiscount > 0) {
+            $lines[] = $this->leftRight('Redeem Poin', '-'.number_format($loyaltyDiscount, 0, ',', '.'), $maxWidth);
         }
         $transaction->loadMissing('adjustments');
         foreach ($transaction->adjustments as $adjustment) {
@@ -94,7 +107,6 @@ class ThermalPrintService
         if (($transaction->shipping_cost ?? 0) > 0) {
             $lines[] = $this->leftRight('Ongkir', number_format((int) $transaction->shipping_cost, 0, ',', '.'), $maxWidth);
         }
-        $lines[] = $this->line($maxWidth);
         $lines[] = $this->leftRight('TOTAL', number_format((int) $transaction->grand_total, 0, ',', '.'), $maxWidth);
 
         $tenders = $transaction->relationLoaded('tenders')
@@ -116,14 +128,24 @@ class ThermalPrintService
                     $lines[] = $this->leftRight('Kembali', number_format((int) $tender->change, 0, ',', '.'), $maxWidth);
                 }
             }
-        } elseif ($transaction->payment_method === 'cash' && $transaction->cash > 0) {
-            $lines[] = $this->leftRight('Tunai', number_format((int) $transaction->cash, 0, ',', '.'), $maxWidth);
+        } else {
+            $methodLabel = match (strtolower((string) $transaction->payment_method)) {
+                'qris' => 'QRIS',
+                'midtrans' => 'MIDTRANS',
+                'xendit' => 'XENDIT',
+                'bank_transfer' => 'TRANSFER BANK',
+                default => 'TUNAI',
+            };
+            $paidAmount = $methodLabel === 'TUNAI' && ($transaction->cash ?? 0) > 0
+                ? (int) $transaction->cash
+                : (int) $transaction->grand_total;
+            $lines[] = $this->leftRight("Bayar ({$methodLabel})", number_format($paidAmount, 0, ',', '.'), $maxWidth);
             if (($transaction->change ?? 0) > 0) {
                 $lines[] = $this->leftRight('Kembali', number_format((int) $transaction->change, 0, ',', '.'), $maxWidth);
             }
         }
 
-        $lines[] = $this->line($maxWidth);
+        $lines[] = $this->mainLine($maxWidth, $paperSize);
         if ($transaction->note) {
             foreach (explode("\n", wordwrap($transaction->note, $maxWidth, "\n", true)) as $noteLine) {
                 $lines[] = $this->left('Cat: '.$noteLine, $maxWidth);
@@ -134,8 +156,9 @@ class ThermalPrintService
         $qrString = $transaction->qr_string
             ?: $tenders->firstWhere('method', 'qris')?->qr_string;
         if ($qrString) {
-            $lines[] = $this->center('Scan QRIS', $maxWidth);
+            $lines[] = $this->center('Scan QRIS !', $maxWidth);
             $lines[] = $this->center(number_format((int) $transaction->grand_total, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->center('Pembayaran Non Tunai', $maxWidth);
         }
         $footerText = $display->footerTextForOutlet($outlet);
         if ($footerText !== '') {
@@ -166,8 +189,10 @@ class ThermalPrintService
     public function generateShiftReportText(CashierShift $shift, string $paperSize = '80mm', string $reportType = 'X'): string
     {
         $outlet = $shift->warehouse?->outlet;
-        $storeName = Setting::getForOutlet('store_name', $outlet, 'Dikasir');
-        $storeAddress = Setting::getForOutlet('store_address', $outlet, '');
+        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
+        $storeName = $header['name'];
+        $storeAddress = $header['address'];
+        $timezone = ReceiptDisplayService::timezone();
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
         $isX = $reportType === 'X';
 
@@ -182,10 +207,10 @@ class ThermalPrintService
         $lines[] = $this->line($maxWidth);
         $lines[] = $this->left('Kasir: '.($shift->user?->name ?? '-'), $maxWidth);
         $lines[] = $this->left('Gudang: '.($shift->warehouse?->name ?? '-'), $maxWidth);
-        $lines[] = $this->left('Buka: '.($shift->opened_at?->format('d/m/Y H:i') ?? '-'), $maxWidth);
+        $lines[] = $this->left('Buka: '.($shift->opened_at?->copy()->setTimezone($timezone)->format('d/m/Y H:i') ?? '-'), $maxWidth);
 
         if ($shift->closed_at) {
-            $lines[] = $this->left('Tutup: '.$shift->closed_at->format('d/m/Y H:i'), $maxWidth);
+            $lines[] = $this->left('Tutup: '.$shift->closed_at->copy()->setTimezone($timezone)->format('d/m/Y H:i'), $maxWidth);
         }
 
         $lines[] = $this->line($maxWidth);
@@ -233,7 +258,7 @@ class ThermalPrintService
             ? 'Laporan sementara — shift masih berjalan'
             : 'Laporan akhir penutupan shift',
             $maxWidth);
-        $lines[] = $this->center('Dicetak '.now()->format('d/m/Y H:i'), $maxWidth);
+        $lines[] = $this->center('Dicetak '.now($timezone)->format('d/m/Y H:i'), $maxWidth);
         $lines[] = '';
         $lines[] = '';
 
@@ -289,5 +314,11 @@ class ThermalPrintService
     private function line(int $width): string
     {
         return str_repeat('-', $width);
+    }
+
+    /** Garis utama gaya POS lama: 80mm '=', 58mm '-'. */
+    private function mainLine(int $width, string $paperSize): string
+    {
+        return str_repeat($paperSize === '58mm' ? '-' : '=', $width);
     }
 }

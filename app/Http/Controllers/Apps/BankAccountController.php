@@ -34,6 +34,7 @@ class BankAccountController extends Controller
 
         return Inertia::render('Dashboard/Settings/BankAccounts', [
             'bankAccounts' => $bankAccounts,
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -45,6 +46,7 @@ class BankAccountController extends Controller
         return Inertia::render('Dashboard/Settings/BankAccountForm', [
             'bankAccount' => null,
             'outlet' => $this->outletAccessService->activeOutlet(request()),
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -57,6 +59,7 @@ class BankAccountController extends Controller
 
         return Inertia::render('Dashboard/Settings/BankAccountForm', [
             'bankAccount' => $bankAccount,
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -234,6 +237,19 @@ class BankAccountController extends Controller
             after: ['order' => $afterOrder]
         );
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'message' => 'Urutan rekening bank berhasil disimpan.']);
+    }
+
+    /**
+     * Flash sukses/gagal untuk toast di halaman rekening bank.
+     * Dikirim eksplisit per halaman agar info tambah/edit/hapus/
+     * toggle selalu sampai ke UI.
+     */
+    private function flash(): array
+    {
+        return [
+            'success' => session('success'),
+            'error' => session('error'),
+        ];
     }
 }

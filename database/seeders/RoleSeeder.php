@@ -41,6 +41,10 @@ class RoleSeeder extends Seeder
         $this->createRoleWithPermissions('payment-settings-access', '%payment-settings%');
         $this->createRoleWithPermissions('payment-settings-update', 'payment-settings-update');
         $this->createRoleWithPermissions('settings-qris-access', '%settings-qris%');
+        $this->createRoleWithPermissions('settings-branding-access', '%settings-branding%');
+        $this->createRoleWithPermissions('settings-quick-nominals-access', '%settings-quick-nominals%');
+        $this->createRoleWithPermissions('settings-transaction-id-access', '%settings-transaction-id%');
+        $this->createRoleWithPermissions('settings-timezone-access', '%settings-timezone%');
         $this->createRoleWithPermissions('receipt-access', '%receipt%');
         $this->createRoleWithPermissions('transaction-fields-access', '%transaction-fields%');
         $this->createRoleWithPermissions('stock-opnames-access', '%stock-opnames%');
@@ -113,7 +117,9 @@ class RoleSeeder extends Seeder
         $managerRole = Role::firstOrCreate(['name' => 'manager']);
 
         $excluded = Permission::where(function ($query) {
-            foreach (['users-%', 'roles-%', 'permissions-%', 'outlets-%', 'whatsapp-settings-%', 'payment-settings-update', 'settings-qris-update'] as $pattern) {
+            // Pengaturan umum (branding/nominal/prefix/zona waktu):
+            // manager hanya access, perubahan khusus super-admin.
+            foreach (['users-%', 'roles-%', 'permissions-%', 'outlets-%', 'whatsapp-settings-%', 'payment-settings-update', 'settings-qris-update', 'settings-branding-update', 'settings-quick-nominals-create', 'settings-quick-nominals-update', 'settings-quick-nominals-delete', 'settings-quick-nominals-reorder', 'settings-transaction-id-update', 'settings-timezone-update'] as $pattern) {
                 $query->orWhere('name', 'like', $pattern);
             }
         })->pluck('id');

@@ -23,13 +23,18 @@ const emptyForm = { name: "", type: "add", value_mode: "both", is_visible: true 
 const typeLabels = { add: "Penambahan (+)", subtract: "Pengurangan (-)" };
 const modeLabels = { nominal: "Rupiah (Rp)", percent: "Persen (%)", both: "Rp / % (toggle)" };
 
+const firstErrorMessage = (errors, fallback) => {
+    const first = errors ? Object.values(errors).flat()[0] : null;
+    return first || fallback;
+};
+
 export default function TransactionFields({ fields = [], can = {} }) {
-    const { flash } = usePage().props;
+    const { flash, errors: pageErrors } = usePage().props;
     const [showForm, setShowForm] = useState(false);
     const [editing, setEditing] = useState(null);
     const [confirming, setConfirming] = useState(null);
     const [form, setForm] = useState(emptyForm);
-    const [errors, setErrors] = useState({});
+    const [errors, setErrors] = useState(() => pageErrors || {});
 
     useEffect(() => {
         if (flash?.success) toast.success(flash.success);
@@ -59,7 +64,18 @@ export default function TransactionFields({ fields = [], can = {} }) {
         e.preventDefault();
         setErrors({});
         const options = {
-            onError: (err) => setErrors(err),
+            preserveScroll: true,
+            onError: (err) => {
+                setErrors(err);
+                toast.error(
+                    firstErrorMessage(
+                        err,
+                        editing
+                            ? "Gagal memperbarui kolom transaksi."
+                            : "Gagal menambahkan kolom transaksi."
+                    )
+                );
+            },
             onSuccess: () => resetForm(),
         };
         if (editing) {
@@ -70,7 +86,13 @@ export default function TransactionFields({ fields = [], can = {} }) {
     };
 
     const handleDelete = () => {
-        router.delete(route("settings.transaction-fields.destroy", confirming.id));
+        router.delete(route("settings.transaction-fields.destroy", confirming.id), {
+            preserveScroll: true,
+            onError: (err) =>
+                toast.error(
+                    firstErrorMessage(err, "Gagal menghapus kolom transaksi.")
+                ),
+        });
         setConfirming(null);
     };
 
@@ -78,7 +100,18 @@ export default function TransactionFields({ fields = [], can = {} }) {
         router.post(
             route("settings.transaction-fields.reorder", field.id),
             { direction },
-            { preserveScroll: true }
+            {
+                preserveScroll: true,
+                onError: (err) =>
+                    toast.error(
+                        firstErrorMessage(
+                            err,
+                            direction === "up"
+                                ? "Gagal memindahkan kolom transaksi ke atas."
+                                : "Gagal memindahkan kolom transaksi ke bawah."
+                        )
+                    ),
+            }
         );
     };
 
@@ -137,26 +170,26 @@ export default function TransactionFields({ fields = [], can = {} }) {
                                                 <IconButton
                                                     onClick={() => move(field, "up")}
                                                     disabled={index === 0}
-                                                    aria-label="Naik"
+                                                    label="Naik"
                                                 >
                                                     <IconArrowUp size={18} />
                                                 </IconButton>
                                                 <IconButton
                                                     onClick={() => move(field, "down")}
                                                     disabled={index === fields.length - 1}
-                                                    aria-label="Turun"
+                                                    label="Turun"
                                                 >
                                                     <IconArrowDown size={18} />
                                                 </IconButton>
                                             </>
                                         )}
                                         {can.update && (
-                                            <IconButton onClick={() => openEdit(field)} aria-label="Ubah">
+                                            <IconButton onClick={() => openEdit(field)} label="Ubah">
                                                 <IconPencil size={18} />
                                             </IconButton>
                                         )}
                                         {can.delete && (
-                                            <IconButton onClick={() => setConfirming(field)} aria-label="Hapus">
+                                            <IconButton onClick={() => setConfirming(field)} label="Hapus">
                                                 <IconTrash size={18} />
                                             </IconButton>
                                         )}

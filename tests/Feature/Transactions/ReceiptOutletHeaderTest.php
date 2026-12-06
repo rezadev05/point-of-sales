@@ -22,7 +22,7 @@ class ReceiptOutletHeaderTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['dashboard-access', 'receipt-access', 'receipt-update', 'transactions-print-bluetooth'] as $permission) {
+        foreach (['dashboard-access', 'receipt-access', 'receipt-update', 'transactions-print-bluetooth', 'transactions-access'] as $permission) {
             Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
         }
     }
@@ -35,6 +35,7 @@ class ReceiptOutletHeaderTest extends TestCase
             'address' => 'Jl. Outlet No. 9',
             'phone' => '080000000001',
             'email' => 'outlet@example.id',
+            'website' => '@outletbogor',
             'is_active' => true,
             'is_sales_enabled' => true,
         ]);
@@ -49,18 +50,36 @@ class ReceiptOutletHeaderTest extends TestCase
         return $outlet;
     }
 
-    public function test_header_comes_from_store_identity_with_single_phone(): void
+    public function test_header_comes_from_outlet_with_single_phone_logo_from_store(): void
     {
         $outlet = $this->outlet();
-        // Telepon outlet dan teks header lama tidak boleh ikut tampil di struk.
+        // Data Profil Toko & teks header lama tidak boleh ikut tampil,
+        // kecuali logo toko.
         Setting::setForOutlet('receipt_header_text', 'Header lama 087777777777', $outlet);
+        Setting::setForOutlet('store_logo', 'logo-toko.png', $outlet);
 
-        $header = app(ReceiptDisplayService::class)->storeHeaderForOutlet($outlet);
+        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
 
-        $this->assertSame('Dcelup Pamarican', $header['name']);
-        $this->assertSame('081234567890', $header['phone']);
-        $this->assertSame('halo@dcelup.id', $header['email']);
-        $this->assertSame('@dcelup', $header['website']);
+        $this->assertSame('Outlet Bogor Tengah', $header['name']);
+        $this->assertSame('Jl. Outlet No. 9', $header['address']);
+        $this->assertSame('080000000001', $header['phone']);
+        $this->assertSame('outlet@example.id', $header['email']);
+        $this->assertSame('@outletbogor', $header['website']);
+        $this->assertStringContainsString('logo-toko.png', (string) $header['logo']);
+    }
+
+    public function test_empty_outlet_fields_stay_empty_without_store_fallback(): void
+    {
+        $this->outlet(); // Profil Toko terisi, tidak boleh jadi fallback
+        $bare = Outlet::create(['code' => 'BGR', 'name' => 'Outlet Kosong']);
+
+        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($bare);
+
+        $this->assertSame('Outlet Kosong', $header['name']);
+        $this->assertSame('', $header['address']);
+        $this->assertSame('', $header['phone']);
+        $this->assertSame('', $header['email']);
+        $this->assertSame('', $header['website']);
     }
 
     public function test_thermal_text_footer_order_qris_footer_barcode_without_trx_near_barcode(): void
@@ -86,10 +105,11 @@ class ReceiptOutletHeaderTest extends TestCase
 
         $text = app(ThermalPrintService::class)->generateReceiptText($transaction, '58mm');
 
-        $this->assertStringContainsString('DCELUP PAMARICAN', $text);
-        $this->assertSame(1, substr_count($text, '081234567890'));
-        $this->assertStringNotContainsString('080000000001', $text);
-        $this->assertStringNotContainsString('OUTLET BOGOR TENGAH', $text);
+        $this->assertStringContainsString('OUTLET BOGOR TENGAH', $text);
+        $this->assertSame(1, substr_count($text, '080000000001'));
+        $this->assertStringNotContainsString('081234567890', $text);
+        $this->assertStringNotContainsString('DCELUP PAMARICAN', $text);
+        $this->assertStringContainsString('@outletbogor', $text);
         $qrisPos = strpos($text, 'Scan QRIS');
         $footerPos = strpos($text, 'Sampai jumpa lagi');
         $barcodePos = strpos($text, '█');
@@ -121,9 +141,9 @@ class ReceiptOutletHeaderTest extends TestCase
 
         $text = app(ThermalPrintService::class)->generateReceiptText($transaction, '80mm');
 
-        $this->assertStringNotContainsString('081234567890', $text);
+        $this->assertStringNotContainsString('080000000001', $text);
         $this->assertStringNotContainsString('█', $text);
-        $this->assertStringContainsString('halo@dcelup.id', $text);
+        $this->assertStringContainsString('outlet@example.id', $text);
     }
 
     public function test_bluetooth_permission_granted_to_super_admin_and_cashier_by_migration_roles(): void
@@ -136,5 +156,65 @@ class ReceiptOutletHeaderTest extends TestCase
         $user = User::factory()->create();
         $user->assignRole('cashier');
         $this->assertTrue($user->can('transactions-print-bluetooth'));
+    }
+
+    public function test_thermal_date_uses_global_timezone_setting(): void
+    {
+        $outlet = $this->outlet();
+        $warehouse = Warehouse::create([
+            'code' => 'WH-BGT', 'name' => 'Gudang BGT', 'type' => 'branch',
+            'outlet_id' => $outlet->id, 'is_active' => true,
+        ]);
+        Setting::set('timezone', 'Asia/Jakarta');
+        $transaction = Transaction::create([
+            'invoice' => 'TRX-TZ', 'warehouse_id' => $warehouse->id,
+            'cashier_id' => User::factory()->create()->id,
+            'discount' => 0, 'grand_total' => 1000, 'cash' => 1000, 'change' => 0,
+            'payment_method' => 'cash',
+        ]);
+        // 17:30 UTC = 00:30 WIB hari berikutnya.
+        $transaction->forceFill(['created_at' => '2026-12-06 17:30:00'])->save();
+        $transaction->setRelation('warehouse', $warehouse->setRelation('outlet', $outlet));
+
+        $text = app(ThermalPrintService::class)->generateReceiptText($transaction->fresh(), '80mm');
+
+        $this->assertStringContainsString('Tgl: 07/12/2026 00:30', $text);
+    }
+
+    public function test_qris_dinamis_qr_can_be_downloaded_but_gateway_qr_cannot(): void
+    {
+        $user = User::factory()->create();
+        $user->markEmailAsVerified();
+        $user->givePermissionTo('transactions-access');
+
+        $dinamis = Transaction::create([
+            'invoice' => 'TRX-QRIS-DINAMIS',
+            'cashier_id' => $user->id,
+            'discount' => 0, 'grand_total' => 15000, 'cash' => 0, 'change' => 0,
+            'payment_method' => 'qris',
+            'qr_string' => '000201010212',
+        ]);
+        $gateway = Transaction::create([
+            'invoice' => 'TRX-QRIS-GATEWAY',
+            'cashier_id' => $user->id,
+            'discount' => 0, 'grand_total' => 15000, 'cash' => 0, 'change' => 0,
+            'payment_method' => 'qris',
+            'qr_string' => '000201010212',
+            'payment_url' => 'https://gateway.example.id/pay',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('transactions.qr', $dinamis->invoice).'?download=1')
+            ->assertOk()
+            ->assertHeader('Content-Disposition', 'attachment; filename="qris-TRX-QRIS-DINAMIS.svg"');
+
+        // Tanpa download, gambar QR gateway tetap bisa ditampilkan.
+        $this->actingAs($user)
+            ->get(route('transactions.qr', $gateway->invoice))
+            ->assertOk();
+
+        $this->actingAs($user)
+            ->get(route('transactions.qr', $gateway->invoice).'?download=1')
+            ->assertNotFound();
     }
 }

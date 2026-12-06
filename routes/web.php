@@ -342,6 +342,17 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::delete('/settings/transaction-fields/{transactionField}', [TransactionFieldController::class, 'destroy'])->middleware('permission:transaction-fields-delete')->name('settings.transaction-fields.destroy');
     Route::post('/settings/transaction-fields/{transactionField}/reorder', [TransactionFieldController::class, 'reorder'])->middleware('permission:transaction-fields-reorder')->name('settings.transaction-fields.reorder');
 
+    // settings umum: branding (logo web/favicon), nominal cepat,
+    // prefix ID transaksi, zona waktu — tiap bagian permission sendiri
+    Route::get('/settings/general', [SettingController::class, 'general'])->middleware('permission:settings-branding-access|settings-quick-nominals-access|settings-transaction-id-access|settings-timezone-access')->name('settings.general');
+    Route::post('/settings/general/branding', [SettingController::class, 'updateBranding'])->middleware('permission:settings-branding-update')->name('settings.general.branding.update');
+    Route::post('/settings/general/transaction-id', [SettingController::class, 'updateTransactionId'])->middleware('permission:settings-transaction-id-update')->name('settings.general.transaction-id.update');
+    Route::post('/settings/general/timezone', [SettingController::class, 'updateTimezone'])->middleware('permission:settings-timezone-update')->name('settings.general.timezone.update');
+    Route::post('/settings/quick-cash-nominals', [SettingController::class, 'storeQuickCashNominal'])->middleware('permission:settings-quick-nominals-create')->name('settings.quick-cash-nominals.store');
+    Route::put('/settings/quick-cash-nominals/{quickCashNominal}', [SettingController::class, 'updateQuickCashNominal'])->middleware('permission:settings-quick-nominals-update')->name('settings.quick-cash-nominals.update');
+    Route::delete('/settings/quick-cash-nominals/{quickCashNominal}', [SettingController::class, 'destroyQuickCashNominal'])->middleware('permission:settings-quick-nominals-delete')->name('settings.quick-cash-nominals.destroy');
+    Route::post('/settings/quick-cash-nominals/{quickCashNominal}/reorder', [SettingController::class, 'reorderQuickCashNominal'])->middleware('permission:settings-quick-nominals-reorder')->name('settings.quick-cash-nominals.reorder');
+
     Route::get('/settings/payments', [PaymentSettingController::class, 'edit'])->middleware('permission:payment-settings-access')->name('settings.payments.edit');
     // Konfirmasi password lewat popup dialog di halaman payments,
     // divalidasi sebagai current_password pada request yang sama.

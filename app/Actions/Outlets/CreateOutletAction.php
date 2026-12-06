@@ -24,6 +24,7 @@ class CreateOutletAction
                 'address' => $data->address,
                 'phone' => $data->phone,
                 'email' => $data->email,
+                'website' => $data->website,
             ]);
 
             $warehouse = $outlet->warehouses()->create([

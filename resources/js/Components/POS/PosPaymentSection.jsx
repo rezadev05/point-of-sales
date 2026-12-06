@@ -70,7 +70,7 @@ export default function PosPaymentSection({
                 cash={checkout.cash}
                 cashInput={checkout.cashInput}
                 setCashInput={checkout.setCashInput}
-                quickCashAmounts={checkout.quickCashAmounts}
+                quickCashNominals={checkout.quickCashNominals}
             />
 
             <PosPricingAdjustments

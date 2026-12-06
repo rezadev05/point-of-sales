@@ -408,6 +408,7 @@ Route::prefix('v1')->group(function () {
 
         // Admin: store/target/printer/loyalty settings
         Route::middleware('abilities:dashboard-access')->group(function () {
+            Route::get('/settings/general', [V1SettingController::class, 'general'])->name('api.settings.general.show');
             Route::get('/settings/target', [V1SettingController::class, 'showTarget'])->name('api.settings.target.show');
             Route::post('/settings/target', [V1SettingController::class, 'updateTarget'])->name('api.settings.target.update');
             Route::get('/settings/store', [V1SettingController::class, 'storeProfile'])->name('api.settings.store.show');

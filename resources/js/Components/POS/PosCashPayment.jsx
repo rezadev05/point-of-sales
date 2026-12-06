@@ -10,9 +10,13 @@ export default function PosCashPayment({
     cash,
     cashInput,
     setCashInput,
-    quickCashAmounts,
+    quickCashNominals = [],
 }) {
     if (!isCashPayment) return null;
+
+    const nominals = Array.isArray(quickCashNominals)
+        ? quickCashNominals
+        : [];
 
     return (
         <div className="space-y-3 rounded-2xl border border-primary-100 bg-primary-50/50 p-3 dark:border-primary-900/50 dark:bg-primary-950/20">
@@ -54,9 +58,13 @@ export default function PosCashPayment({
 
             <div>
                 <div className="mb-2 flex items-center justify-between">
-                    <Label className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                        Nominal Cepat
-                    </Label>
+                    {nominals.length > 0 ? (
+                        <Label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                            Nominal Cepat
+                        </Label>
+                    ) : (
+                        <span />
+                    )}
                     <Button
                         type="button"
                         variant="ghost"
@@ -64,26 +72,28 @@ export default function PosCashPayment({
                         onClick={() => setCashInput(String(payable))}
                         className="!h-auto !px-0 text-xs font-semibold text-primary-600 hover:text-primary-700 dark:text-primary-400"
                     >
-                        Uang pas
+                        Uang Pas
                     </Button>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {quickCashAmounts.map((amount) => (
-                        <Button
-                            key={amount}
-                            type="button"
-                            variant="ghost"
-                            onClick={() => setCashInput(String(amount))}
-                            className={`min-h-10 !h-auto !rounded-lg px-1 py-2 text-xs font-semibold transition-all ${
-                                Number(cashInput) === amount
-                                    ? "!bg-primary-500 !text-white"
-                                    : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
-                            }`}
-                        >
-                            {formatCurrency(amount)}
-                        </Button>
-                    ))}
-                </div>
+                {nominals.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {nominals.map((amount) => (
+                            <Button
+                                key={amount}
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setCashInput(String(amount))}
+                                className={`min-h-10 !h-auto !rounded-lg px-1 py-2 text-xs font-semibold transition-all ${
+                                    Number(cashInput) === amount
+                                        ? "!bg-primary-500 !text-white"
+                                        : "bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700"
+                                }`}
+                            >
+                                {formatCurrency(amount)}
+                            </Button>
+                        ))}
+                    </div>
+                )}
             </div>
 
             <div className={`flex items-center justify-between rounded-xl p-3 ${
