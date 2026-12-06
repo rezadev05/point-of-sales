@@ -59,5 +59,16 @@ describe('ThermalReceipt dark mode', () => {
         expect(screen.getByText('Scan QRIS !')).toBeInTheDocument();
         expect(screen.getByAltText('QRIS')).toHaveClass('bg-white');
         expect(receipt.querySelectorAll('.bg-black').length).toBeGreaterThan(0);
+        const separators = receipt.querySelectorAll('.receipt-separator');
+        expect(separators).toHaveLength(5);
+        separators.forEach((separator) => {
+            expect(separator).toHaveClass('text-center');
+            expect(separator).toHaveClass('whitespace-nowrap');
+            expect(separator).toHaveClass('overflow-hidden');
+            expect(separator.style.fontSize).toBe('3.75mm');
+            expect(separator.textContent).toMatch(
+                paperSize === '58mm' ? /^-{24}$/ : /^[=-]{32}$/,
+            );
+        });
     });
 });

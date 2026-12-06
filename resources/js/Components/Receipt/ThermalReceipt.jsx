@@ -62,9 +62,15 @@ export default function ThermalReceipt({
     const paymentMethod =
         paymentLabels[transaction?.payment_method?.toLowerCase()] || "TUNAI";
 
-    // Line separator
-    const line = "=".repeat(is58 ? 24 : 32);
+    // Garis pemisah gaya POS lama. Ukuran font dihitung dari lebar konten:
+    // 80mm: (80 - 2*4mm) / 32 karakter; 58mm: (58 - 2*2mm) / 24 karakter.
+    // Keduanya 2,25mm per karakter; font mono 3,75mm (advance 0,6em)
+    // membuat garis memenuhi lebar konten dan simetris di tengah.
+    const line = (is58 ? "-" : "=").repeat(is58 ? 24 : 32);
     const dashLine = "-".repeat(is58 ? 24 : 32);
+    const separatorClassName =
+        "receipt-separator overflow-hidden text-center leading-none whitespace-nowrap";
+    const separatorStyle = { fontSize: "3.75mm" };
     const qrisValue = transaction?.qr_string || transaction?.tenders?.find((t) => t.method === "qris")?.qr_string || null;
 
     const SimpleBarcode = ({ value }) => {
@@ -110,7 +116,7 @@ export default function ThermalReceipt({
                 {receiptSettings?.showStoreWebsite !== false && storeWebsite && <p className="text-xs">{storeWebsite}</p>}
             </div>
 
-            <pre className="whitespace-pre-wrap">{line}</pre>
+            <div className={separatorClassName} style={separatorStyle}>{line}</div>
 
             {/* Invoice Info */}
             <div className="my-1">
@@ -132,7 +138,7 @@ export default function ThermalReceipt({
                 </div>
             </div>
 
-            <pre className="whitespace-pre-wrap">{line}</pre>
+            <div className={separatorClassName} style={separatorStyle}>{line}</div>
 
             {/* Items */}
             <div className="my-1">
@@ -183,7 +189,7 @@ export default function ThermalReceipt({
                 })}
             </div>
 
-            <pre className="whitespace-pre-wrap">{dashLine}</pre>
+            <div className={separatorClassName} style={separatorStyle}>{dashLine}</div>
 
             {/* Totals */}
             <div className="my-1">
@@ -242,7 +248,7 @@ export default function ThermalReceipt({
                 </div>
             </div>
 
-            <pre className="whitespace-pre-wrap">{dashLine}</pre>
+            <div className={separatorClassName} style={separatorStyle}>{dashLine}</div>
 
             {/* Payment Info */}
             <div className="my-1">
@@ -269,7 +275,7 @@ export default function ThermalReceipt({
                 )}
             </div>
 
-            <pre className="whitespace-pre-wrap">{line}</pre>
+            <div className={separatorClassName} style={separatorStyle}>{line}</div>
 
             {qrisValue && (
                 <div className="text-center my-2">
@@ -309,6 +315,10 @@ export default function ThermalReceipt({
                         margin: 0 !important;
                         padding: 2mm !important;
                         font-size: ${is58 ? 9 : 10}pt !important;
+                    }
+                    .thermal-receipt .receipt-separator {
+                        /* Padding print 2mm: 80mm konten 76mm/32, 58mm 54mm/24. */
+                        font-size: ${is58 ? "3.75mm" : "3.958mm"} !important;
                     }
                     @page {
                         size: ${widthMm}mm auto;
