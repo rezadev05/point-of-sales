@@ -17,7 +17,7 @@ class UpdatePrinterSettingsRequest extends FormRequest
         $rules = [
             'printer_auto_print' => ['boolean'],
             'printer_paper_size' => ['required', 'in:80mm,58mm'],
-            // Header struk sepenuhnya dari data outlet; tidak ada teks header bebas.
+            // Header struk sepenuhnya dari identitas toko; tidak ada teks header bebas.
             'receipt_footer_text' => ['nullable', 'string', 'max:255'],
         ];
 

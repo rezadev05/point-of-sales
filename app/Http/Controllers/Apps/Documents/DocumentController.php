@@ -136,13 +136,13 @@ class DocumentController extends Controller
         $width = $size === '58' ? 164.4 : 226.8; // points (mm*2.8346)
         $outlet = $transaction->warehouse?->outlet;
         $display = app(ReceiptDisplayService::class);
-        $header = $display->headerForOutlet($outlet);
+        $header = $display->storeHeaderForOutlet($outlet);
         $header['logo_data'] = $this->logoData($header['logo'] ?? null);
         $qrString = $transaction->qr_string
             ?: $transaction->tenders()->where('method', 'qris')->value('qr_string');
         $pdf = Pdf::loadView($template, [
             'transaction' => $transaction,
-            // Header struk dari data outlet saja (telepon satu, dari outlet).
+            // Header struk dari identitas toko saja (telepon satu, dari Profil Toko).
             'store' => $header,
             'receipt' => [
                 'footer_text' => $display->footerTextForOutlet($outlet),

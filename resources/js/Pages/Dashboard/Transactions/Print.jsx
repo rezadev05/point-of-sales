@@ -96,8 +96,8 @@ export default function Print({ transaction }) {
         }),
         [storeProfile]
     );
-    // Header struk thermal sepenuhnya dari data outlet (telepon satu, dari outlet).
-    const outletHeader = receiptSettings?.outlet || {};
+    // Header struk thermal sepenuhnya dari identitas toko (telepon satu, dari Profil Toko).
+    const storeHeader = receiptSettings?.store || {};
 
     const paymentLabels = {
         cash: "Tunai",
@@ -164,16 +164,16 @@ export default function Print({ transaction }) {
             voucherDiscountTotal;
 
         return {
-            store_name: outletHeader.name || "Dikasir",
-            store_address: outletHeader.address || "",
-            store_phone: outletHeader.phone || "",
-            store_email: outletHeader.email || "",
-            store_website: outletHeader.website || "",
-            show_outlet_name: receiptSettings?.showOutletName !== false,
-            show_outlet_address: receiptSettings?.showOutletAddress !== false,
-            show_outlet_phone: receiptSettings?.showOutletPhone !== false,
-            show_outlet_email: receiptSettings?.showOutletEmail !== false,
-            show_outlet_website: receiptSettings?.showOutletWebsite !== false,
+            store_name: storeHeader.name || "Dikasir",
+            store_address: storeHeader.address || "",
+            store_phone: storeHeader.phone || "",
+            store_email: storeHeader.email || "",
+            store_website: storeHeader.website || "",
+            show_store_name: receiptSettings?.showStoreName !== false,
+            show_store_address: receiptSettings?.showStoreAddress !== false,
+            show_store_phone: receiptSettings?.showStorePhone !== false,
+            show_store_email: receiptSettings?.showStoreEmail !== false,
+            show_store_website: receiptSettings?.showStoreWebsite !== false,
             show_barcode: receiptSettings?.showBarcode !== false,
             invoice: transaction.invoice,
             created_at: `${formatDate(transaction.created_at)}, ${formatTime(transaction.created_at)}`,
@@ -201,11 +201,11 @@ export default function Print({ transaction }) {
             qr_string: transaction.qr_string || transaction.tenders?.find((t) => t.method === "qris")?.qr_string || null,
         };
     }, [
-        outletHeader.name,
-        outletHeader.address,
-        outletHeader.phone,
-        outletHeader.email,
-        outletHeader.website,
+        storeHeader.name,
+        storeHeader.address,
+        storeHeader.phone,
+        storeHeader.email,
+        storeHeader.website,
         transaction,
         items,
         baseSubtotal,
@@ -348,23 +348,23 @@ export default function Print({ transaction }) {
                                 {printMode === "thermal80" ? (
                                     <ThermalReceipt
                                         transaction={transaction}
-                                        storeName={outletHeader.name}
-                                        storeAddress={outletHeader.address}
-                                        storePhone={outletHeader.phone}
-                                        storeEmail={outletHeader.email}
-                                        storeWebsite={outletHeader.website}
-                                        storeLogo={outletHeader.logo}
+                                        storeName={storeHeader.name}
+                                        storeAddress={storeHeader.address}
+                                        storePhone={storeHeader.phone}
+                                        storeEmail={storeHeader.email}
+                                        storeWebsite={storeHeader.website}
+                                        storeLogo={storeHeader.logo}
                                         receiptSettings={receiptSettings}
                                     />
                                 ) : (
                                     <ThermalReceipt58mm
                                         transaction={transaction}
-                                        storeName={outletHeader.name}
-                                        storeAddress={outletHeader.address}
-                                        storePhone={outletHeader.phone}
-                                        storeEmail={outletHeader.email}
-                                        storeWebsite={outletHeader.website}
-                                        storeLogo={outletHeader.logo}
+                                        storeName={storeHeader.name}
+                                        storeAddress={storeHeader.address}
+                                        storePhone={storeHeader.phone}
+                                        storeEmail={storeHeader.email}
+                                        storeWebsite={storeHeader.website}
+                                        storeLogo={storeHeader.logo}
                                         receiptSettings={receiptSettings}
                                     />
                                 )}

@@ -61,8 +61,8 @@ describe('buildReceiptBytes', () => {
     it('toggle menyembunyikan elemen header dan barcode', () => {
         const text = decode(buildReceiptBytes({
             ...baseData,
-            show_outlet_phone: false,
-            show_outlet_email: false,
+            show_store_phone: false,
+            show_store_email: false,
             show_barcode: false,
         }, '58mm'));
 

@@ -19,11 +19,11 @@
 <body>
     <div class="center section" style="margin-top:0;">
         @if(($receipt['receipt_show_logo'] ?? true) && !empty($store['logo_data']))<div><img src="{{ $store['logo_data'] }}" alt="Logo" style="max-height:48px;"></div>@endif
-        @if($receipt['receipt_show_outlet_name'] ?? true)<div class="bold" style="margin-bottom:2px;">{{ $store['name'] }}</div>@endif
-        @if(($receipt['receipt_show_outlet_address'] ?? true) && $store['address'])<div>{{ $store['address'] }}</div>@endif
-        @if(($receipt['receipt_show_outlet_phone'] ?? true) && $store['phone'])<div>Telp: {{ $store['phone'] }}</div>@endif
-        @if(($receipt['receipt_show_outlet_email'] ?? true) && $store['email'])<div>Email: {{ $store['email'] }}</div>@endif
-        @if(($receipt['receipt_show_outlet_website'] ?? true) && $store['website'])<div>{{ $store['website'] }}</div>@endif
+        @if($receipt['receipt_show_store_name'] ?? true)<div class="bold" style="margin-bottom:2px;">{{ $store['name'] }}</div>@endif
+        @if(($receipt['receipt_show_store_address'] ?? true) && $store['address'])<div>{{ $store['address'] }}</div>@endif
+        @if(($receipt['receipt_show_store_phone'] ?? true) && $store['phone'])<div>Telp: {{ $store['phone'] }}</div>@endif
+        @if(($receipt['receipt_show_store_email'] ?? true) && $store['email'])<div>Email: {{ $store['email'] }}</div>@endif
+        @if(($receipt['receipt_show_store_website'] ?? true) && $store['website'])<div>{{ $store['website'] }}</div>@endif
     </div>
 
     <pre style="margin:3px 0;">{{ $line }}</pre>

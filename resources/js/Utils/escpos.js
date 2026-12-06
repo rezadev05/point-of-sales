@@ -30,16 +30,16 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         bytes.push(ESC, 0x45, on ? 0x01 : 0x00);
     };
 
-    // Header dari data outlet saja; telepon satu, dari setting outlet.
-    if (data.show_outlet_name !== false) {
+    // Header dari identitas toko saja; telepon satu, dari Profil Toko.
+    if (data.show_store_name !== false) {
         emphasize(true);
         center(data.store_name || "Dikasir");
         emphasize(false);
     }
-    if (data.show_outlet_address !== false && data.store_address) center(data.store_address.slice(0, width));
-    if (data.show_outlet_phone !== false && data.store_phone) center(`Telp: ${data.store_phone}`);
-    if (data.show_outlet_email !== false && data.store_email) center(`Email: ${data.store_email}`.slice(0, width));
-    if (data.show_outlet_website !== false && data.store_website) center(data.store_website.slice(0, width));
+    if (data.show_store_address !== false && data.store_address) center(data.store_address.slice(0, width));
+    if (data.show_store_phone !== false && data.store_phone) center(`Telp: ${data.store_phone}`);
+    if (data.show_store_email !== false && data.store_email) center(`Email: ${data.store_email}`.slice(0, width));
+    if (data.show_store_website !== false && data.store_website) center(data.store_website.slice(0, width));
     line();
     leftRight(`#${data.invoice}`, data.created_at || "");
     if (data.cashier) leftRight("Kasir", data.cashier);

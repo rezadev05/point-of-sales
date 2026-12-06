@@ -21,7 +21,7 @@ import {
 export default function Printer({ settings }) {
     const { t } = useTranslation();
     const { receiptSettings } = usePage().props;
-    const outlet = receiptSettings?.outlet || {};
+    const store = receiptSettings?.store || {};
     const { can } = useAuthorization();
     const canUpdateReceipt = can("receipt-update");
     const { data, setData, post, processing, errors } = useForm({
@@ -29,11 +29,11 @@ export default function Printer({ settings }) {
         printer_paper_size: settings.printer_paper_size || "80mm",
         receipt_footer_text: settings.receipt_footer_text || "",
         receipt_show_logo: settings.receipt_show_logo ?? true,
-        receipt_show_outlet_name: settings.receipt_show_outlet_name ?? true,
-        receipt_show_outlet_address: settings.receipt_show_outlet_address ?? true,
-        receipt_show_outlet_phone: settings.receipt_show_outlet_phone ?? true,
-        receipt_show_outlet_email: settings.receipt_show_outlet_email ?? true,
-        receipt_show_outlet_website: settings.receipt_show_outlet_website ?? true,
+        receipt_show_store_name: settings.receipt_show_store_name ?? true,
+        receipt_show_store_address: settings.receipt_show_store_address ?? true,
+        receipt_show_store_phone: settings.receipt_show_store_phone ?? true,
+        receipt_show_store_email: settings.receipt_show_store_email ?? true,
+        receipt_show_store_website: settings.receipt_show_store_website ?? true,
         receipt_show_barcode: settings.receipt_show_barcode ?? true,
     });
     const previewTransaction = {
@@ -50,11 +50,11 @@ export default function Printer({ settings }) {
     const previewReceiptSettings = {
         footerText: data.receipt_footer_text,
         showLogo: data.receipt_show_logo,
-        showOutletName: data.receipt_show_outlet_name,
-        showOutletAddress: data.receipt_show_outlet_address,
-        showOutletPhone: data.receipt_show_outlet_phone,
-        showOutletEmail: data.receipt_show_outlet_email,
-        showOutletWebsite: data.receipt_show_outlet_website,
+        showStoreName: data.receipt_show_store_name,
+        showStoreAddress: data.receipt_show_store_address,
+        showStorePhone: data.receipt_show_store_phone,
+        showStoreEmail: data.receipt_show_store_email,
+        showStoreWebsite: data.receipt_show_store_website,
         showBarcode: data.receipt_show_barcode,
     };
     const [printerConnected, setPrinterConnected] = useState(false);
@@ -154,7 +154,7 @@ export default function Printer({ settings }) {
                             Tampilan Struk (58mm &amp; 80mm sama, beda ukuran)
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Header struk diambil dari data outlet (logo, nama, alamat, telepon, email, website/sosmed). Atur tampilannya di bawah ini, datanya di menu Outlet.
+                            Header struk diambil dari identitas toko (logo, nama, alamat, telepon, email, website/sosmed). Atur tampilannya di bawah ini, datanya di menu Profil Toko.
                         </p>
                         <Field label="Teks Footer Struk" error={errors.receipt_footer_text}>
                             <Input
@@ -165,12 +165,12 @@ export default function Printer({ settings }) {
                             />
                         </Field>
                         {[
-                            ["receipt_show_logo", "Tampilkan logo outlet"],
-                            ["receipt_show_outlet_name", "Tampilkan nama outlet"],
-                            ["receipt_show_outlet_address", "Tampilkan alamat outlet"],
-                            ["receipt_show_outlet_phone", "Tampilkan nomor telepon outlet"],
-                            ["receipt_show_outlet_email", "Tampilkan email outlet"],
-                            ["receipt_show_outlet_website", "Tampilkan website/sosmed outlet"],
+                            ["receipt_show_logo", "Tampilkan logo toko"],
+                            ["receipt_show_store_name", "Tampilkan nama toko"],
+                            ["receipt_show_store_address", "Tampilkan alamat toko"],
+                            ["receipt_show_store_phone", "Tampilkan nomor telepon toko"],
+                            ["receipt_show_store_email", "Tampilkan email toko"],
+                            ["receipt_show_store_website", "Tampilkan website/sosmed toko"],
                             ["receipt_show_barcode", "Tampilkan barcode di bagian bawah"],
                         ].map(([key, label]) => (
                             <Switch
@@ -243,13 +243,13 @@ export default function Printer({ settings }) {
                     <div>
                         <p className="text-sm font-medium mb-2">Preview 80mm</p>
                         <div className="bg-white border border-slate-200 rounded-xl p-2">
-                            <ThermalReceipt transaction={previewTransaction} storeName={outlet.name} storeAddress={outlet.address} storePhone={outlet.phone} storeEmail={outlet.email} storeWebsite={outlet.website} storeLogo={outlet.logo} receiptSettings={previewReceiptSettings} />
+                            <ThermalReceipt transaction={previewTransaction} storeName={store.name} storeAddress={store.address} storePhone={store.phone} storeEmail={store.email} storeWebsite={store.website} storeLogo={store.logo} receiptSettings={previewReceiptSettings} />
                         </div>
                     </div>
                     <div>
                         <p className="text-sm font-medium mb-2">Preview 58mm</p>
                         <div className="bg-white border border-slate-200 rounded-xl p-2">
-                            <ThermalReceipt58mm transaction={previewTransaction} storeName={outlet.name} storeAddress={outlet.address} storePhone={outlet.phone} storeEmail={outlet.email} storeWebsite={outlet.website} storeLogo={outlet.logo} receiptSettings={previewReceiptSettings} />
+                            <ThermalReceipt58mm transaction={previewTransaction} storeName={store.name} storeAddress={store.address} storePhone={store.phone} storeEmail={store.email} storeWebsite={store.website} storeLogo={store.logo} receiptSettings={previewReceiptSettings} />
                         </div>
                     </div>
                 </div>

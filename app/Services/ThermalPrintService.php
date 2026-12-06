@@ -13,29 +13,29 @@ class ThermalPrintService
     public function generateReceiptText(Transaction $transaction, string $paperSize = '80mm'): string
     {
         $outlet = $transaction->warehouse?->outlet;
-        // Header sepenuhnya dari data outlet; telepon hanya dari setting outlet.
+        // Header sepenuhnya dari identitas toko (Profil Toko); telepon hanya dari toko.
         $display = app(ReceiptDisplayService::class);
-        $header = $display->headerForOutlet($outlet);
+        $header = $display->storeHeaderForOutlet($outlet);
         $toggles = $display->togglesForOutlet($outlet);
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
 
         $lines = [];
         $lines[] = '';
-        if ($toggles['receipt_show_outlet_name']) {
+        if ($toggles['receipt_show_store_name']) {
             $lines[] = $this->center(strtoupper($header['name']), $maxWidth);
         }
-        if ($toggles['receipt_show_outlet_address'] && $header['address']) {
+        if ($toggles['receipt_show_store_address'] && $header['address']) {
             foreach (explode("\n", wordwrap($header['address'], $maxWidth, "\n", true)) as $addressLine) {
                 $lines[] = $this->center($addressLine, $maxWidth);
             }
         }
-        if ($toggles['receipt_show_outlet_phone'] && $header['phone']) {
+        if ($toggles['receipt_show_store_phone'] && $header['phone']) {
             $lines[] = $this->center('Telp: '.$header['phone'], $maxWidth);
         }
-        if ($toggles['receipt_show_outlet_email'] && $header['email']) {
+        if ($toggles['receipt_show_store_email'] && $header['email']) {
             $lines[] = $this->center('Email: '.$header['email'], $maxWidth);
         }
-        if ($toggles['receipt_show_outlet_website'] && $header['website']) {
+        if ($toggles['receipt_show_store_website'] && $header['website']) {
             $lines[] = $this->center($header['website'], $maxWidth);
         }
         $lines[] = $this->line($maxWidth);

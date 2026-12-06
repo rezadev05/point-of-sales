@@ -29,26 +29,33 @@ class ReceiptOutletHeaderTest extends TestCase
 
     private function outlet(): Outlet
     {
-        return Outlet::create([
+        $outlet = Outlet::create([
             'code' => 'BGT',
-            'name' => 'Dcelup Pamarican',
-            'address' => 'Jl. Raya Pamarican No. 1',
-            'phone' => '081234567890',
-            'email' => 'halo@dcelup.id',
-            'website' => '@dcelup',
+            'name' => 'Outlet Bogor Tengah',
+            'address' => 'Jl. Outlet No. 9',
+            'phone' => '080000000001',
+            'email' => 'outlet@example.id',
             'is_active' => true,
             'is_sales_enabled' => true,
         ]);
+
+        // Identitas toko (Profil Toko) sengaja berbeda dari data outlet.
+        Setting::setForOutlet('store_name', 'Dcelup Pamarican', $outlet);
+        Setting::setForOutlet('store_address', 'Jl. Raya Pamarican No. 1', $outlet);
+        Setting::setForOutlet('store_phone', '081234567890', $outlet);
+        Setting::setForOutlet('store_email', 'halo@dcelup.id', $outlet);
+        Setting::setForOutlet('store_website', '@dcelup', $outlet);
+
+        return $outlet;
     }
 
-    public function test_header_comes_from_outlet_with_single_phone(): void
+    public function test_header_comes_from_store_identity_with_single_phone(): void
     {
         $outlet = $this->outlet();
-        // Telepon Profil Toko tidak boleh ikut tampil di struk.
-        Setting::setForOutlet('store_phone', '089999999999', $outlet);
+        // Telepon outlet dan teks header lama tidak boleh ikut tampil di struk.
         Setting::setForOutlet('receipt_header_text', 'Header lama 087777777777', $outlet);
 
-        $header = app(ReceiptDisplayService::class)->headerForOutlet($outlet);
+        $header = app(ReceiptDisplayService::class)->storeHeaderForOutlet($outlet);
 
         $this->assertSame('Dcelup Pamarican', $header['name']);
         $this->assertSame('081234567890', $header['phone']);
@@ -81,6 +88,8 @@ class ReceiptOutletHeaderTest extends TestCase
 
         $this->assertStringContainsString('DCELUP PAMARICAN', $text);
         $this->assertSame(1, substr_count($text, '081234567890'));
+        $this->assertStringNotContainsString('080000000001', $text);
+        $this->assertStringNotContainsString('OUTLET BOGOR TENGAH', $text);
         $qrisPos = strpos($text, 'Scan QRIS');
         $footerPos = strpos($text, 'Sampai jumpa lagi');
         $barcodePos = strpos($text, '█');
@@ -99,7 +108,7 @@ class ReceiptOutletHeaderTest extends TestCase
             'code' => 'WH-BGT', 'name' => 'Gudang BGT', 'type' => 'branch',
             'outlet_id' => $outlet->id, 'is_active' => true,
         ]);
-        Setting::setForOutlet('receipt_show_outlet_phone', '0', $outlet);
+        Setting::setForOutlet('receipt_show_store_phone', '0', $outlet);
         Setting::setForOutlet('receipt_show_barcode', '0', $outlet);
 
         $transaction = Transaction::create([

@@ -140,12 +140,12 @@ class QrisDinamisReceiptTest extends TestCase
             'receipt_header_text' => 'Selamat datang',
             'receipt_footer_text' => 'Terima kasih sudah belanja',
             'receipt_show_logo' => false,
-            'receipt_show_outlet_phone' => false,
+            'receipt_show_store_phone' => false,
         ])->assertSessionHasNoErrors();
 
         // Teks header lama tidak lagi diterima/dipakai.
         $this->assertNull(Setting::get('receipt_header_text'));
-        $this->assertFalse(Setting::getBool('receipt_show_outlet_phone', true));
+        $this->assertFalse(Setting::getBool('receipt_show_store_phone', true));
         $this->assertSame('Terima kasih sudah belanja', Setting::get('receipt_footer_text'));
         $this->assertFalse(Setting::getBool('receipt_show_logo', true));
 
@@ -153,7 +153,7 @@ class QrisDinamisReceiptTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard/Settings/Printer')
-                ->where('settings.receipt_show_outlet_phone', false)
+                ->where('settings.receipt_show_store_phone', false)
                 ->where('receiptSettings.footerText', 'Terima kasih sudah belanja')
                 ->where('receiptSettings.showLogo', false));
 

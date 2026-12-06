@@ -13,7 +13,7 @@ import { useAuthorization } from "@/Utils/authorization";
 import { IconBuildingStore, IconBuildingWarehouse, IconCheck, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import toast from "react-hot-toast";
 
-const emptyForm = { name: "", code: "", address: "", phone: "", email: "", website: "", logo: null, is_active: true, is_sales_enabled: true, warehouse_name: "", warehouse_code: "" };
+const emptyForm = { name: "", code: "", address: "", phone: "", email: "", is_active: true, is_sales_enabled: true, warehouse_name: "", warehouse_code: "" };
 
 export default function Outlets({ outlets = [] }) {
     const { t } = useTranslation();
@@ -33,16 +33,12 @@ export default function Outlets({ outlets = [] }) {
 
     const submit = (event) => {
         event.preventDefault();
-        const payload = { ...form };
-        if (!payload.logo) delete payload.logo;
         const action = editing
-            ? router.post(route("settings.outlets.update", editing.id), { ...payload, _method: "put" }, {
-                forceFormData: true,
+            ? router.put(route("settings.outlets.update", editing.id), form, {
                 onError: setErrors,
                 onSuccess: () => { setShowForm(false); setEditing(null); setForm(emptyForm); },
             })
-            : router.post(route("settings.outlets.store"), payload, {
-            forceFormData: true,
+            : router.post(route("settings.outlets.store"), form, {
             onError: setErrors,
             onSuccess: () => { setShowForm(false); setForm(emptyForm); },
         });
@@ -51,7 +47,7 @@ export default function Outlets({ outlets = [] }) {
 
     const openEdit = (outlet) => {
         setEditing(outlet);
-        setForm({ name: outlet.name, code: outlet.code, address: outlet.address || "", phone: outlet.phone || "", email: outlet.email || "", website: outlet.website || "", logo: null, is_active: outlet.is_active, is_sales_enabled: outlet.is_sales_enabled, warehouse_name: "", warehouse_code: "" });
+        setForm({ name: outlet.name, code: outlet.code, address: outlet.address || "", phone: outlet.phone || "", email: outlet.email || "", is_active: outlet.is_active, is_sales_enabled: outlet.is_sales_enabled, warehouse_name: "", warehouse_code: "" });
         setErrors({});
         setShowForm(true);
     };
@@ -127,12 +123,6 @@ export default function Outlets({ outlets = [] }) {
                             </Field>
                             <Field label="Email" error={errors.email}>
                                 <Input type="email" value={form.email} onChange={(event) => update("email", event.target.value)} />
-                            </Field>
-                            <Field label="Website / Sosmed" error={errors.website}>
-                                <Input value={form.website} onChange={(event) => update("website", event.target.value)} placeholder="mis. @dcelup / www.contoh.id" />
-                            </Field>
-                            <Field label="Logo Outlet" error={errors.logo}>
-                                <Input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => update("logo", event.target.files?.[0] || null)} />
                             </Field>
                         </div>
                         <Field label="Alamat">
