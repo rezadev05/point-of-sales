@@ -72,7 +72,7 @@ globalThis.route = (name, id) => (id ? `/${name}/${id}` : `/${name}`);
 URL.revokeObjectURL ??= vi.fn();
 
 describe('POS UI subset fixes', () => {
-    it('1: Penyelesaian Retur & Preview Dampak berdampingan di kiri', () => {
+    it('1: Penyelesaian Retur & Preview Dampak berdampingan full width', () => {
         const { container } = render(
             <SalesReturnForm
                 title="Retur Penjualan"
@@ -102,9 +102,11 @@ describe('POS UI subset fixes', () => {
         const previewCard = screen.getByText('Preview Dampak').parentElement;
         const wrapper = penyelesaianCard.parentElement;
 
-        // Satu wrapper grid yang sama (berdampingan, responsif), rata kiri.
+        // Satu wrapper grid yang sama (berdampingan, responsif),
+        // memenuhi lebar bidang konten.
         expect(previewCard.parentElement).toBe(wrapper);
-        expect(wrapper).toHaveClass('grid', 'md:grid-cols-2', 'xl:w-2/3');
+        expect(wrapper).toHaveClass('grid', 'md:grid-cols-2', 'w-full');
+        expect(wrapper).not.toHaveClass('xl:w-2/3');
         expect(wrapper).not.toHaveClass('space-y-6');
         // Bukan lagi kolom kanan pada grid form.
         expect(container.querySelector('form')).not.toHaveClass(

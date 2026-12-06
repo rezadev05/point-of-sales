@@ -358,9 +358,9 @@ export default function SalesReturnForm({
                         )}
                     </div>
 
-                    {/* Dua card berdampingan di kiri (bukan kolom kanan
-                        bertumpuk); bertumpuk lagi di layar kecil. */}
-                    <div className="grid gap-6 md:grid-cols-2 xl:w-2/3">
+                    {/* Dua card berdampingan memenuhi lebar konten;
+                        bertumpuk lagi di layar kecil. */}
+                    <div className="grid w-full gap-6 md:grid-cols-2">
                         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                             <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
                                 Penyelesaian Retur
