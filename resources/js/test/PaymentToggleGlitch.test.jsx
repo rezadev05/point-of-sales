@@ -12,14 +12,11 @@ describe('Switch toggle glitch', () => {
         );
 
         // Klik tepat pada pill visual (span aria-hidden), seperti klik
-        // mouse pengguna di halaman Payment — bukan pada input sr-only.
+        // mouse pengguna di halaman Payment.
         const pill = container.querySelector('span[aria-hidden="true"]');
         expect(pill).not.toBeNull();
         fireEvent.click(pill);
 
-        // Nilai checked harus dibaca sinkron di handler: React mengembalikan
-        // DOM input terkontrol ke nilai prop setelah event, jadi membaca
-        // e.target.checked belakangan memberi nilai lama.
         expect(onChange).toHaveBeenCalledTimes(1);
         expect(seen).toEqual([true]);
     });
@@ -139,22 +136,22 @@ function renderPayment() {
 }
 
 function gatewaySwitches() {
-    // Urutan switch di halaman: bank, QRIS, Midtrans, Midtrans produksi,
-    // Xendit, Xendit produksi.
+    // Urutan switch di halaman: bank, QRIS, Midtrans produksi, Midtrans,
+    // Xendit produksi, Xendit. Mode Produksi ada di header tiap card, di
+    // sebelah kiri toggle Aktif/Nonaktif, jadi muncul sebelum toggle enable.
     return screen.getAllByRole('switch');
 }
 
 function pillOf(switchEl) {
-    // Klik pada pill visual (bukan input sr-only): jalur inilah yang
-    // nge-glitch sebelum perbaikan (label htmlFor + bersarang).
-    return switchEl.closest('label').querySelector('span[aria-hidden="true"]');
+    // Switch berbasis button: pill visual ada di dalam button itu sendiri.
+    return switchEl.querySelector('span[aria-hidden="true"]');
 }
 
 describe('Payment gateway toggle on/off', () => {
     it('toggles Midtrans exactly once per click and flips its inputs with it', () => {
         renderPayment();
         const switches = gatewaySwitches();
-        const midtransSwitch = switches[2];
+        const midtransSwitch = switches[3];
 
         expect(midtransSwitch).not.toBeChecked();
         expect(screen.getByLabelText('Server Key')).toBeDisabled();
@@ -162,20 +159,20 @@ describe('Payment gateway toggle on/off', () => {
 
         // Klik pill Midtrans sekali: aktif, input ikut aktif.
         fireEvent.click(pillOf(midtransSwitch));
-        expect(screen.getAllByRole('switch')[2]).toBeChecked();
+        expect(screen.getAllByRole('switch')[3]).toBeChecked();
         expect(screen.getByLabelText('Server Key')).not.toBeDisabled();
         expect(screen.getByLabelText('Client Key')).not.toBeDisabled();
 
         // Klik lagi: kembali nonaktif, input ikut nonaktif (tidak nyangkut).
-        fireEvent.click(pillOf(screen.getAllByRole('switch')[2]));
-        expect(screen.getAllByRole('switch')[2]).not.toBeChecked();
+        fireEvent.click(pillOf(screen.getAllByRole('switch')[3]));
+        expect(screen.getAllByRole('switch')[3]).not.toBeChecked();
         expect(screen.getByLabelText('Server Key')).toBeDisabled();
         expect(screen.getByLabelText('Client Key')).toBeDisabled();
     });
 
     it('toggles Xendit exactly once per click, repeatedly', () => {
         renderPayment();
-        const xenditSwitch = () => screen.getAllByRole('switch')[4];
+        const xenditSwitch = () => screen.getAllByRole('switch')[5];
 
         expect(xenditSwitch()).not.toBeChecked();
         expect(screen.getByLabelText('Secret Key')).toBeDisabled();
@@ -204,8 +201,44 @@ describe('Payment gateway toggle on/off', () => {
     it('reserves fixed-height slots for the Midtrans/Xendit secret hints', () => {
         const { container } = renderPayment();
 
-        // Satu slot hint Midtrans + dua slot hint Xendit: tinggi card tidak
-        // berubah saat hint muncul/hilang, switch Mode Produksi tidak bergeser.
-        expect(container.querySelectorAll('div.min-h-5').length).toBe(3);
+        // Satu slot hint Midtrans + dua slot hint Xendit, masing-masing
+        // setinggi satu baris: tinggi card tidak berubah saat hint
+        // muncul/hilang.
+        expect(container.querySelectorAll('div.min-h-4').length).toBe(3);
+    });
+
+    it('places Midtrans and Xendit side by side with Mode Produksi in the header, left of the enable toggle', () => {
+        const { container } = renderPayment();
+
+        // Kedua card dibungkus satu grid 2 kolom di layar lebar.
+        const grid = container.querySelector('div.grid.gap-6.xl\\:grid-cols-2');
+        expect(grid).not.toBeNull();
+        expect(grid.children.length).toBe(2);
+
+        // Urutan switch: produksi Midtrans sebelum enable Midtrans,
+        // produksi Xendit sebelum enable Xendit.
+        const switches = screen.getAllByRole('switch');
+        expect(switches[2]).toHaveAccessibleName('Mode Produksi');
+        expect(switches[3]).toHaveAccessibleName('Nonaktif');
+        expect(switches[4]).toHaveAccessibleName('Mode Produksi');
+        expect(switches[5]).toHaveAccessibleName('Nonaktif');
+
+        // Mode Produksi nonaktif (disabled) selama gateway-nya nonaktif.
+        expect(switches[2]).toBeDisabled();
+        expect(switches[4]).toBeDisabled();
+    });
+
+    it('toggles Mode Produksi from the header once the gateway is enabled', () => {
+        renderPayment();
+        const switches = () => screen.getAllByRole('switch');
+
+        // Aktifkan Midtrans dulu lewat toggle enable-nya.
+        fireEvent.click(pillOf(switches()[3]));
+        expect(switches()[3]).toBeChecked();
+
+        // Mode Produksi kini aktif diklik dan membalik state-nya.
+        expect(switches()[2]).not.toBeDisabled();
+        fireEvent.click(pillOf(switches()[2]));
+        expect(switches()[2]).toBeChecked();
     });
 });

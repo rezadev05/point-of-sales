@@ -155,7 +155,9 @@ describe('POS UI subset fixes', () => {
                 card.querySelector('.pointer-events-none, .opacity-50'),
             ).toBeNull();
 
-            fireEvent.click(within(card).getAllByRole('switch')[0]);
+            fireEvent.click(
+                within(card).getByRole("switch", { name: "Nonaktif" })
+            );
 
             for (const label of labels) {
                 expect(screen.getByLabelText(label)).toBeEnabled();

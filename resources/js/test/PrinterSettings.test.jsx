@@ -72,8 +72,10 @@ describe('Pengaturan Printer', () => {
         expect(form.className).toContain('w-full');
         expect(form.className).not.toContain('max-w-lg');
 
-        const toggle = screen.getByLabelText('Tampilkan logo toko');
-        expect(toggle.closest('label').parentElement.className).toContain('sm:grid-cols-2');
+        const toggle = screen.getByRole("switch", {
+            name: "Tampilkan logo toko",
+        });
+        expect(toggle.parentElement.className).toContain("sm:grid-cols-2");
 
         const connect = screen.getByRole('button', { name: 'Hubungkan Printer Bluetooth' });
         const testPrint = screen.getByRole('button', { name: 'Test Print Bluetooth' });
@@ -119,7 +121,9 @@ describe('Pengaturan Printer', () => {
         );
 
         const paper = screen.getByLabelText('Ukuran Kertas');
-        const autoPrint = screen.getByLabelText('Cetak otomatis via Bluetooth setelah transaksi');
+        const autoPrint = screen.getByRole("switch", {
+            name: "Cetak otomatis via Bluetooth setelah transaksi",
+        });
         // Satu baris grid dua kolom yang sama.
         const row = paper.closest('div').parentElement;
         expect(row.className).toContain('sm:grid-cols-2');
