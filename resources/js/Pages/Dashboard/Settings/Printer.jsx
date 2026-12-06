@@ -20,15 +20,21 @@ import {
 
 export default function Printer({ settings }) {
     const { t } = useTranslation();
-    const { storeProfile } = usePage().props;
+    const { receiptSettings } = usePage().props;
+    const outlet = receiptSettings?.outlet || {};
     const { can } = useAuthorization();
     const canUpdateReceipt = can("receipt-update");
     const { data, setData, post, processing, errors } = useForm({
         printer_auto_print: settings.printer_auto_print || false,
         printer_paper_size: settings.printer_paper_size || "80mm",
-        receipt_header_text: settings.receipt_header_text || "",
         receipt_footer_text: settings.receipt_footer_text || "",
         receipt_show_logo: settings.receipt_show_logo ?? true,
+        receipt_show_outlet_name: settings.receipt_show_outlet_name ?? true,
+        receipt_show_outlet_address: settings.receipt_show_outlet_address ?? true,
+        receipt_show_outlet_phone: settings.receipt_show_outlet_phone ?? true,
+        receipt_show_outlet_email: settings.receipt_show_outlet_email ?? true,
+        receipt_show_outlet_website: settings.receipt_show_outlet_website ?? true,
+        receipt_show_barcode: settings.receipt_show_barcode ?? true,
     });
     const previewTransaction = {
         invoice: "TRX-CONTOH",
@@ -42,9 +48,14 @@ export default function Printer({ settings }) {
         payment_method: "cash",
     };
     const previewReceiptSettings = {
-        headerText: data.receipt_header_text,
         footerText: data.receipt_footer_text,
         showLogo: data.receipt_show_logo,
+        showOutletName: data.receipt_show_outlet_name,
+        showOutletAddress: data.receipt_show_outlet_address,
+        showOutletPhone: data.receipt_show_outlet_phone,
+        showOutletEmail: data.receipt_show_outlet_email,
+        showOutletWebsite: data.receipt_show_outlet_website,
+        showBarcode: data.receipt_show_barcode,
     };
     const [printerConnected, setPrinterConnected] = useState(false);
     const [printerBusy, setPrinterBusy] = useState(false);
@@ -142,14 +153,9 @@ export default function Printer({ settings }) {
                         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                             Tampilan Struk (58mm &amp; 80mm sama, beda ukuran)
                         </h3>
-                        <Field label="Teks Header Struk" error={errors.receipt_header_text}>
-                            <Input
-                                value={data.receipt_header_text}
-                                onChange={(e) => setData("receipt_header_text", e.target.value)}
-                                placeholder="mis. Selamat datang"
-                                disabled={!canUpdateReceipt}
-                            />
-                        </Field>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Header struk diambil dari data outlet (logo, nama, alamat, telepon, email, website/sosmed). Atur tampilannya di bawah ini, datanya di menu Outlet.
+                        </p>
                         <Field label="Teks Footer Struk" error={errors.receipt_footer_text}>
                             <Input
                                 value={data.receipt_footer_text}
@@ -158,12 +164,23 @@ export default function Printer({ settings }) {
                                 disabled={!canUpdateReceipt}
                             />
                         </Field>
-                        <Switch
-                            checked={data.receipt_show_logo}
-                            onChange={(e) => setData("receipt_show_logo", e.target.checked)}
-                            disabled={!canUpdateReceipt}
-                            label="Tampilkan logo toko di struk"
-                        />
+                        {[
+                            ["receipt_show_logo", "Tampilkan logo outlet"],
+                            ["receipt_show_outlet_name", "Tampilkan nama outlet"],
+                            ["receipt_show_outlet_address", "Tampilkan alamat outlet"],
+                            ["receipt_show_outlet_phone", "Tampilkan nomor telepon outlet"],
+                            ["receipt_show_outlet_email", "Tampilkan email outlet"],
+                            ["receipt_show_outlet_website", "Tampilkan website/sosmed outlet"],
+                            ["receipt_show_barcode", "Tampilkan barcode di bagian bawah"],
+                        ].map(([key, label]) => (
+                            <Switch
+                                key={key}
+                                checked={data[key]}
+                                onChange={(e) => setData(key, e.target.checked)}
+                                disabled={!canUpdateReceipt}
+                                label={label}
+                            />
+                        ))}
                         {!canUpdateReceipt && (
                             <p className="text-xs text-amber-600 dark:text-amber-400">
                                 Perubahan tampilan struk memerlukan permission receipt-update.
@@ -226,13 +243,13 @@ export default function Printer({ settings }) {
                     <div>
                         <p className="text-sm font-medium mb-2">Preview 80mm</p>
                         <div className="bg-white border border-slate-200 rounded-xl p-2">
-                            <ThermalReceipt transaction={previewTransaction} storeName={storeProfile?.name} storeAddress={storeProfile?.address} storePhone={storeProfile?.phone} storeEmail={storeProfile?.email} storeWebsite={storeProfile?.website} storeLogo={storeProfile?.logo} receiptSettings={previewReceiptSettings} />
+                            <ThermalReceipt transaction={previewTransaction} storeName={outlet.name} storeAddress={outlet.address} storePhone={outlet.phone} storeEmail={outlet.email} storeWebsite={outlet.website} storeLogo={outlet.logo} receiptSettings={previewReceiptSettings} />
                         </div>
                     </div>
                     <div>
                         <p className="text-sm font-medium mb-2">Preview 58mm</p>
                         <div className="bg-white border border-slate-200 rounded-xl p-2">
-                            <ThermalReceipt58mm transaction={previewTransaction} storeName={storeProfile?.name} storeAddress={storeProfile?.address} storePhone={storeProfile?.phone} storeEmail={storeProfile?.email} storeWebsite={storeProfile?.website} storeLogo={storeProfile?.logo} receiptSettings={previewReceiptSettings} />
+                            <ThermalReceipt58mm transaction={previewTransaction} storeName={outlet.name} storeAddress={outlet.address} storePhone={outlet.phone} storeEmail={outlet.email} storeWebsite={outlet.website} storeLogo={outlet.logo} receiptSettings={previewReceiptSettings} />
                         </div>
                     </div>
                 </div>

@@ -8,6 +8,7 @@ import {
     IconTruck,
     IconCheck,
     IconShare,
+    IconBluetooth,
 } from "@tabler/icons-react";
 import Button from "@/Components/UI/Button";
 import toast from "react-hot-toast";
@@ -17,6 +18,8 @@ export default function PrintToolbar({
     printMode,
     setPrintMode,
     onThermalPrint,
+    onBluetoothPrint,
+    bluetoothPrinting,
     showPaymentLink,
     showQris,
     canConfirmPayment,
@@ -99,6 +102,19 @@ export default function PrintToolbar({
                     <IconPrinter size={18} />
                     Thermal
                 </Button>
+
+                {onBluetoothPrint && (printMode === "thermal80" || printMode === "thermal58") && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={onBluetoothPrint}
+                        disabled={bluetoothPrinting}
+                        className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
+                    >
+                        <IconBluetooth size={18} />
+                        {bluetoothPrinting ? "Mengirim…" : `Cetak Bluetooth ${printMode === "thermal58" ? "58mm" : "80mm"}`}
+                    </Button>
+                )}
 
                 {showPaymentLink && (
                     <a

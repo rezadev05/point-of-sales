@@ -22,6 +22,8 @@ class UpdateOutletRequest extends FormRequest
             'address' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
+            'website' => ['nullable', 'string', 'max:255'],
+            'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'],
             'is_active' => ['boolean'],
             'is_sales_enabled' => ['boolean'],
         ];

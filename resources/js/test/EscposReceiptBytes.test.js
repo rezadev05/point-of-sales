@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { buildReceiptBytes } from '../Utils/escpos';
+
+const baseData = {
+    store_name: 'Dcelup Pamarican',
+    store_address: 'Jl. Raya Pamarican',
+    store_phone: '081234567890',
+    store_email: 'halo@dcelup.id',
+    store_website: '@dcelup',
+    invoice: 'TRX-20261206-001',
+    created_at: '06/12/2026 15:00',
+    items: [{ qty: 1, name: 'Ayam Crispy', price: 15000 }],
+    money: (v) => `Rp${Number(v || 0).toLocaleString('id-ID')}`,
+    subtotal: 15000,
+    discount_total: 0,
+    adjustments: [],
+    tax_total: 0,
+    shipping_cost: 0,
+    grand_total: 15000,
+    payment_method_label: 'QRIS',
+    cash_received: null,
+    change: 0,
+    footer: 'Sampai jumpa lagi',
+    qr_string: '000201010212',
+};
+
+function decode(bytes) {
+    return new TextDecoder().decode(bytes);
+}
+
+describe('buildReceiptBytes', () => {
+    it.each(['58mm', '80mm'])(
+        'header outlet, urutan QRIS -> footer -> barcode tanpa TRX dekat barcode (%s)',
+        (paperSize) => {
+            const bytes = buildReceiptBytes(baseData, paperSize);
+            const text = decode(bytes);
+
+            expect(text).toContain('Dcelup Pamarican');
+            expect(text).toContain('Telp: 081234567890');
+            expect(text.match(/081234567890/g)).toHaveLength(1);
+            expect(text).toContain('Email: halo@dcelup.id');
+            expect(text).toContain('@dcelup');
+
+            const qrisPos = text.indexOf('Scan QRIS');
+            const footerPos = text.indexOf('Sampai jumpa lagi');
+            expect(qrisPos).toBeGreaterThan(-1);
+            expect(footerPos).toBeGreaterThan(qrisPos);
+
+            // Barcode CODE128 (GS k 73) setelah footer, HRI mati (GS H 0).
+            const barcodeIndex = bytes.findIndex(
+                (byte, index) => byte === 0x1d && bytes[index + 1] === 0x6b && bytes[index + 2] === 0x49,
+            );
+            expect(barcodeIndex).toBeGreaterThan(footerPos);
+            const hriIndex = bytes.findIndex(
+                (byte, index) => byte === 0x1d && bytes[index + 1] === 0x48,
+            );
+            expect(bytes[hriIndex + 2]).toBe(0);
+        },
+    );
+
+    it('toggle menyembunyikan elemen header dan barcode', () => {
+        const text = decode(buildReceiptBytes({
+            ...baseData,
+            show_outlet_phone: false,
+            show_outlet_email: false,
+            show_barcode: false,
+        }, '58mm'));
+
+        expect(text).not.toContain('081234567890');
+        expect(text).not.toContain('halo@dcelup.id');
+        expect(text).not.toContain('{BTRX');
+    });
+});

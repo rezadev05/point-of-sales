@@ -10,6 +10,7 @@ use App\Http\Requests\Outlet\UpdateOutletRequest;
 use App\Models\Outlet;
 use App\Queries\Outlets\OutletQuery;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -30,7 +31,7 @@ class OutletController extends Controller
     public function store(StoreOutletRequest $request): RedirectResponse
     {
         $this->createOutletAction->execute(
-            CreateOutletData::fromArray($request->validated()),
+            CreateOutletData::fromArray([...$request->validated(), 'logo' => $request->file('logo')?->store('outlets', 'public')]),
             $request->user(),
         );
 
@@ -57,6 +58,8 @@ class OutletController extends Controller
             'address' => $data['address'] ?? null,
             'phone' => $data['phone'] ?? null,
             'email' => $data['email'] ?? null,
+            'website' => $data['website'] ?? null,
+            'logo' => $this->storeLogo($request, $outlet),
             'is_active' => $isActive,
             'is_sales_enabled' => $isSalesEnabled,
         ]);
@@ -75,5 +78,18 @@ class OutletController extends Controller
         $outlet->delete();
 
         return back()->with('success', 'Outlet berhasil dihapus.');
+    }
+
+    private function storeLogo($request, Outlet $outlet): ?string
+    {
+        if (! $request->file('logo')) {
+            return $outlet->logo;
+        }
+
+        if ($outlet->logo && ! str_starts_with($outlet->logo, 'http')) {
+            Storage::disk('public')->delete($outlet->logo);
+        }
+
+        return $request->file('logo')->store('outlets', 'public');
     }
 }

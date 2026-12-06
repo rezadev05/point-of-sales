@@ -100,6 +100,7 @@ class PermissionSeeder extends Seeder
         // receipt display settings (58mm/80mm)
         $create('receipt-access');
         $create('receipt-update');
+        $create('transactions-print-bluetooth');
 
         // custom transaction fields (kolom transaksi)
         $create('transaction-fields-access');

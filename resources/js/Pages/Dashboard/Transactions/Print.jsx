@@ -8,7 +8,8 @@ import PrintToolbar from "@/Components/Receipt/PrintToolbar";
 import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
 import { useAuthorization } from "@/Utils/authorization";
-import { hasCachedPrinter, kickDrawer, printReceipt } from "@/Utils/escpos";
+import { buildReceiptBytes, hasCachedPrinter, kickDrawer, printReceipt } from "@/Utils/escpos";
+import { printViaBluetooth } from "@/Utils/bluetoothPrinter";
 import toast from "react-hot-toast";
 import {
     formatCurrency,
@@ -26,6 +27,8 @@ export default function Print({ transaction }) {
         transaction?.payment_status || "pending"
     );
     const canConfirmPayment = can("transactions-confirm-payment");
+    const canPrintBluetooth = can("transactions-print-bluetooth");
+    const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
 
     const showQris =
         Boolean(transaction?.qr_string) && liveStatus === "pending";
@@ -93,6 +96,8 @@ export default function Print({ transaction }) {
         }),
         [storeProfile]
     );
+    // Header struk thermal sepenuhnya dari data outlet (telepon satu, dari outlet).
+    const outletHeader = receiptSettings?.outlet || {};
 
     const paymentLabels = {
         cash: "Tunai",
@@ -159,9 +164,17 @@ export default function Print({ transaction }) {
             voucherDiscountTotal;
 
         return {
-            store_name: store.name,
-            store_address: store.address,
-            store_phone: store.phone,
+            store_name: outletHeader.name || "Dikasir",
+            store_address: outletHeader.address || "",
+            store_phone: outletHeader.phone || "",
+            store_email: outletHeader.email || "",
+            store_website: outletHeader.website || "",
+            show_outlet_name: receiptSettings?.showOutletName !== false,
+            show_outlet_address: receiptSettings?.showOutletAddress !== false,
+            show_outlet_phone: receiptSettings?.showOutletPhone !== false,
+            show_outlet_email: receiptSettings?.showOutletEmail !== false,
+            show_outlet_website: receiptSettings?.showOutletWebsite !== false,
+            show_barcode: receiptSettings?.showBarcode !== false,
             invoice: transaction.invoice,
             created_at: `${formatDate(transaction.created_at)}, ${formatTime(transaction.created_at)}`,
             cashier: transaction.cashier?.name,
@@ -184,12 +197,15 @@ export default function Print({ transaction }) {
             cash_received: isNonCash ? null : Number(transaction.cash || 0),
             change: Number(transaction.change || 0),
             note: transaction.note,
-            header: receiptSettings?.headerText || "",
             footer: receiptSettings?.footerText || "Terima kasih!",
             qr_string: transaction.qr_string || transaction.tenders?.find((t) => t.method === "qris")?.qr_string || null,
         };
     }, [
-        store,
+        outletHeader.name,
+        outletHeader.address,
+        outletHeader.phone,
+        outletHeader.email,
+        outletHeader.website,
         transaction,
         items,
         baseSubtotal,
@@ -246,6 +262,24 @@ export default function Print({ transaction }) {
         }
     };
 
+    // Cetak langsung via Bluetooth, hanya untuk Struk 80mm/58mm.
+    const handleBluetoothPrint = async () => {
+        if (printMode !== "thermal80" && printMode !== "thermal58") return;
+        const paperSize = printMode === "thermal58" ? "58mm" : "80mm";
+        setBluetoothPrinting(true);
+        try {
+            const result = await printViaBluetooth(
+                buildReceiptBytes(receiptData, paperSize),
+                { onStatus: (message) => toast.loading(message, { id: "bluetooth-print" }) }
+            );
+            toast.success(`Struk terkirim ke ${result.deviceName}.`, { id: "bluetooth-print" });
+        } catch (error) {
+            toast.error(error.message || "Gagal mencetak via Bluetooth.", { id: "bluetooth-print" });
+        } finally {
+            setBluetoothPrinting(false);
+        }
+    };
+
     useEffect(() => {
         if (!printerSettings?.autoPrint) return;
         if (!hasCachedPrinter()) return;
@@ -298,6 +332,8 @@ export default function Print({ transaction }) {
                         printMode={printMode}
                         setPrintMode={setPrintMode}
                         onThermalPrint={handleThermalPrint}
+                        onBluetoothPrint={canPrintBluetooth ? handleBluetoothPrint : null}
+                        bluetoothPrinting={bluetoothPrinting}
                         showPaymentLink={showPaymentLink}
                         showQris={showQris}
                         canConfirmPayment={canConfirmPayment}
@@ -312,23 +348,23 @@ export default function Print({ transaction }) {
                                 {printMode === "thermal80" ? (
                                     <ThermalReceipt
                                         transaction={transaction}
-                                        storeName={store.name}
-                                        storeAddress={store.address}
-                                        storePhone={store.phone}
-                                        storeEmail={store.email}
-                                        storeWebsite={store.website}
-                                        storeLogo={store.logo}
+                                        storeName={outletHeader.name}
+                                        storeAddress={outletHeader.address}
+                                        storePhone={outletHeader.phone}
+                                        storeEmail={outletHeader.email}
+                                        storeWebsite={outletHeader.website}
+                                        storeLogo={outletHeader.logo}
                                         receiptSettings={receiptSettings}
                                     />
                                 ) : (
                                     <ThermalReceipt58mm
                                         transaction={transaction}
-                                        storeName={store.name}
-                                        storeAddress={store.address}
-                                        storePhone={store.phone}
-                                        storeEmail={store.email}
-                                        storeWebsite={store.website}
-                                        storeLogo={store.logo}
+                                        storeName={outletHeader.name}
+                                        storeAddress={outletHeader.address}
+                                        storePhone={outletHeader.phone}
+                                        storeEmail={outletHeader.email}
+                                        storeWebsite={outletHeader.website}
+                                        storeLogo={outletHeader.logo}
                                         receiptSettings={receiptSettings}
                                     />
                                 )}

@@ -13,19 +13,30 @@ class ThermalPrintService
     public function generateReceiptText(Transaction $transaction, string $paperSize = '80mm'): string
     {
         $outlet = $transaction->warehouse?->outlet;
-        $storeName = Setting::getForOutlet('store_name', $outlet, 'Dikasir');
-        $storeAddress = Setting::getForOutlet('store_address', $outlet, '');
-        $storePhone = Setting::getForOutlet('store_phone', $outlet, '');
+        // Header sepenuhnya dari data outlet; telepon hanya dari setting outlet.
+        $display = app(ReceiptDisplayService::class);
+        $header = $display->headerForOutlet($outlet);
+        $toggles = $display->togglesForOutlet($outlet);
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
 
         $lines = [];
         $lines[] = '';
-        $lines[] = $this->center(strtoupper($storeName ?? 'TOKO ANDA'), $maxWidth);
-        if ($storeAddress) {
-            $lines[] = $this->center($storeAddress, $maxWidth);
+        if ($toggles['receipt_show_outlet_name']) {
+            $lines[] = $this->center(strtoupper($header['name']), $maxWidth);
         }
-        if ($storePhone) {
-            $lines[] = $this->center('Telp: '.$storePhone, $maxWidth);
+        if ($toggles['receipt_show_outlet_address'] && $header['address']) {
+            foreach (explode("\n", wordwrap($header['address'], $maxWidth, "\n", true)) as $addressLine) {
+                $lines[] = $this->center($addressLine, $maxWidth);
+            }
+        }
+        if ($toggles['receipt_show_outlet_phone'] && $header['phone']) {
+            $lines[] = $this->center('Telp: '.$header['phone'], $maxWidth);
+        }
+        if ($toggles['receipt_show_outlet_email'] && $header['email']) {
+            $lines[] = $this->center('Email: '.$header['email'], $maxWidth);
+        }
+        if ($toggles['receipt_show_outlet_website'] && $header['website']) {
+            $lines[] = $this->center($header['website'], $maxWidth);
         }
         $lines[] = $this->line($maxWidth);
         $lines[] = $this->left('No: '.($transaction->invoice ?? ''), $maxWidth);
@@ -118,9 +129,27 @@ class ThermalPrintService
                 $lines[] = $this->left('Cat: '.$noteLine, $maxWidth);
             }
         }
-        $lines[] = $this->center('Terima kasih', $maxWidth);
-        $lines[] = $this->center('Barang yang sudah dibeli', $maxWidth);
-        $lines[] = $this->center('tidak dapat ditukar/dikembalikan', $maxWidth);
+        // Urutan footer: QRIS -> teks footer -> barcode paling bawah,
+        // tanpa teks TRX/invoice di dekat barcode.
+        $qrString = $transaction->qr_string
+            ?: $tenders->firstWhere('method', 'qris')?->qr_string;
+        if ($qrString) {
+            $lines[] = $this->center('Scan QRIS', $maxWidth);
+            $lines[] = $this->center(number_format((int) $transaction->grand_total, 0, ',', '.'), $maxWidth);
+        }
+        $footerText = $display->footerTextForOutlet($outlet);
+        if ($footerText !== '') {
+            foreach (explode("\n", $footerText) as $footerLine) {
+                $lines[] = $this->center($footerLine, $maxWidth);
+            }
+        } else {
+            $lines[] = $this->center('Terima kasih', $maxWidth);
+            $lines[] = $this->center('Barang yang sudah dibeli', $maxWidth);
+            $lines[] = $this->center('tidak dapat ditukar/dikembalikan', $maxWidth);
+        }
+        if ($toggles['receipt_show_barcode']) {
+            $lines[] = $this->center($this->barcodeBars((string) $transaction->invoice, $maxWidth), $maxWidth);
+        }
         $lines[] = '';
         $lines[] = '';
 
@@ -216,6 +245,16 @@ class ThermalPrintService
         $text = $this->generateShiftReportText($shift, '80mm', $reportType);
 
         return '<pre style="font-family:monospace;font-size:12px;line-height:1.4;width:80mm;margin:0;padding:4mm;">'.e($text).'</pre>';
+    }
+
+    private function barcodeBars(string $value, int $width): string
+    {
+        $bars = '';
+        foreach (str_split($value) as $index => $char) {
+            $bars .= str_repeat('█', 1 + ((ord($char) + $index * 17) % 3)).' ';
+        }
+
+        return mb_substr(trim($bars), 0, $width);
     }
 
     private function center(string $text, int $width): string

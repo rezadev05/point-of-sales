@@ -32,11 +32,12 @@
 </head>
 <body>
     <div class="center section" style="margin-top:0;">
-        <div class="bold" style="margin-bottom:2px;">{{ $store['name'] }}</div>
-        @if($store['address'])<div>{{ $store['address'] }}</div>@endif
-        @if($store['phone'])<div>{{ $l('common.phone') }}: {{ $store['phone'] }}</div>@endif
-        @if($store['email'])<div>{{ $l('common.email') }}: {{ $store['email'] }}</div>@endif
-        @if($store['website'])<div>{{ $store['website'] }}</div>@endif
+        @if(($receipt['receipt_show_logo'] ?? true) && !empty($store['logo_data']))<div><img src="{{ $store['logo_data'] }}" alt="Logo" style="max-height:48px;"></div>@endif
+        @if($receipt['receipt_show_outlet_name'] ?? true)<div class="bold" style="margin-bottom:2px;">{{ $store['name'] }}</div>@endif
+        @if(($receipt['receipt_show_outlet_address'] ?? true) && $store['address'])<div>{{ $store['address'] }}</div>@endif
+        @if(($receipt['receipt_show_outlet_phone'] ?? true) && $store['phone'])<div>{{ $l('common.phone') }}: {{ $store['phone'] }}</div>@endif
+        @if(($receipt['receipt_show_outlet_email'] ?? true) && $store['email'])<div>{{ $l('common.email') }}: {{ $store['email'] }}</div>@endif
+        @if(($receipt['receipt_show_outlet_website'] ?? true) && $store['website'])<div>{{ $store['website'] }}</div>@endif
     </div>
 
     <pre style="margin:4px 0;">{{ $line }}</pre>
@@ -181,11 +182,21 @@
     <pre style="margin:4px 0;">{{ $line }}</pre>
 
     <div class="center section" style="margin-bottom:0;">
-        <div class="barcode">
-            <img src="{{ $barcode }}" alt="barcode">
-        </div>
-        <div style="font-size:11px;">{{ $transaction->invoice }}</div>
-        <div>{{ $l('common.thank_you') }}</div>
+        @if(!empty($qris))
+            <div class="bold">Scan QRIS</div>
+            <div><img src="{{ $qris }}" alt="QRIS" style="width:32mm;"></div>
+            <div>{{ $formatPrice($total) }}</div>
+        @endif
+        @if(!empty($receipt['footer_text']))
+            <div style="white-space:pre-wrap;">{{ $receipt['footer_text'] }}</div>
+        @else
+            <div>{{ $l('common.thank_you') }}</div>
+        @endif
+        @if($receipt['receipt_show_barcode'] ?? true)
+            <div class="barcode">
+                <img src="{{ $barcode }}" alt="barcode">
+            </div>
+        @endif
     </div>
 </body>
 </html>

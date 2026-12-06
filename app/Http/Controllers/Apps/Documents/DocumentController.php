@@ -10,10 +10,12 @@ use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\Warehouse;
 use App\Services\OutletAccessService;
+use App\Services\ReceiptDisplayService;
 use App\Services\ThermalPrintService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Picqer\Barcode\BarcodeGeneratorPNG;
+use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class DocumentController extends Controller
 {
@@ -41,19 +43,7 @@ class DocumentController extends Controller
             $logo = asset('storage/'.ltrim($logo, '/'));
         }
 
-        $logoData = null;
-        if ($logo) {
-            $localPath = null;
-            if (str_starts_with($logo, asset('storage'))) {
-                $localPath = public_path(str_replace(asset(''), '', $logo));
-            } elseif (str_starts_with($logo, '/storage')) {
-                $localPath = public_path($logo);
-            }
-
-            if ($localPath && file_exists($localPath)) {
-                $logoData = 'data:image/png;base64,'.base64_encode(file_get_contents($localPath));
-            }
-        }
+        $logoData = $this->logoData($logo);
 
         return [
             'name' => Setting::getForOutlet('store_name', $outlet, 'Dikasir'),
@@ -64,6 +54,24 @@ class DocumentController extends Controller
             'email' => Setting::getForOutlet('store_email', $outlet, ''),
             'website' => Setting::getForOutlet('store_website', $outlet, ''),
         ];
+    }
+
+    private function logoData(?string $logo): ?string
+    {
+        if (! $logo) {
+            return null;
+        }
+
+        $localPath = null;
+        if (str_starts_with($logo, asset('storage'))) {
+            $localPath = public_path(str_replace(asset(''), '', $logo));
+        } elseif (str_starts_with($logo, '/storage')) {
+            $localPath = public_path($logo);
+        }
+
+        return $localPath && file_exists($localPath)
+            ? 'data:image/png;base64,'.base64_encode(file_get_contents($localPath))
+            : null;
     }
 
     private function barcode(string $code): string
@@ -126,9 +134,23 @@ class DocumentController extends Controller
 
         $template = $size === '58' ? 'pdf.receipt_58' : 'pdf.receipt_80';
         $width = $size === '58' ? 164.4 : 226.8; // points (mm*2.8346)
+        $outlet = $transaction->warehouse?->outlet;
+        $display = app(ReceiptDisplayService::class);
+        $header = $display->headerForOutlet($outlet);
+        $header['logo_data'] = $this->logoData($header['logo'] ?? null);
+        $qrString = $transaction->qr_string
+            ?: $transaction->tenders()->where('method', 'qris')->value('qr_string');
         $pdf = Pdf::loadView($template, [
             'transaction' => $transaction,
-            'store' => $this->storeProfile($transaction->warehouse?->outlet),
+            // Header struk dari data outlet saja (telepon satu, dari outlet).
+            'store' => $header,
+            'receipt' => [
+                'footer_text' => $display->footerTextForOutlet($outlet),
+                ...$display->togglesForOutlet($outlet),
+            ],
+            'qris' => $qrString
+                ? 'data:image/png;base64,'.base64_encode(QrCode::format('png')->size(300)->margin(2)->generate($qrString))
+                : null,
             'barcode' => $this->barcode($transaction->invoice),
         ])->setPaper([0, 0, $width, 800], 'portrait');
 

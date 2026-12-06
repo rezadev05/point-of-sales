@@ -14,6 +14,7 @@ use App\Models\Setting;
 use App\Services\AuditLogService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
+use App\Services\ReceiptDisplayService;
 use App\Services\WhatsAppService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,6 +29,7 @@ class SettingController extends Controller
         private readonly LoyaltyService $loyaltyService,
         private readonly WhatsAppService $whatsAppService,
         private readonly OutletAccessService $outletAccessService,
+        private readonly ReceiptDisplayService $receiptDisplayService,
     ) {}
 
     /**
@@ -159,9 +161,7 @@ class SettingController extends Controller
             'settings' => [
                 'printer_auto_print' => Setting::getBoolForOutlet('printer_auto_print', $outlet, false),
                 'printer_paper_size' => Setting::getForOutlet('printer_paper_size', $outlet, '80mm'),
-                'receipt_header_text' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
-                'receipt_footer_text' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
-                'receipt_show_logo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
+                ...$this->receiptDisplayService->settingsForOutlet($outlet),
             ],
         ]);
     }
@@ -175,9 +175,7 @@ class SettingController extends Controller
         $validated = $request->validated();
 
         // Tampilan struk (sama untuk 58mm/80mm) hanya diubah pemegang receipt-update.
-        $hasReceiptFields = array_key_exists('receipt_header_text', $validated)
-            || array_key_exists('receipt_footer_text', $validated)
-            || array_key_exists('receipt_show_logo', $validated);
+        $hasReceiptFields = ReceiptDisplayService::hasReceiptFields($validated);
         if ($hasReceiptFields) {
             abort_unless($request->user()->can('receipt-update'), 403, 'Perubahan tampilan struk memerlukan permission receipt-update.');
         }
@@ -186,17 +184,13 @@ class SettingController extends Controller
         Setting::setForOutlet('printer_paper_size', $validated['printer_paper_size'], $outlet, 'Ukuran kertas printer thermal');
 
         if ($hasReceiptFields) {
-            Setting::setForOutlet('receipt_header_text', $validated['receipt_header_text'] ?? null, $outlet, 'Teks header struk');
-            Setting::setForOutlet('receipt_footer_text', $validated['receipt_footer_text'] ?? null, $outlet, 'Teks footer struk');
-            Setting::setForOutlet('receipt_show_logo', ($validated['receipt_show_logo'] ?? true) ? '1' : '0', $outlet, 'Tampilkan logo di struk');
+            $this->receiptDisplayService->saveSettings($validated, $outlet);
         }
 
         return $this->ok(['settings' => [
             'printer_auto_print' => (bool) ($validated['printer_auto_print'] ?? false),
             'printer_paper_size' => $validated['printer_paper_size'],
-            'receipt_header_text' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
-            'receipt_footer_text' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
-            'receipt_show_logo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
+            ...$this->receiptDisplayService->settingsForOutlet($outlet),
         ]]);
     }
 

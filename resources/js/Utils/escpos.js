@@ -30,12 +30,16 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         bytes.push(ESC, 0x45, on ? 0x01 : 0x00);
     };
 
-    emphasize(true);
-    center(data.store_name || "Dikasir");
-    emphasize(false);
-    if (data.store_address) center(data.store_address.slice(0, width));
-    if (data.store_phone) center(`Telp: ${data.store_phone}`);
-    if (data.header) data.header.split("\n").forEach((l) => center(l.slice(0, width)));
+    // Header dari data outlet saja; telepon satu, dari setting outlet.
+    if (data.show_outlet_name !== false) {
+        emphasize(true);
+        center(data.store_name || "Dikasir");
+        emphasize(false);
+    }
+    if (data.show_outlet_address !== false && data.store_address) center(data.store_address.slice(0, width));
+    if (data.show_outlet_phone !== false && data.store_phone) center(`Telp: ${data.store_phone}`);
+    if (data.show_outlet_email !== false && data.store_email) center(`Email: ${data.store_email}`.slice(0, width));
+    if (data.show_outlet_website !== false && data.store_website) center(data.store_website.slice(0, width));
     line();
     leftRight(`#${data.invoice}`, data.created_at || "");
     if (data.cashier) leftRight("Kasir", data.cashier);
@@ -83,7 +87,18 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         center(data.money(data.grand_total));
         line();
     }
+    // Urutan footer: QRIS (di atas) -> teks footer -> barcode paling bawah,
+    // tanpa teks TRX/invoice di dekat barcode.
     (data.footer || "Terima kasih!").split("\n").forEach((l) => center(l.slice(0, width)));
+    if (data.show_barcode !== false && data.invoice) {
+        const code = textBytes(`{B${data.invoice}`);
+        bytes.push(ESC, 0x61, 0x01); // center
+        bytes.push(GS, 0x68, 0x50); // barcode height 80
+        bytes.push(GS, 0x77, paperSize === "58mm" ? 0x02 : 0x03); // module width
+        bytes.push(GS, 0x48, 0x00); // HRI off: tanpa teks kode di dekat barcode
+        bytes.push(GS, 0x6b, 0x49, code.length, ...code); // CODE128
+        bytes.push(ESC, 0x61, 0x00);
+    }
     bytes.push(...textBytes("\n\n"));
 
     // Cut: GS V 66 0

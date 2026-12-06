@@ -92,18 +92,18 @@ export default function ThermalReceipt({
             style={{ width: `${widthMm}mm`, padding: is58 ? "2mm" : "4mm" }}
         >
             {/* Store Header */}
+            {/* Header sepenuhnya dari data outlet, tiap elemen bisa disembunyikan */}
             <div className="text-center mb-2">
                 {receiptSettings?.showLogo !== false && storeLogo && (
                     <img src={storeLogo} alt="Logo" className="mx-auto mb-1 max-h-12 object-contain grayscale" />
                 )}
-                <p className="text-sm font-bold">{storeName}</p>
-                {receiptSettings?.headerText && (
-                    <p className="text-xs whitespace-pre-wrap">{receiptSettings.headerText}</p>
+                {receiptSettings?.showOutletName !== false && (
+                    <p className="text-sm font-bold">{storeName}</p>
                 )}
-                {storeAddress && <p className="text-xs">{storeAddress}</p>}
-                {storePhone && <p className="text-xs">Telp: {storePhone}</p>}
-                {storeEmail && <p className="text-xs">Email: {storeEmail}</p>}
-                {storeWebsite && <p className="text-xs">{storeWebsite}</p>}
+                {receiptSettings?.showOutletAddress !== false && storeAddress && <p className="text-xs">{storeAddress}</p>}
+                {receiptSettings?.showOutletPhone !== false && storePhone && <p className="text-xs">Telp: {storePhone}</p>}
+                {receiptSettings?.showOutletEmail !== false && storeEmail && <p className="text-xs">Email: {storeEmail}</p>}
+                {receiptSettings?.showOutletWebsite !== false && storeWebsite && <p className="text-xs">{storeWebsite}</p>}
             </div>
 
             <pre className="whitespace-pre-wrap">{line}</pre>
@@ -280,8 +280,9 @@ export default function ThermalReceipt({
                         <p className="text-xs">tidak dapat ditukar/dikembalikan</p>
                     </>
                 )}
-                <p className="text-xs mt-1">#{transaction?.invoice}</p>
-                <SimpleBarcode value={transaction?.invoice} />
+                {receiptSettings?.showBarcode !== false && (
+                    <SimpleBarcode value={transaction?.invoice} />
+                )}
             </div>
 
             {/* Print-specific styles */}

@@ -140,9 +140,12 @@ class QrisDinamisReceiptTest extends TestCase
             'receipt_header_text' => 'Selamat datang',
             'receipt_footer_text' => 'Terima kasih sudah belanja',
             'receipt_show_logo' => false,
+            'receipt_show_outlet_phone' => false,
         ])->assertSessionHasNoErrors();
 
-        $this->assertSame('Selamat datang', Setting::get('receipt_header_text'));
+        // Teks header lama tidak lagi diterima/dipakai.
+        $this->assertNull(Setting::get('receipt_header_text'));
+        $this->assertFalse(Setting::getBool('receipt_show_outlet_phone', true));
         $this->assertSame('Terima kasih sudah belanja', Setting::get('receipt_footer_text'));
         $this->assertFalse(Setting::getBool('receipt_show_logo', true));
 
@@ -150,7 +153,7 @@ class QrisDinamisReceiptTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard/Settings/Printer')
-                ->where('settings.receipt_header_text', 'Selamat datang')
+                ->where('settings.receipt_show_outlet_phone', false)
                 ->where('receiptSettings.footerText', 'Terima kasih sudah belanja')
                 ->where('receiptSettings.showLogo', false));
 
@@ -158,7 +161,7 @@ class QrisDinamisReceiptTest extends TestCase
         $noPerm->markEmailAsVerified();
         $this->actingAs($noPerm)->post(route('settings.printer.update'), [
             'printer_paper_size' => '80mm',
-            'receipt_header_text' => 'Diubah tanpa izin',
+            'receipt_footer_text' => 'Diubah tanpa izin',
         ])->assertForbidden();
     }
 

@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
 use App\Services\PayableAgingService;
+use App\Services\ReceiptDisplayService;
 use App\Services\ReceivableService;
 use App\Support\ProductionSecurityBaseline;
 use Closure;
@@ -318,15 +319,7 @@ class SharedProps
 
     private function receiptSettings(?Outlet $outlet): array
     {
-        if (! Schema::hasTable('settings')) {
-            return ['headerText' => '', 'footerText' => '', 'showLogo' => true];
-        }
-
-        return [
-            'headerText' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
-            'footerText' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
-            'showLogo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
-        ];
+        return app(ReceiptDisplayService::class)->sharedForOutlet($outlet);
     }
 
     private function security(Request $request): array
