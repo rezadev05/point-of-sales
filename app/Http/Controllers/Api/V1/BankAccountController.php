@@ -13,6 +13,7 @@ use App\Services\AuditLogService;
 use App\Services\OutletAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -178,9 +179,11 @@ class BankAccountController extends Controller
             ->map(fn ($item) => ['id' => (int) $item->id, 'label' => $item->bank_name, 'sort_order' => (int) $item->sort_order])
             ->all();
 
-        foreach ($validated['order'] as $index => $id) {
-            BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
-        }
+        DB::transaction(function () use ($outlet, $validated) {
+            foreach ($validated['order'] as $index => $id) {
+                BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
+            }
+        });
 
         $afterOrder = BankAccount::forOutlet($outlet)
             ->ordered()

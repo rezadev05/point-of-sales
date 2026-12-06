@@ -10,6 +10,7 @@ use App\Models\BankAccount;
 use App\Queries\BankAccounts\BankAccountQuery;
 use App\Services\AuditLogService;
 use App\Services\OutletAccessService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -203,9 +204,11 @@ class BankAccountController extends Controller
             ])
             ->all();
 
-        foreach ($validated['order'] as $index => $id) {
-            BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
-        }
+        DB::transaction(function () use ($outlet, $validated) {
+            foreach ($validated['order'] as $index => $id) {
+                BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
+            }
+        });
 
         $afterOrder = BankAccount::forOutlet($outlet)->ordered()
             ->get(['id', 'bank_name', 'sort_order'])

@@ -374,7 +374,10 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::put('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.update');
     Route::delete('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'destroy'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.destroy');
     Route::patch('/settings/bank-accounts/{bankAccount}/toggle', [BankAccountController::class, 'toggleActive'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.toggle');
-    Route::post('/settings/bank-accounts/order', [BankAccountController::class, 'updateOrder'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.order');
+    // Tanpa step_up: konfirmasi password dilakukan lewat dialog di halaman
+    // rekening bank dan divalidasi sebagai current_password dalam request
+    // yang sama, supaya payload urutan tidak hilang saat redirect.
+    Route::post('/settings/bank-accounts/order', [BankAccountController::class, 'updateOrder'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.order');
 
     // settings price lists
     Route::resource('/settings/price-lists', PriceListController::class)
