@@ -11,12 +11,12 @@ import Field from "@/Components/UI/Field";
 import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
 import Switch from "@/Components/UI/Switch";
+import { buildReceiptBytes, drawerKickBytes } from "@/Utils/escpos";
 import {
-    requestPrinter,
-    disconnectPrinter,
-    printReceipt,
-    kickDrawer,
-} from "@/Utils/escpos";
+    connectBluetoothPrinter,
+    disconnectBluetoothPrinter,
+    printViaBluetooth,
+} from "@/Utils/bluetoothPrinter";
 
 export default function Printer({ settings }) {
     const { t } = useTranslation();
@@ -63,11 +63,11 @@ export default function Printer({ settings }) {
     const handleConnect = async () => {
         setPrinterBusy(true);
         try {
-            await requestPrinter();
+            await connectBluetoothPrinter();
             setPrinterConnected(true);
-            toast.success("Printer terhubung");
+            toast.success("Printer Bluetooth terhubung");
         } catch (e) {
-            toast.error(e.message || "Gagal menghubungkan printer");
+            toast.error(e.message || "Gagal menghubungkan printer Bluetooth");
         } finally {
             setPrinterBusy(false);
         }
@@ -76,27 +76,30 @@ export default function Printer({ settings }) {
     const handleTestPrint = async () => {
         setPrinterBusy(true);
         try {
-            await printReceipt(
-                {
-                    store_name: "TEST PRINT",
-                    invoice: "TEST-001",
-                    created_at: new Date().toLocaleString("id-ID"),
-                    items: [{ qty: 1, name: "Produk Uji Cetak", price: 1000 }],
-                    money: (v) => `Rp${Number(v || 0).toLocaleString("id-ID")}`,
-                    subtotal: 1000,
-                    discount_total: 0,
-                    tax_total: 0,
-                    shipping_cost: 0,
-                    grand_total: 1000,
-                    payment_method_label: "Tunai",
-                    cash_received: 1000,
-                    change: 0,
-                },
-                data.printer_paper_size
+            await printViaBluetooth(
+                buildReceiptBytes(
+                    {
+                        store_name: "TEST PRINT",
+                        invoice: "TEST-001",
+                        created_at: new Date().toLocaleString("id-ID"),
+                        items: [{ qty: 1, name: "Produk Uji Cetak", price: 1000 }],
+                        money: (v) => `Rp${Number(v || 0).toLocaleString("id-ID")}`,
+                        subtotal: 1000,
+                        discount_total: 0,
+                        tax_total: 0,
+                        shipping_cost: 0,
+                        grand_total: 1000,
+                        payment_method_label: "Tunai",
+                        cash_received: 1000,
+                        change: 0,
+                    },
+                    data.printer_paper_size
+                )
             );
-            toast.success("Test print terkirim");
+            setPrinterConnected(true);
+            toast.success("Test print Bluetooth terkirim");
         } catch (e) {
-            toast.error(e.message || "Gagal test print");
+            toast.error(e.message || "Gagal test print Bluetooth");
         } finally {
             setPrinterBusy(false);
         }
@@ -105,7 +108,7 @@ export default function Printer({ settings }) {
     const handleKickDrawer = async () => {
         setPrinterBusy(true);
         try {
-            await kickDrawer();
+            await printViaBluetooth(drawerKickBytes());
             toast.success("Drawer dikick");
         } catch (e) {
             toast.error(e.message || "Gagal kick drawer");
@@ -115,7 +118,7 @@ export default function Printer({ settings }) {
     };
 
     const handleDisconnect = async () => {
-        await disconnectPrinter();
+        await disconnectBluetoothPrinter();
         setPrinterConnected(false);
     };
 
@@ -195,33 +198,34 @@ export default function Printer({ settings }) {
                         <Switch
                             checked={data.printer_auto_print}
                             onChange={(e) => setData("printer_auto_print", e.target.checked)}
-                            label="Cetak otomatis setelah transaksi"
+                            label="Cetak otomatis via Bluetooth setelah transaksi"
                             className="flex w-full items-center rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
                         />
                     </div>
 
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-                        <p className="text-sm text-slate-500">Printer thermal terhubung via WebUSB (Chrome/Edge)</p>
+                        <p className="text-sm text-slate-500">Printer thermal terhubung via Bluetooth (Chrome/Edge). Pasangkan printer di pengaturan perangkat dulu, lalu hubungkan di sini.</p>
                         <div className="flex flex-wrap items-center gap-2">
-                            {!printerConnected ? (
+                            {!printerConnected && (
                                 <Button
                                     variant="secondary"
                                     onClick={handleConnect}
                                     disabled={printerBusy}
                                     className="h-10 text-primary-600"
                                 >
-                                    Hubungkan Printer
+                                    Hubungkan Printer Bluetooth
                                 </Button>
-                            ) : (
+                            )}
+                            <Button
+                                variant="secondary"
+                                onClick={handleTestPrint}
+                                disabled={printerBusy}
+                                className="h-10 text-primary-600"
+                            >
+                                Test Print Bluetooth
+                            </Button>
+                            {printerConnected && (
                                 <>
-                                    <Button
-                                        variant="secondary"
-                                        onClick={handleTestPrint}
-                                        disabled={printerBusy}
-                                        className="h-10 text-primary-600"
-                                    >
-                                        Test Print
-                                    </Button>
                                     <Button
                                         variant="secondary"
                                         onClick={handleKickDrawer}

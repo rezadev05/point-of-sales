@@ -243,6 +243,88 @@ async function printViaBle(payload, onStatus) {
 }
 
 /**
+ * Connect (pair/pick + open) a Bluetooth printer without printing,
+ * using the same transport order as printViaBluetooth: Web Serial
+ * SPP first, Web Bluetooth BLE fallback. Errors are Indonesian.
+ */
+export async function connectBluetoothPrinter({ onStatus } = {}) {
+    assertSecureContext();
+    const support = bluetoothSupport();
+
+    if (!support.serial && !support.bluetooth) {
+        throw new BluetoothPrintError(
+            "Browser ini tidak mendukung print Bluetooth. Gunakan Chrome/Edge di Windows atau Android.",
+            "unsupported",
+        );
+    }
+
+    let serialError = null;
+    if (support.serial) {
+        try {
+            await pickSerialPort(onStatus);
+            return { transport: "serial", deviceName: "Printer Bluetooth (Serial)" };
+        } catch (error) {
+            if (isCancelled(error)) {
+                throw new BluetoothPrintError(
+                    "Perangkat belum dipilih. Pasangkan printer Bluetooth di pengaturan perangkat, lalu coba lagi.",
+                    "cancelled",
+                );
+            }
+            serialError = error;
+        }
+    }
+
+    if (support.bluetooth) {
+        try {
+            await pickBleCharacteristic(onStatus);
+            return {
+                transport: "ble",
+                deviceName: cachedBleDevice?.name || "Printer Bluetooth (BLE)",
+            };
+        } catch (error) {
+            if (error instanceof BluetoothPrintError) throw error;
+            if (isCancelled(error)) {
+                throw new BluetoothPrintError(
+                    "Perangkat belum dipilih. Nyalakan printer dan pastikan Bluetooth aktif, lalu coba lagi.",
+                    "cancelled",
+                );
+            }
+            throw new BluetoothPrintError(
+                "Gagal terhubung ke printer Bluetooth. Pastikan printer menyala, sudah dipasangkan, dan dekat dengan perangkat, lalu coba lagi.",
+                "failed",
+            );
+        }
+    }
+
+    throw new BluetoothPrintError(
+        serialError
+            ? "Gagal terhubung ke printer Bluetooth. Pastikan printer menyala dan sudah dipasangkan di Windows/Android, lalu coba lagi."
+            : "Browser ini tidak mendukung print Bluetooth. Gunakan Chrome/Edge di Windows atau Android.",
+        serialError ? "failed" : "unsupported",
+    );
+}
+
+export async function disconnectBluetoothPrinter() {
+    if (cachedSerialPort) {
+        try {
+            await cachedSerialPort.close();
+        } catch {
+            // Already closed; nothing to clean up.
+        }
+        cachedSerialPort = null;
+    }
+    if (cachedBleDevice?.gatt?.connected) {
+        try {
+            cachedBleDevice.gatt.disconnect();
+        } catch {
+            // Ignore; cache is cleared below either way.
+        }
+    }
+    cachedBleDevice = null;
+    cachedBleCharacteristic = null;
+}
+
+/**
  * Print an ESC/POS payload over Bluetooth. Tries Web Serial (SPP)
  * first, then Web Bluetooth (BLE). Resolves { transport, deviceName }
  * or throws BluetoothPrintError with an Indonesian, user-facing

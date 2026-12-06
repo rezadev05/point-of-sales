@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Printer from '../Pages/Dashboard/Settings/Printer';
 
@@ -38,17 +38,26 @@ vi.mock('@/Utils/authorization', () => ({
     useAuthorization: () => ({ can: () => true }),
 }));
 
+const mocks = vi.hoisted(() => ({
+    buildReceiptBytes: vi.fn(() => new Uint8Array([1, 2, 3])),
+    printViaBluetooth: vi.fn(async () => ({ transport: 'serial' })),
+}));
+
 vi.mock('@/Utils/escpos', () => ({
-    requestPrinter: vi.fn(),
-    disconnectPrinter: vi.fn(),
-    printReceipt: vi.fn(),
-    kickDrawer: vi.fn(),
+    buildReceiptBytes: mocks.buildReceiptBytes,
+    drawerKickBytes: vi.fn(() => new Uint8Array([4])),
+}));
+
+vi.mock('@/Utils/bluetoothPrinter', () => ({
+    connectBluetoothPrinter: vi.fn(async () => ({ transport: 'serial' })),
+    disconnectBluetoothPrinter: vi.fn(async () => {}),
+    printViaBluetooth: mocks.printViaBluetooth,
 }));
 
 globalThis.route = (name) => `/${name}`;
 
 describe('Pengaturan Printer', () => {
-    it('card full width, toggle grid, tombol sejajar, preview di bawah', () => {
+    it('card full width, toggle grid, tombol Bluetooth sejajar, preview di bawah', async () => {
         const { container } = render(
             <Printer
                 settings={{
@@ -66,10 +75,19 @@ describe('Pengaturan Printer', () => {
         const toggle = screen.getByLabelText('Tampilkan logo toko');
         expect(toggle.closest('label').parentElement.className).toContain('sm:grid-cols-2');
 
-        const connect = screen.getByRole('button', { name: 'Hubungkan Printer' });
+        const connect = screen.getByRole('button', { name: 'Hubungkan Printer Bluetooth' });
+        const testPrint = screen.getByRole('button', { name: 'Test Print Bluetooth' });
         const save = screen.getByRole('button', { name: 'Simpan Pengaturan' });
         expect(connect.parentElement).toBe(save.parentElement);
-        expect(connect.parentElement.className).toContain('flex-wrap');
+        expect(testPrint.parentElement).toBe(save.parentElement);
+
+        fireEvent.click(testPrint);
+        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
+        expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
+            expect.objectContaining({ store_name: 'TEST PRINT' }),
+            '58mm',
+        );
+        expect(testPrint.parentElement.className).toContain('flex-wrap');
         expect(connect.className).toContain('h-10');
         expect(save.className).toContain('h-10');
 

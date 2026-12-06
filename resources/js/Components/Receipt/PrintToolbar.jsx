@@ -100,8 +100,47 @@ export default function PrintToolbar({
                     className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
                 >
                     <IconPrinter size={18} />
-                    Thermal
+                    {printMode === "thermal58" ? "Thermal 58mm" : printMode === "thermal80" ? "Thermal 80mm" : "Thermal"}
                 </Button>
+
+                {printMode === "invoice" && (
+                    <a
+                        href={route("pdf.transactions.invoice", transaction.invoice)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-sm font-semibold text-white shadow-lg shadow-primary-500/30 transition-colors w-full sm:w-auto"
+                    >
+                        <IconPrinter size={18} />
+                        PDF Invoice
+                    </a>
+                )}
+
+                {(printMode === "thermal80" || printMode === "thermal58") && (
+                    <a
+                        href={route("pdf.transactions.receipt", {
+                            invoice: transaction.invoice,
+                            size: printMode === "thermal58" ? "58" : "80",
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
+                    >
+                        <IconPrinter size={18} />
+                        PDF Struk {printMode === "thermal58" ? "58mm" : "80mm"}
+                    </a>
+                )}
+
+                {printMode === "shipping" && (
+                    <a
+                        href={route("pdf.transactions.shipping", transaction.invoice)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
+                    >
+                        <IconPrinter size={18} />
+                        PDF Resi
+                    </a>
+                )}
 
                 {onBluetoothPrint && (printMode === "thermal80" || printMode === "thermal58") && (
                     <Button
@@ -112,7 +151,7 @@ export default function PrintToolbar({
                         className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
                     >
                         <IconBluetooth size={18} />
-                        {bluetoothPrinting ? "Mengirim…" : `Cetak Bluetooth ${printMode === "thermal58" ? "58mm" : "80mm"}`}
+                        {bluetoothPrinting ? "Mengirim…" : `Bluetooth ${printMode === "thermal58" ? "58mm" : "80mm"}`}
                     </Button>
                 )}
 
@@ -172,44 +211,6 @@ export default function PrintToolbar({
                         </Button>
                     )}
 
-                {printMode === "invoice" && (
-                    <a
-                        href={route("pdf.transactions.invoice", transaction.invoice)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary-500 hover:bg-primary-600 text-sm font-semibold text-white shadow-lg shadow-primary-500/30 transition-colors w-full sm:w-auto"
-                    >
-                        <IconPrinter size={18} />
-                        PDF Invoice
-                    </a>
-                )}
-
-                {(printMode === "thermal80" || printMode === "thermal58") && (
-                    <a
-                        href={route("pdf.transactions.receipt", {
-                            invoice: transaction.invoice,
-                            size: printMode === "thermal58" ? "58" : "80",
-                        })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
-                    >
-                        <IconPrinter size={18} />
-                        PDF Struk {printMode === "thermal58" ? "58mm" : "80mm"}
-                    </a>
-                )}
-
-                {printMode === "shipping" && (
-                    <a
-                        href={route("pdf.transactions.shipping", transaction.invoice)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
-                    >
-                        <IconPrinter size={18} />
-                        PDF Resi
-                    </a>
-                )}
             </div>
         </div>
     );

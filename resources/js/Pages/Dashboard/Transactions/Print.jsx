@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
 import ThermalReceipt, {
     ThermalReceipt58mm,
@@ -9,7 +9,7 @@ import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
 import { useAuthorization } from "@/Utils/authorization";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
-import { buildReceiptBytes, hasCachedPrinter, kickDrawer, printReceipt } from "@/Utils/escpos";
+import { buildReceiptBytes, drawerKickBytes } from "@/Utils/escpos";
 import { printViaBluetooth } from "@/Utils/bluetoothPrinter";
 import toast from "react-hot-toast";
 import {
@@ -30,6 +30,7 @@ export default function Print({ transaction }) {
     const canConfirmPayment = can("transactions-confirm-payment");
     const canPrintBluetooth = can("transactions-print-bluetooth");
     const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
+    const autoPrintedForRef = useRef(null);
     const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     const showQris =
@@ -241,30 +242,24 @@ export default function Print({ transaction }) {
         }
     };
 
+    // Thermal: dialog print browser ukuran thermal.
     const handleThermalPrint = async () => {
-        const paperSize = printMode === "thermal58" ? "58mm" : "80mm";
         const fallbackWindow = window.open("", "_blank", "width=400,height=600");
-
         try {
-            await printReceipt(receiptData, paperSize);
-            fallbackWindow?.close();
-            toast.success("Struk tercetak langsung ke printer thermal.");
-            if (!isNonCash) {
-                await kickDrawer().catch((error) => {
-                    toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
-                });
-            }
+            await openThermalFallback(fallbackWindow);
         } catch (error) {
-            toast.error(`${error.message} Membuka dialog print browser.`);
-            try {
-                await openThermalFallback(fallbackWindow);
-            } catch (fallbackError) {
-                toast.error(fallbackError.message || "Gagal membuka preview thermal.");
-            }
+            toast.error(error.message || "Gagal membuka dialog print thermal.");
         }
     };
 
-    // Cetak langsung via Bluetooth, hanya untuk Struk 80mm/58mm.
+    const kickDrawerBluetooth = async () => {
+        if (isNonCash) return;
+        await printViaBluetooth(drawerKickBytes()).catch((error) => {
+            toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
+        });
+    };
+
+    // Cetak langsung via Bluetooth hanya untuk struk thermal 58/80mm.
     const handleBluetoothPrint = async () => {
         if (printMode !== "thermal80" && printMode !== "thermal58") return;
         const paperSize = printMode === "thermal58" ? "58mm" : "80mm";
@@ -275,6 +270,7 @@ export default function Print({ transaction }) {
                 { onStatus: (message) => toast.loading(message, { id: "bluetooth-print" }) }
             );
             toast.success(`Struk terkirim ke ${result.deviceName}.`, { id: "bluetooth-print" });
+            await kickDrawerBluetooth();
         } catch (error) {
             toast.error(error.message || "Gagal mencetak via Bluetooth.", { id: "bluetooth-print" });
         } finally {
@@ -282,22 +278,30 @@ export default function Print({ transaction }) {
         }
     };
 
+    // Cetak otomatis setelah transaksi: langsung via Bluetooth memakai
+    // ukuran kertas setting. Kegagalan Bluetooth tidak menggagalkan
+    // transaksi, hanya ditampilkan sebagai pesan.
     useEffect(() => {
         if (!printerSettings?.autoPrint) return;
-        if (!hasCachedPrinter()) return;
         if (!transaction?.details?.length) return;
         if (showQris) return;
+        if (autoPrintedForRef.current === transaction.id) return;
+        autoPrintedForRef.current = transaction.id;
+        if (!canPrintBluetooth) {
+            toast.error("Cetak otomatis Bluetooth gagal: akun ini tidak punya permission cetak Bluetooth.");
+            return;
+        }
         (async () => {
             try {
-                await printReceipt(receiptData, printerSettings.paperSize);
-                toast.success("Struk tercetak otomatis.");
-                if (!isNonCash) {
-                    await kickDrawer().catch((error) => {
-                        toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
-                    });
-                }
+                await printViaBluetooth(
+                    buildReceiptBytes(receiptData, printerSettings.paperSize || "80mm")
+                );
+                toast.success("Struk tercetak otomatis via Bluetooth.");
+                await kickDrawerBluetooth();
             } catch (error) {
-                toast.error(`Cetak otomatis gagal: ${error.message}`);
+                toast.error(
+                    `Cetak otomatis via Bluetooth gagal: ${error.message || "printer Bluetooth belum terhubung."} Transaksi tetap tersimpan.`
+                );
             }
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
