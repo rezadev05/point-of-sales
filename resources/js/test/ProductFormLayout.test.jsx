@@ -136,8 +136,15 @@ describe('Product form layout (poin 11)', () => {
         const row = composite.closest('label').parentElement;
 
         expect(trackStock.closest('label').parentElement).toBe(row);
-        expect(row.className).toContain('flex');
-        expect(row.className).toContain('flex-wrap');
+        // Grid dua kolom (bukan flex-wrap): label yang panjang tidak
+        // bisa mendorong checkbox kedua turun ke baris berikutnya di
+        // desktop; hanya layar sangat sempit (<480px) yang menumpuk.
+        expect(row.className).toContain('grid');
+        expect(row.className).toContain('grid-cols-1');
+        expect(row.className).toContain('min-[480px]:grid-cols-2');
+        expect(row.className).not.toContain('flex-wrap');
+        expect(composite.closest('label').className).toContain('min-w-0');
+        expect(trackStock.closest('label').className).toContain('min-w-0');
     });
 
     it('gives the unit dropdown a larger proportional width', () => {

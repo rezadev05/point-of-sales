@@ -29,19 +29,19 @@ export default function ProductPricingSection({
                 <IconCurrencyDollar size={18} />
                 {isEdit ? "Harga Produk" : "Harga & Stok"}
             </h3>
-            <div className="mb-4 flex flex-wrap items-start gap-x-8 gap-y-3">
-                <label className="flex items-center gap-2 cursor-pointer">
+            <div className="mb-4 grid grid-cols-1 items-start gap-x-8 gap-y-3 min-[480px]:grid-cols-2">
+                <label className="flex min-w-0 items-center gap-2 cursor-pointer">
                     <Checkbox
                         id="is_composite"
                         checked={data.is_composite}
                         onChange={(e) => toggleComposite(e.target.checked)}
                     />
-                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                    <span className="flex min-w-0 items-center gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
                         <IconPackages size={16} />
                         Produk Komposit (bundling / paket)
                     </span>
                 </label>
-                <label className="flex items-start gap-3 cursor-pointer">
+                <label className="flex min-w-0 items-start gap-3 cursor-pointer">
                     <Checkbox
                         id="track_stock"
                         checked={data.track_stock}
@@ -50,7 +50,7 @@ export default function ProductPricingSection({
                         }
                         className="mt-0.5"
                     />
-                    <span>
+                    <span className="min-w-0">
                         <span className="block text-sm font-medium text-slate-800 dark:text-slate-200">
                             Lacak stok
                         </span>
