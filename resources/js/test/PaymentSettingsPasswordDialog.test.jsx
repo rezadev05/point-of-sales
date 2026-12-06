@@ -141,6 +141,51 @@ describe('Payment settings password dialog', () => {
         mocks.flash = {};
     });
 
+    it('renders every gateway section with enabled inputs when Midtrans and Xendit are active', () => {
+        const { container } = render(
+            <Payment
+                setting={{
+                    default_gateway: 'midtrans',
+                    midtrans_enabled: true,
+                    midtrans_client_key: 'SB-Mid-client-xxx',
+                    midtrans_production: false,
+                    xendit_enabled: true,
+                    xendit_public_key: 'xnd_public_development_xxx',
+                    xendit_production: false,
+                }}
+                supportedGateways={[
+                    { value: 'cash', label: 'Tunai' },
+                    { value: 'midtrans', label: 'Midtrans' },
+                    { value: 'xendit', label: 'Xendit' },
+                ]}
+                webhookUrls={{
+                    midtrans: 'https://example.test/midtrans',
+                    xendit: 'https://example.test/xendit',
+                }}
+            />,
+        );
+
+        // Semua card harus ada di DOM dan bisa di-scroll ke bawah:
+        // Midtrans, Xendit, Webhook URLs, dan tombol simpan.
+        expect(screen.getByText('Midtrans Snap')).toBeInTheDocument();
+        expect(screen.getByText('Xendit Invoice')).toBeInTheDocument();
+        expect(screen.getByText(/Webhook URLs/)).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: /simpan konfigurasi/i }),
+        ).toBeInTheDocument();
+
+        // Input gateway aktif tidak boleh disabled/tertutupi.
+        expect(screen.getByLabelText('Server Key')).not.toBeDisabled();
+        expect(screen.getByLabelText('Client Key')).not.toBeDisabled();
+        expect(screen.getByLabelText('Secret Key')).not.toBeDisabled();
+        expect(screen.getByLabelText('Public Key')).not.toBeDisabled();
+        expect(screen.getByLabelText('Callback Token')).not.toBeDisabled();
+        expect(screen.getAllByText('Mode Produksi')).toHaveLength(2);
+
+        // Form tetap full width (bukan dibatasi max-w).
+        expect(container.querySelector('form')).toHaveClass('w-full');
+    });
+
     it('toasts a failure notification on validation error', async () => {
         mocks.put.mockClear();
         toast.error.mockClear();

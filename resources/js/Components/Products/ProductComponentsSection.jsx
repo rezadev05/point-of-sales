@@ -20,6 +20,14 @@ export default function ProductComponentsSection({
     };
 
     const updateComponent = (index, field, value) => {
+        // Qty wajib bilangan bulat: paksa nilai desimal ("1.0000",
+        // "2.5") menjadi bulat saat diketik, dan biarkan kosong agar
+        // validasi required yang menolaknya dengan pesan yang jelas.
+        if (field === "qty") {
+            const parsed = value === "" ? "" : Math.trunc(Number(value));
+            value = Number.isNaN(parsed) ? "" : parsed;
+        }
+
         const components = data.components.map((c, i) =>
             i === index ? { ...c, [field]: value } : c
         );
@@ -128,6 +136,7 @@ export default function ProductComponentsSection({
                                 type="number"
                                 id={`component-${index}-qty`}
                                 min="1"
+                                step="1"
                                 value={component.qty}
                                 onChange={(e) =>
                                     updateComponent(

@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests\Product;
 
+use App\Http\Requests\Concerns\NormalizesCompositeComponents;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreProductRequest extends FormRequest
 {
+    use NormalizesCompositeComponents;
+
     public function authorize(): bool
     {
         return true;
@@ -45,5 +48,10 @@ class StoreProductRequest extends FormRequest
             'units.*.sell_price' => 'nullable|integer|min:0',
             'units.*.barcode' => 'nullable|string|max:255',
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->componentMessages();
     }
 }

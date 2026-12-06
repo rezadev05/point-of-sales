@@ -61,13 +61,18 @@ export default function AppLayout({ children }) {
                 }`}
                 onClick={() => setSidebarOpen(false)}
             />
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            {/* Area konten: min-h-0 di rantai flex (kolom + main) supaya
+                area scroll <main> bisa menyusut di bawah tinggi konten.
+                Tanpa ini, di beberapa build Chromium konten panjang
+                (mis. Payment Gateway) terpotong di tengah card dan
+                bagian bawahnya tidak bisa di-scroll. */}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <Navbar
                     toggleSidebar={toggleSidebar}
                     themeSwitcher={themeSwitcher}
                     darkMode={darkMode}
                 />
-                <main className="dashboard-scrollbar flex-1 overflow-y-auto">
+                <main className="dashboard-scrollbar min-h-0 flex-1 overflow-y-auto">
                     <div className="w-full py-6 px-4 md:px-6 lg:px-8 pb-20 md:pb-6">
                         {showSecurityWarnings && (
                             <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
