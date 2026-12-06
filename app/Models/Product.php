@@ -82,14 +82,47 @@ class Product extends Model
         return $this->belongsToMany(Product::class, 'composite_product_items', 'component_product_id', 'composite_product_id');
     }
 
-    public function compositeStock(): int
+    /** Harga jual komposit = jumlah harga jual komponen x qty komponen. */
+    public function compositeSellPrice(): int
     {
         if (! $this->is_composite) {
-            return $this->stockTotal();
+            return (int) $this->sell_price;
         }
+
+        $components = $this->relationLoaded('components')
+            ? $this->components
+            : $this->components()->get();
+
+        return (int) round($components->sum(
+            fn ($component) => (int) $component->sell_price * (float) $component->pivot->qty
+        ));
+    }
+
+    /**
+     * Stok komposit diturunkan dari stok komponen. Dengan $warehouseId,
+     * yang dihitung stok pivot product_warehouse komponen di gudang itu
+     * (stok operasional POS); tanpa itu, total semua gudang.
+     */
+    public function compositeStock(?int $warehouseId = null): int
+    {
+        if (! $this->is_composite) {
+            return $warehouseId
+                ? (int) ($this->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
+                : $this->stockTotal();
+        }
+
+        $components = $this->relationLoaded('components')
+            ? $this->components
+            : $this->components()->get();
+
         $minStock = null;
-        foreach ($this->components as $component) {
-            $available = (int) floor($component->stockTotal() / max(1, (float) $component->pivot->qty));
+        foreach ($components as $component) {
+            $componentStock = $warehouseId
+                ? (int) ($component->relationLoaded('warehouses')
+                    ? ($component->warehouses->firstWhere('id', $warehouseId)?->pivot->stock ?? 0)
+                    : ($component->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0))
+                : $component->stockTotal();
+            $available = (int) floor($componentStock / max(1, (float) $component->pivot->qty));
             $minStock = $minStock === null ? $available : min($minStock, $available);
         }
 

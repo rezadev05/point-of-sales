@@ -79,6 +79,10 @@ class ProductController extends Controller
      */
     public function store(StoreProductRequest $request)
     {
+        if ($request->boolean('is_composite')) {
+            $this->validateComponentProducts($request);
+        }
+
         // upload image
         $image = $request->file('image');
         $image?->storeAs('public/products', $image->hashName());
@@ -92,8 +96,10 @@ class ProductController extends Controller
             'description' => $request->description,
             'category_id' => $request->category_id,
             'buy_price' => $request->buy_price,
-            'sell_price' => $request->sell_price,
-            'stock' => $request->stock,
+            // Komposit: harga diisi dari komponen setelah sync (lihat
+            // syncComponents), stok sendiri selalu 0.
+            'sell_price' => $request->boolean('is_composite') ? 0 : $request->sell_price,
+            'stock' => $request->boolean('is_composite') ? 0 : $request->stock,
             'min_stock' => $request->min_stock ?? 0,
             'max_stock' => $request->max_stock ?? 0,
             'tax_type' => $request->input('tax_type', 'exclusive'),
@@ -103,7 +109,6 @@ class ProductController extends Controller
         ]);
 
         if ($request->boolean('is_composite')) {
-            $this->validateComponentProducts($request);
             $this->syncComponents($product, $request->input('components'));
         } else {
             $this->syncUnits($product, $request->input('units'));
@@ -311,6 +316,12 @@ class ProductController extends Controller
                 $c['component_product_id'] => ['qty' => (int) $c['qty']],
             ])
         );
+
+        // Harga jual komposit tersimpan = jumlah harga komponen, supaya
+        // daftar produk/POS tidak menampilkan 0. POS tetap menghitung
+        // ulang dari komponen agar mengikuti perubahan harga komponen.
+        $product->load('components');
+        $product->update(['sell_price' => $product->compositeSellPrice()]);
     }
 
     private function syncUnits(Product $product, ?array $units): void

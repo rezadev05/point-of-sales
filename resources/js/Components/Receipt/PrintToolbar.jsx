@@ -166,8 +166,9 @@ export default function PrintToolbar({
                 {showQris && (
                     <div className="flex flex-col items-center gap-2 p-4 rounded-2xl border border-primary-200 dark:border-primary-800 bg-primary-50/60 dark:bg-primary-950/30 w-full sm:w-auto print:hidden">
                         <img
-                            src={route("transactions.qr", transaction.invoice)}
+                            src={transaction.qr_svg || route("transactions.qr", transaction.invoice)}
                             alt="QRIS"
+                            decoding="sync"
                             className="w-56 h-56 max-w-full rounded-lg bg-white p-2"
                         />
                         <p className="text-xs font-semibold text-primary-700 dark:text-primary-300">

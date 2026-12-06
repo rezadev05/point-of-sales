@@ -10,6 +10,7 @@ use App\Http\Requests\Transaction\AddToCartRequest;
 use App\Http\Requests\Transaction\HoldCartRequest;
 use App\Http\Requests\Transaction\PreviewPricingRequest;
 use App\Http\Requests\Transaction\UpdateCartRequest;
+use App\Models\BankAccount;
 use App\Models\Cart;
 use App\Models\Customer;
 use App\Models\CustomerVoucher;
@@ -152,7 +153,7 @@ class TransactionController extends Controller
         $product = Product::whereId($validated['product_id'])->first();
 
         if (! $product) {
-            return redirect()->back()->with('error', 'Product not found.');
+            return redirect()->back()->withErrors(['message' => 'Product not found.'])->with('error', 'Product not found.');
         }
 
         $modifierIds = $validated['modifier_ids'] ?? [];
@@ -164,25 +165,31 @@ class TransactionController extends Controller
         // ponytail: composite branch skips unit logic; null unit_id is fine for composite carts
         $unitId = null;
 
-        // Composite: check component stock
+        // Composite: check component stock (termasuk qty yang sudah di keranjang)
         if ($product->is_composite) {
             $product->load('components');
+            $existingQty = (int) Cart::where('product_id', $product->id)
+                ->where('cashier_id', auth()->user()->id)
+                ->where('unit_id', $unitId)
+                ->where('line_signature', $lineSignature)
+                ->active()
+                ->value('qty');
             foreach ($product->components as $component) {
-                $needed = (float) $component->pivot->qty * $validated['qty'];
+                $needed = (float) $component->pivot->qty * ($existingQty + $validated['qty']);
                 $whProduct = $component->warehouses()->where('warehouse_id', $warehouseId)->first();
                 $avail = $whProduct?->pivot->stock ?? 0;
                 if ($avail < $needed) {
-                    return redirect()->back()->with('error', "Stok {$component->title} tidak mencukupi.");
+                    return redirect()->back()->withErrors(['message' => "Stok {$component->title} tidak mencukupi."])->with('error', "Stok {$component->title} tidak mencukupi.");
                 }
             }
             // Composite price = sum component prices
-            $sellPrice = (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty);
+            $sellPrice = $product->compositeSellPrice();
         } else {
             $unitId = isset($validated['unit_id']) ? (int) $validated['unit_id'] : $product->baseUnit()?->id;
 
             // Reject an explicitly provided unit that does not belong to this product
             if (! empty($validated['unit_id'] ?? null) && ! $product->units()->whereKey($unitId)->exists()) {
-                return redirect()->back()->with('error', 'Satuan tidak valid untuk produk ini.');
+                return redirect()->back()->withErrors(['message' => 'Satuan tidak valid untuk produk ini.'])->with('error', 'Satuan tidak valid untuk produk ini.');
             }
 
             $unitConversion = app(UnitConversionService::class);
@@ -195,7 +202,7 @@ class TransactionController extends Controller
                     : (int) $product->stock;
 
                 if ($availableStock < $baseQty) {
-                    return redirect()->back()->with('error', 'Stok tidak mencukupi.');
+                    return redirect()->back()->withErrors(['message' => 'Stok tidak mencukupi.'])->with('error', 'Stok tidak mencukupi.');
                 }
             }
 
@@ -311,9 +318,13 @@ class TransactionController extends Controller
                 ? (int) $request->qty
                 : $unitConversion->toBaseUnit($product, $cart->unit_id, $request->qty);
 
-            $availableStock = $warehouseId
-                ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
-                : (int) $product->stock;
+            // Komposit tidak punya stok sendiri: ketersediaan diturunkan
+            // dari stok komponen di gudang shift.
+            $availableStock = $product->is_composite
+                ? $product->compositeStock($warehouseId)
+                : ($warehouseId
+                    ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
+                    : (int) $product->stock);
 
             if ($availableStock < $baseQty) {
                 return response()->json([
@@ -324,7 +335,7 @@ class TransactionController extends Controller
         }
 
         $baseUnitPrice = $product->is_composite
-            ? (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty)
+            ? $product->compositeSellPrice()
             : app(UnitConversionService::class)->getSellPrice($product, $cart->unit_id);
 
         $cart->qty = $request->qty;
@@ -510,9 +521,14 @@ class TransactionController extends Controller
             : null;
         $note = trim((string) $request->input('note', '')) ?: null;
 
+        // Kegagalan sebelum checkout harus berupa validation errors
+        // (withErrors), bukan hanya flash 'error': Inertia hanya memicu
+        // onError untuk errors bag, flash saja membuat frontend
+        // menganggap checkout berhasil padahal transaksi tidak tersimpan.
         if ($isPayLater && ! $request->filled('due_date')) {
             return redirect()
                 ->route('transactions.index')
+                ->withErrors(['due_date' => 'Tanggal jatuh tempo wajib diisi untuk nota barang.'])
                 ->with('error', 'Tanggal jatuh tempo wajib diisi untuk nota barang.');
         }
 
@@ -520,6 +536,7 @@ class TransactionController extends Controller
         if ($isPayLater && ! $request->filled('customer_id')) {
             return redirect()
                 ->route('transactions.index')
+                ->withErrors(['customer_id' => 'Nota barang memerlukan pelanggan.'])
                 ->with('error', 'Nota barang memerlukan pelanggan.');
         }
 
@@ -528,15 +545,32 @@ class TransactionController extends Controller
             $paymentSetting = PaymentSetting::forOutlet($outlet);
 
             $gatewayReady = $paymentSetting && ($paymentGateway === 'qris'
-                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
-                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
-                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
-                : $paymentSetting->isGatewayReady($paymentGateway));
+                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_QRIS, $outlet)
+                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS, $outlet)
+                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT, $outlet)
+                : $paymentSetting->isGatewayReady($paymentGateway, $outlet));
 
             if (! $gatewayReady) {
                 return redirect()
                     ->route('transactions.index')
+                    ->withErrors(['payment_gateway' => 'Gateway pembayaran belum dikonfigurasi.'])
                     ->with('error', 'Gateway pembayaran belum dikonfigurasi.');
+            }
+
+            // Transfer bank manual: rekening tujuan wajib ada, aktif, dan
+            // berlaku untuk outlet shift ini (sama seperti daftar di POS).
+            if ($paymentGateway === PaymentSetting::GATEWAY_BANK_TRANSFER) {
+                $bankAccount = $request->filled('bank_account_id')
+                    ? BankAccount::where('id', $request->integer('bank_account_id'))
+                        ->active()->forOutlet($outlet)->first()
+                    : null;
+
+                if (! $bankAccount) {
+                    return redirect()
+                        ->route('transactions.index')
+                        ->withErrors(['bank_account_id' => 'Rekening tujuan transfer wajib dipilih.'])
+                        ->with('error', 'Rekening tujuan transfer wajib dipilih.');
+                }
             }
         }
 
@@ -618,7 +652,9 @@ class TransactionController extends Controller
                     ->route('transactions.print', $result->transaction->invoice)
                     ->with('error', $exception->getMessage());
             }
-        } elseif ($paymentGateway) {
+        } elseif ($paymentGateway && $paymentGateway !== PaymentSetting::GATEWAY_BANK_TRANSFER) {
+            // Transfer bank manual tidak punya charge gateway; transaksi
+            // tersimpan pending sampai pembayaran dikonfirmasi kasir.
             try {
                 $paymentResponse = $paymentGateway === 'qris'
                     ? $paymentGatewayManager->createQrisPayment($result->transaction, $paymentSetting)
@@ -643,6 +679,9 @@ class TransactionController extends Controller
     {
         $transaction = $this->transactionIndexQuery->findByInvoice($invoice, [
             'details.product',
+            // Modifier/add-on harus ikut: tanpa ini ThermalReceipt,
+            // invoice, dan data Bluetooth tidak menampilkan modifier.
+            'details.modifiers',
             'details.pricingRule',
             'cashier',
             'customer',
@@ -654,6 +693,19 @@ class TransactionController extends Controller
         ]);
         abort_unless($transaction, 404);
         $this->ensureTransactionAccess($request, $transaction, 'print');
+
+        // QR QRIS disematkan sebagai data URI SVG di payload halaman agar
+        // tampil bersama konten/barcode di paint pertama; <img> endpoint
+        // transactions.qr ter-fetch async sehingga muncul belakangan.
+        $qrisTender = $transaction->tenders->first(
+            fn ($tender) => $tender->method === 'qris' && filled($tender->qr_string)
+        );
+        $qrString = $transaction->qr_string ?: $qrisTender?->qr_string;
+        if (filled($qrString)) {
+            $transaction->setAttribute('qr_svg', 'data:image/svg+xml;base64,'.base64_encode(
+                (string) QrCode::format('svg')->size(600)->margin(2)->generate($qrString)
+            ));
+        }
 
         return Inertia::render('Dashboard/Transactions/Print', [
             'transaction' => $transaction,

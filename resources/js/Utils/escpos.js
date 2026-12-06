@@ -83,6 +83,17 @@ function buildReceiptBytes(data, paperSize = "80mm") {
             const suffix = delta === 0 ? "" : ` (${delta > 0 ? "+" : "-"}${money(Math.abs(delta))})`;
             pushText(`  + ${modifier.name}${suffix}`.slice(0, width));
         }
+        if (item.pricing_rule_kind === "buy_x_get_y" && Number(item.discount_total || 0) > 0) {
+            // Item get tidak tersimpan sebagai detail terpisah: qty gratis
+            // diturunkan dari discount_total / harga dasar per unit.
+            const itemQty = Number(item.qty) || 1;
+            const baseUnit = Number(item.base_unit_price || 0);
+            const freeQty = Math.min(
+                itemQty,
+                Math.max(1, baseUnit > 0 ? Math.round(Number(item.discount_total) / baseUnit) : itemQty),
+            );
+            pushText(`  + Hadiah promo: ${freeQty}x GRATIS`.slice(0, width));
+        }
         if (item.note) pushText(`  Catatan: ${item.note}`.slice(0, width));
         if (Number(item.discount_total || 0) > 0 && (item.pricing_group_label || item.pricing_rule_name)) {
             leftRight(`Promo: ${item.pricing_group_label || item.pricing_rule_name}`, money(item.base_unit_price));

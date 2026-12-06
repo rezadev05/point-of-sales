@@ -235,14 +235,15 @@ export default function Payment({
                         dan QR-nya tampil di struk 58mm/80mm. Tanpa callback:
                         transaksi langsung tercatat lunas seperti kode lama.
                     </p>
-                    <div className={data.qris_enabled ? "" : "opacity-50 pointer-events-none"}>
+                    <div>
                         <Field label="QRIS String (statis)" error={errors?.qris_string}>
                             <Input
                                 type="text"
                                 value={data.qris_string}
                                 onChange={(e) => setData("qris_string", e.target.value)}
                                 placeholder="000201010211..."
-                                disabled={!canUpdatePaymentSettings || !canUpdateQris}
+                                disabled={!canUpdatePaymentSettings || !canUpdateQris || !data.qris_enabled}
+                                autoComplete="off"
                             />
                         </Field>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
@@ -252,7 +253,9 @@ export default function Payment({
                 </div>
                 )}
 
-                {/* Midtrans */}
+                {/* Midtrans — input nonaktif pakai disabled beneran, bukan
+                    wrapper opacity/pointer-events (glitch tertutupi dan
+                    tetap bisa difokus keyboard). Pola sama di QRIS/Xendit. */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
                     <div className="flex items-center justify-between mb-4">
                         <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
@@ -270,13 +273,7 @@ export default function Payment({
                             }
                         />
                     </div>
-                    <div
-                        className={`space-y-4 ${
-                            !data.midtrans_enabled
-                                ? "opacity-50 pointer-events-none"
-                                : ""
-                        }`}
-                    >
+                    <div className="space-y-4">
                         <div className="grid gap-4 md:grid-cols-2">
                             <Field
                                 label="Server Key"
@@ -298,8 +295,10 @@ export default function Payment({
                                     }
                                     disabled={
                                         !canUpdatePaymentSettings ||
+                                        !data.midtrans_enabled ||
                                         paymentSettingSources?.midtrans_server_key?.managed_by_environment
                                     }
+                                    autoComplete="off"
                                 />
                             </Field>
                             <Field
@@ -316,7 +315,8 @@ export default function Payment({
                                         )
                                     }
                                     placeholder="SB-Mid-client-xxx"
-                                    disabled={!canUpdatePaymentSettings}
+                                    disabled={!canUpdatePaymentSettings || !data.midtrans_enabled}
+                                    autoComplete="off"
                                 />
                             </Field>
                         </div>
@@ -332,7 +332,7 @@ export default function Payment({
                                     e.target.checked
                                 )
                             }
-                            disabled={!canUpdatePaymentSettings}
+                            disabled={!canUpdatePaymentSettings || !data.midtrans_enabled}
                             label="Mode Produksi"
                         />
                     </div>
@@ -356,13 +356,7 @@ export default function Payment({
                             }
                         />
                     </div>
-                    <div
-                        className={`space-y-4 ${
-                            !data.xendit_enabled
-                                ? "opacity-50 pointer-events-none"
-                                : ""
-                        }`}
-                    >
+                    <div className="space-y-4">
                         <div className="grid gap-4 md:grid-cols-2">
                             <Field
                                 label="Secret Key"
@@ -381,8 +375,10 @@ export default function Payment({
                                     }
                                     disabled={
                                         !canUpdatePaymentSettings ||
+                                        !data.xendit_enabled ||
                                         paymentSettingSources?.xendit_secret_key?.managed_by_environment
                                     }
+                                    autoComplete="off"
                                 />
                             </Field>
                             <Field
@@ -396,7 +392,8 @@ export default function Payment({
                                         setData("xendit_public_key", e.target.value)
                                     }
                                     placeholder="xnd_public_development_xxx"
-                                    disabled={!canUpdatePaymentSettings}
+                                    disabled={!canUpdatePaymentSettings || !data.xendit_enabled}
+                                    autoComplete="off"
                                 />
                             </Field>
                         </div>
@@ -421,8 +418,10 @@ export default function Payment({
                                 }
                                 disabled={
                                     !canUpdatePaymentSettings ||
+                                    !data.xendit_enabled ||
                                     paymentSettingSources?.xendit_callback_token?.managed_by_environment
                                 }
+                                autoComplete="off"
                             />
                         </Field>
                         {renderSecretHint(
@@ -437,7 +436,7 @@ export default function Payment({
                                     e.target.checked
                                 )
                             }
-                            disabled={!canUpdatePaymentSettings}
+                            disabled={!canUpdatePaymentSettings || !data.xendit_enabled}
                             label="Mode Produksi"
                         />
                     </div>

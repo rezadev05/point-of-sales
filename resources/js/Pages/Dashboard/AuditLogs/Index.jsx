@@ -134,6 +134,9 @@ export default function Index({
                     />
                 </Field>
 
+                {/* Judul hanya dari Field: prop label SearchInput me-render
+                    label kedua, dan className h-11 di wrapper-nya membuat
+                    judul terpotong/tidak sejajar field lain. */}
                 <Field label="Cari Audit Log">
                     <SearchInput
                         value={currentFilters.search}
@@ -143,9 +146,9 @@ export default function Index({
                                 search: event.target.value,
                             })
                         }
-                        label="Cari audit log"
+                        aria-label="Cari Audit Log"
                         placeholder="Cari target atau deskripsi"
-                        className="h-11"
+                        inputClassName="h-11"
                     />
                 </Field>
             </div>
