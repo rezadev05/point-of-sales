@@ -343,6 +343,15 @@ export default function PrintInvoiceView({
                             {formatCurrency(transaction.discount)}
                         </span>
                     </div>
+                    {(transaction.adjustments ?? []).map((adjustment) => (
+                        <div key={adjustment.id} className="flex justify-between text-slate-600 dark:text-slate-400">
+                            <span>{adjustment.field_name}</span>
+                            <span>
+                                {adjustment.field_type === "subtract" ? "-" : "+"}{" "}
+                                {formatCurrency(adjustment.amount)}
+                            </span>
+                        </div>
+                    ))}
                     {transaction.shipping_cost > 0 && (
                         <div className="flex justify-between text-slate-600 dark:text-slate-400">
                             <span>Ongkos Kirim</span>

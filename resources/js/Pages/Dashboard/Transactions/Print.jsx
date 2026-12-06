@@ -76,6 +76,8 @@ export default function Print({ transaction }) {
         (transaction?.discount || 0) -
         (transaction?.shipping_cost || 0) -
         (transaction?.tax_total || 0) +
+        Number(transaction?.custom_reducing_total || 0) -
+        Number(transaction?.custom_additive_total || 0) +
         promoDiscountTotal +
         loyaltyDiscountTotal +
         voucherDiscountTotal;
@@ -174,6 +176,7 @@ export default function Print({ transaction }) {
             money: formatCurrency,
             subtotal: baseSubtotal,
             discount_total: discountTotal,
+            adjustments: transaction.adjustments ?? [],
             tax_total: Number(transaction.tax_total || 0),
             shipping_cost: Number(transaction.shipping_cost || 0),
             grand_total: Number(transaction.grand_total || 0),

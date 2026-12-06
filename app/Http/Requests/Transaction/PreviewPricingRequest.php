@@ -19,6 +19,10 @@ class PreviewPricingRequest extends FormRequest
             'shipping_cost' => ['nullable', 'integer', 'min:0'],
             'redeem_points' => ['nullable', 'integer', 'min:0'],
             'customer_voucher_id' => ['nullable', 'integer', 'exists:customer_vouchers,id'],
+            'fields' => ['nullable', 'array', 'max:50'],
+            'fields.*.id' => ['required', 'integer'],
+            'fields.*.mode' => ['required', 'in:nominal,percent'],
+            'fields.*.value' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

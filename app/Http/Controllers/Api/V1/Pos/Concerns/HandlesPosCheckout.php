@@ -89,6 +89,7 @@ trait HandlesPosCheckout
             clientUuid: $validated['client_uuid'] ?? null,
             syncFingerprint: $validated['sync_fingerprint'] ?? null,
             onlyCartIds: array_map('intval', (array) $request->input('only_cart_ids', [])) ?: null,
+            fields: $validated['fields'] ?? null,
         );
 
         try {
@@ -118,7 +119,7 @@ trait HandlesPosCheckout
             ]);
 
             return $this->ok(
-                new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'tenders')),
+                new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'tenders', 'adjustments')),
                 'Transaksi menunggu approval supervisor.',
                 202
             );
@@ -167,7 +168,7 @@ trait HandlesPosCheckout
             }
         }
 
-        $resource = new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'warehouse', 'tenders'));
+        $resource = new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'warehouse', 'tenders', 'adjustments'));
 
         if ($paymentGateway === 'qris') {
             $data = $resource->toArray(request());

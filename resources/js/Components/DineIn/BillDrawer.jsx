@@ -31,6 +31,7 @@ export default function BillDrawer({
     paymentGateways = [],
     defaultPaymentGateway = "cash",
     bankAccounts = [],
+    transactionFields = [],
     selectedBillId,
     onSelectBill,
     onClose,
@@ -216,6 +217,7 @@ export default function BillDrawer({
                 customers={customers}
                 paymentGateways={paymentGateways}
                 bankAccounts={bankAccounts}
+                transactionFields={transactionFields}
                 defaultPaymentGateway={defaultPaymentGateway}
                 onClose={() => setSettleOpen(false)}
             />

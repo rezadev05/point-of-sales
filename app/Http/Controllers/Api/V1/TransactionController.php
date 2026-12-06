@@ -161,6 +161,7 @@ class TransactionController extends Controller
             'shipping_cost' => (int) ($validated['shipping_cost'] ?? 0),
             'redeem_points' => (int) ($validated['redeem_points'] ?? 0),
             'voucher' => $voucher,
+            'fields' => $validated['fields'] ?? null,
         ], null, $activeShift?->warehouse?->outlet));
     }
 

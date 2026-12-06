@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             PaymentSettingSeeder::class,
             DineInSettingsSeeder::class,
+            TransactionFieldSeeder::class,
         ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

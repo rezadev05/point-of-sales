@@ -42,6 +42,7 @@ class RoleSeeder extends Seeder
         $this->createRoleWithPermissions('payment-settings-update', 'payment-settings-update');
         $this->createRoleWithPermissions('settings-qris-access', '%settings-qris%');
         $this->createRoleWithPermissions('receipt-access', '%receipt%');
+        $this->createRoleWithPermissions('transaction-fields-access', '%transaction-fields%');
         $this->createRoleWithPermissions('stock-opnames-access', '%stock-opnames%');
         $this->createRoleWithPermissions('stock-mutations-access', '%stock-mutations%');
         $this->createRoleWithPermissions('sales-returns-access', '%sales-returns%');

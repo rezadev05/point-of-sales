@@ -52,6 +52,10 @@ function buildReceiptBytes(data, paperSize = "80mm") {
     line();
     leftRight("Subtotal", data.money(data.subtotal));
     if (data.discount_total > 0) leftRight("Diskon", `-${data.money(data.discount_total)}`);
+    for (const adjustment of data.adjustments || []) {
+        const sign = adjustment.field_type === "subtract" ? "-" : "+";
+        leftRight(String(adjustment.field_name).slice(0, width - 14), `${sign}${data.money(adjustment.amount)}`);
+    }
     if (data.tax_total > 0) leftRight("PPN", data.money(data.tax_total));
     if (data.shipping_cost > 0) leftRight("Ongkir", data.money(data.shipping_cost));
     emphasize(true);

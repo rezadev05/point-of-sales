@@ -11,6 +11,7 @@ export default function usePosPricing({
     cartsTotal,
     selectedCustomer,
     initialPricingPreview,
+    transactionFields = [],
 }) {
     const [activePricingPreview, setActivePricingPreview] = useState(initialPricingPreview);
     const [isLoadingPricing, setIsLoadingPricing] = useState(false);
@@ -18,6 +19,30 @@ export default function usePosPricing({
     const [redeemPointsInput, setRedeemPointsInput] = useState("");
     const [shippingInput, setShippingInput] = useState("");
     const [selectedVoucherId, setSelectedVoucherId] = useState("");
+    const [fieldInputs, setFieldInputs] = useState({});
+
+    const setFieldInput = (fieldId, patch) =>
+        setFieldInputs((prev) => ({
+            ...prev,
+            [fieldId]: { mode: "nominal", value: "", ...(prev[fieldId] ?? {}), ...patch },
+        }));
+
+    // Input kasir untuk kolom transaksi custom; server memvalidasi dan
+    // menghitung nominalnya (tersembunyi/tidak dikenal/mode terlarang ditolak).
+    const fieldsPayload = useMemo(
+        () =>
+            transactionFields
+                .map((field) => {
+                    const input = fieldInputs[field.id] ?? {};
+                    return {
+                        id: field.id,
+                        mode: input.mode ?? field.default_mode ?? "nominal",
+                        value: Number(input.value) || 0,
+                    };
+                })
+                .filter((field) => field.value > 0),
+        [transactionFields, fieldInputs]
+    );
 
     const pricingItemsByCartId = useMemo(() => {
         const items = activePricingPreview?.items || [];
@@ -68,6 +93,8 @@ export default function usePosPricing({
                     voucher_discount_total: 0,
                     loyalty_discount_total: 0,
                     manual_discount_total: 0,
+                    custom_reducing_total: 0,
+                    custom_additive_total: 0,
                     shipping_cost: 0,
                     tax_total: 0,
                     grand_total: 0,
@@ -86,6 +113,7 @@ export default function usePosPricing({
             shipping_cost: shipping,
             redeem_points: Number(redeemPointsInput || 0),
             customer_voucher_id: selectedVoucherId || null,
+            fields: fieldsPayload,
         })
             .then((response) => {
                 if (!cancelled) {
@@ -115,6 +143,7 @@ export default function usePosPricing({
         shipping,
         redeemPointsInput,
         selectedVoucherId,
+        fieldsPayload,
     ]);
 
     useEffect(() => {
@@ -157,5 +186,10 @@ export default function usePosPricing({
         loyaltyDiscount,
         taxTotal,
         payable,
+        transactionFields,
+        fieldInputs,
+        setFieldInput,
+        setFieldInputs,
+        fieldsPayload,
     };
 }

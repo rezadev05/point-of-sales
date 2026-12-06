@@ -37,6 +37,7 @@ export default function Index({
     loyaltyTierOptions = [],
     dineTables = [],
     dineSessions = [],
+    transactionFields = [],
 }) {
     const {
         auth,
@@ -68,6 +69,7 @@ export default function Index({
         cartsTotal: carts_total,
         selectedCustomer,
         initialPricingPreview,
+        transactionFields,
     });
 
     const checkout = usePosCheckout({
@@ -83,6 +85,8 @@ export default function Index({
         setShippingInput: pricing.setShippingInput,
         selectedVoucherId: pricing.selectedVoucherId,
         setSelectedVoucherId: pricing.setSelectedVoucherId,
+        fieldsPayload: pricing.fieldsPayload,
+        setFieldInputs: pricing.setFieldInputs,
         defaultPaymentGateway,
         paymentGateways,
         offlineScopeKey,

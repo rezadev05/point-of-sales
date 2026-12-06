@@ -62,10 +62,20 @@ class ThermalPrintService
         }
 
         $lines[] = $this->line($maxWidth);
-        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0);
+        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0)
+            + (int) ($transaction->custom_reducing_total ?? 0) - (int) ($transaction->custom_additive_total ?? 0);
         $lines[] = $this->leftRight('Subtotal', number_format($subtotal, 0, ',', '.'), $maxWidth);
         if (($transaction->discount ?? 0) > 0) {
-            $lines[] = $this->leftRight('Diskon', '-'.number_format((int) $transaction->discount, 0, ',', '.'), $maxWidth);
+            $lines[] = $this->leftRight('Diskon Manual', '-'.number_format((int) $transaction->discount, 0, ',', '.'), $maxWidth);
+        }
+        $transaction->loadMissing('adjustments');
+        foreach ($transaction->adjustments as $adjustment) {
+            $sign = $adjustment->field_type === 'subtract' ? '-' : '+';
+            $lines[] = $this->leftRight(
+                $adjustment->field_name,
+                $sign.number_format((int) $adjustment->amount, 0, ',', '.'),
+                $maxWidth
+            );
         }
         if (($transaction->tax_total ?? 0) > 0) {
             $lines[] = $this->leftRight('PPN', number_format((int) $transaction->tax_total, 0, ',', '.'), $maxWidth);

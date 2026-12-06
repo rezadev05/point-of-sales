@@ -40,6 +40,10 @@ class SettleDineBillRequest extends FormRequest
             'bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
             'tenders' => ['nullable', 'array', 'max:2'],
             'note' => ['nullable', 'string', 'max:500'],
+            'fields' => ['nullable', 'array', 'max:50'],
+            'fields.*.id' => ['required', 'integer'],
+            'fields.*.mode' => ['required', 'in:nominal,percent'],
+            'fields.*.value' => ['nullable', 'numeric', 'min:0'],
         ];
     }
 }

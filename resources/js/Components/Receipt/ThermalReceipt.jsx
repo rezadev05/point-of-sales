@@ -39,9 +39,12 @@ export default function ThermalReceipt({
         (transaction?.discount || 0) -
         (transaction?.shipping_cost || 0) -
         (transaction?.tax_total || 0) +
+        Number(transaction?.custom_reducing_total || 0) -
+        Number(transaction?.custom_additive_total || 0) +
         promoDiscount +
         loyaltyDiscount +
         voucherDiscount;
+    const adjustments = transaction?.adjustments ?? [];
     const discount = transaction?.discount || 0;
     const total = transaction?.grand_total || 0;
     const shipping = transaction?.shipping_cost || 0;
@@ -197,6 +200,15 @@ export default function ThermalReceipt({
                         <span>-{formatCurrency(loyaltyDiscount)}</span>
                     </div>
                 )}
+                {adjustments.map((adjustment) => (
+                    <div key={adjustment.id} className="flex justify-between">
+                        <span>{adjustment.field_name}</span>
+                        <span>
+                            {adjustment.field_type === "subtract" ? "-" : "+"}
+                            {formatCurrency(adjustment.amount)}
+                        </span>
+                    </div>
+                ))}
                 {shipping > 0 && (
                     <div className="flex justify-between">
                         <span>Ongkir</span>

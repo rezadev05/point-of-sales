@@ -29,6 +29,7 @@ export default function Index({
     paymentGateways = [],
     defaultPaymentGateway = "cash",
     bankAccounts = [],
+    transactionFields = [],
     filters,
 }) {
     const { can } = useAuthorization();
@@ -429,6 +430,7 @@ export default function Index({
                 paymentGateways={paymentGateways}
                 defaultPaymentGateway={defaultPaymentGateway}
                 bankAccounts={bankAccounts}
+                transactionFields={transactionFields}
                 selectedBillId={selectedBillId}
                 onSelectBill={setSelectedBillId}
                 onClose={() => {

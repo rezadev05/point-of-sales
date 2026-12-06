@@ -129,6 +129,7 @@ class TransactionController extends Controller
                 'shipping_cost' => (int) ($validated['shipping_cost'] ?? 0),
                 'redeem_points' => (int) ($validated['redeem_points'] ?? 0),
                 'voucher' => $voucher,
+                'fields' => $validated['fields'] ?? null,
             ], null, $activeShift?->warehouse?->outlet),
         ]);
     }
@@ -562,6 +563,7 @@ class TransactionController extends Controller
             tenderInput: $tenderInput,
             outlet: $outlet,
             bankAccountId: $request->input('bank_account_id'),
+            fields: is_array($request->input('fields')) ? $request->input('fields') : null,
         );
 
         $result = $this->checkoutService->execute($context);
@@ -645,6 +647,7 @@ class TransactionController extends Controller
             'receivable',
             'bankAccount',
             'tenders',
+            'adjustments',
         ]);
         abort_unless($transaction, 404);
         $this->ensureTransactionAccess($request, $transaction, 'print');

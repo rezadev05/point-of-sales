@@ -333,6 +333,7 @@
       "paymentGateway": "Payment Gateway",
       "storeProfile": "Profil Toko",
       "receiptPrinter": "Struk & Printer",
+      "transactionFields": "Kolom Transaksi",
       "bankAccounts": "Rekening Bank",
       "loyalty": "Loyalty",
       "salesTarget": "Target Penjualan",

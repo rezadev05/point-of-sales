@@ -1,0 +1,109 @@
+<?php
+
+namespace App\Http\Controllers\Apps;
+
+use App\Http\Controllers\Controller;
+use App\Models\TransactionField;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Inertia\Inertia;
+
+/**
+ * Admin management of custom transaction fields (kolom transaksi custom).
+ * Permissions: transaction-fields-access/create/update/delete/reorder
+ * (route middleware + UI gating). Columns move up/down; sort_order
+ * drives checkout input order and receipt snapshot lines.
+ */
+class TransactionFieldController extends Controller
+{
+    public function index(Request $request)
+    {
+        return Inertia::render('Dashboard/Settings/TransactionFields', [
+            'fields' => TransactionField::ordered()->get(),
+            'can' => [
+                'create' => $request->user()->can('transaction-fields-create'),
+                'update' => $request->user()->can('transaction-fields-update'),
+                'delete' => $request->user()->can('transaction-fields-delete'),
+                'reorder' => $request->user()->can('transaction-fields-reorder'),
+            ],
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $this->validateField($request);
+
+        DB::transaction(function () use ($validated) {
+            TransactionField::create([
+                ...$validated,
+                'sort_order' => (int) TransactionField::max('sort_order') + 1,
+            ]);
+        });
+
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil ditambahkan');
+    }
+
+    public function update(Request $request, TransactionField $transactionField)
+    {
+        $transactionField->update($this->validateField($request));
+
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil diperbarui');
+    }
+
+    public function destroy(TransactionField $transactionField)
+    {
+        // Old transactions keep snapshot rows (adjustments.field_id is
+        // nullOnDelete); only the definition disappears.
+        $transactionField->delete();
+
+        return redirect()->back()->with('success', 'Kolom transaksi berhasil dihapus');
+    }
+
+    public function reorder(Request $request, TransactionField $transactionField)
+    {
+        $validated = $request->validate([
+            'direction' => 'required|in:up,down',
+        ]);
+
+        DB::transaction(function () use ($transactionField, $validated) {
+            $fields = TransactionField::ordered()->lockForUpdate()->get();
+
+            foreach ($fields as $index => $field) {
+                if ((int) $field->sort_order !== $index + 1) {
+                    $field->forceFill(['sort_order' => $index + 1])->save();
+                }
+            }
+
+            $position = $fields->search(fn ($field) => $field->id === $transactionField->id);
+            $neighbourPosition = $validated['direction'] === 'up'
+                ? $position - 1
+                : $position + 1;
+
+            if ($position === false || ! isset($fields[$neighbourPosition])) {
+                return;
+            }
+
+            $current = $fields[$position];
+            $neighbour = $fields[$neighbourPosition];
+            $currentOrder = $current->sort_order;
+            $current->forceFill(['sort_order' => $neighbour->sort_order])->save();
+            $neighbour->forceFill(['sort_order' => $currentOrder])->save();
+        });
+
+        return redirect()->back()->with('success', 'Urutan kolom transaksi berhasil diubah');
+    }
+
+    private function validateField(Request $request): array
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'type' => 'required|in:add,subtract',
+            'value_mode' => 'required|in:nominal,percent,both',
+            'is_visible' => 'nullable|boolean',
+        ]);
+
+        $validated['is_visible'] = $request->boolean('is_visible', true);
+
+        return $validated;
+    }
+}

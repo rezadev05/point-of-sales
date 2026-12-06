@@ -85,7 +85,7 @@
         $promoDiscount = $transaction->details->sum('discount_total');
         $voucherDiscount = $transaction->customer_voucher_discount ?? 0;
         $loyaltyDiscount = $transaction->loyalty_discount_total ?? 0;
-        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
+        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0) + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
         $discount = $transaction->discount ?? 0;
         $total = $transaction->grand_total ?? 0;
         $shipping = $transaction->shipping_cost ?? 0;
@@ -125,6 +125,12 @@
                 <span>-{{ $formatPrice($loyaltyDiscount) }}</span>
             </div>
         @endif
+        @foreach($transaction->adjustments ?? [] as $adjustment)
+            <div style="display:flex; justify-content:space-between;">
+                <span>{{ $adjustment->field_name }}</span>
+                <span>{{ $adjustment->field_type === 'subtract' ? '-' : '+' }}{{ $formatPrice($adjustment->amount) }}</span>
+            </div>
+        @endforeach
         @if($shipping > 0)
             <div style="display:flex; justify-content:space-between;">
                 <span>Ongkir</span>

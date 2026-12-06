@@ -25,6 +25,8 @@ export default function usePosCheckout({
     setShippingInput,
     selectedVoucherId,
     setSelectedVoucherId,
+    fieldsPayload = [],
+    setFieldInputs,
     defaultPaymentGateway,
     paymentGateways,
     offlineScopeKey,
@@ -205,6 +207,7 @@ export default function usePosCheckout({
                 redeem_points: Number(redeemPointsInput || 0),
                 customer_voucher_id: selectedVoucherId || null,
                 shipping_cost: shipping,
+                fields: fieldsPayload,
                 grand_total: payable,
                 cash: isCashPayment ? cash : payable,
                 payment_method: payLater
@@ -243,6 +246,7 @@ export default function usePosCheckout({
                 redeem_points: Number(redeemPointsInput || 0),
                 customer_voucher_id: selectedVoucherId || null,
                 shipping_cost: shipping,
+                fields: fieldsPayload,
                 grand_total: payable,
                 cash: isCashPayment ? cash : payable,
                 change: isCashPayment ? Math.max(cash - payable, 0) : 0,
@@ -285,6 +289,7 @@ export default function usePosCheckout({
                     setSelectedBankAccount(null);
                     resetSplitTenders();
                     setSelectedVoucherId("");
+                    setFieldInputs?.({});
                     setPaymentMethod(defaultPaymentGateway ?? "cash");
                     setPayLater(false);
                     setDueDate("");
@@ -317,6 +322,8 @@ export default function usePosCheckout({
         discount,
         redeemPointsInput,
         selectedVoucherId,
+        fieldsPayload,
+        setFieldInputs,
         shipping,
         offlineScopeKey,
         refreshPendingCount,

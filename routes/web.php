@@ -48,6 +48,7 @@ use App\Http\Controllers\Apps\System\OutletContextController;
 use App\Http\Controllers\Apps\System\ProfileController;
 use App\Http\Controllers\Apps\System\TourController;
 use App\Http\Controllers\Apps\TransactionController;
+use App\Http\Controllers\Apps\TransactionFieldController;
 use App\Http\Controllers\Apps\UnitController;
 use App\Http\Controllers\Apps\WarehouseController;
 use App\Http\Controllers\Public\DineMenuController;
@@ -333,6 +334,13 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('/documents/transactions/{invoice}/pdf/shipping', [DocumentController::class, 'shipping'])->middleware('permission:transactions-access')->name('pdf.transactions.shipping');
     Route::get('/documents/receivables/{receivable}/pdf', [DocumentController::class, 'receivable'])->middleware('permission:receivables-access')->name('pdf.receivables.show');
     Route::get('/documents/payables/{payable}/pdf', [DocumentController::class, 'payable'])->middleware('permission:payables-access')->name('pdf.payables.show');
+
+    // settings kolom transaksi custom
+    Route::get('/settings/transaction-fields', [TransactionFieldController::class, 'index'])->middleware('permission:transaction-fields-access')->name('settings.transaction-fields.index');
+    Route::post('/settings/transaction-fields', [TransactionFieldController::class, 'store'])->middleware('permission:transaction-fields-create')->name('settings.transaction-fields.store');
+    Route::put('/settings/transaction-fields/{transactionField}', [TransactionFieldController::class, 'update'])->middleware('permission:transaction-fields-update')->name('settings.transaction-fields.update');
+    Route::delete('/settings/transaction-fields/{transactionField}', [TransactionFieldController::class, 'destroy'])->middleware('permission:transaction-fields-delete')->name('settings.transaction-fields.destroy');
+    Route::post('/settings/transaction-fields/{transactionField}/reorder', [TransactionFieldController::class, 'reorder'])->middleware('permission:transaction-fields-reorder')->name('settings.transaction-fields.reorder');
 
     Route::get('/settings/payments', [PaymentSettingController::class, 'edit'])->middleware('permission:payment-settings-access')->name('settings.payments.edit');
     Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.payments.update');

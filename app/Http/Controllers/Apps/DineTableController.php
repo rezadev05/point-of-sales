@@ -12,6 +12,7 @@ use App\Models\DiningTable;
 use App\Models\PaymentSetting;
 use App\Queries\Dine\DineTableQuery;
 use App\Services\DineSessionService;
+use App\Services\TransactionFieldService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -84,6 +85,7 @@ class DineTableController extends Controller
             'paymentGateways' => $paymentSetting?->enabledGateways($outlet) ?? [],
             'defaultPaymentGateway' => $paymentSetting?->default_gateway ?? 'cash',
             'bankAccounts' => BankAccount::active()->forOutlet($outlet)->ordered()->get(),
+            'transactionFields' => app(TransactionFieldService::class)->serializeVisibleFields(),
             'filters' => [
                 'area_id' => $request->area_id,
                 'is_active' => $request->input('is_active', 'all'),

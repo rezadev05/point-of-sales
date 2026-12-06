@@ -101,6 +101,13 @@ class PermissionSeeder extends Seeder
         $create('receipt-access');
         $create('receipt-update');
 
+        // custom transaction fields (kolom transaksi)
+        $create('transaction-fields-access');
+        $create('transaction-fields-create');
+        $create('transaction-fields-update');
+        $create('transaction-fields-delete');
+        $create('transaction-fields-reorder');
+
         // stock opnames
         $create('stock-opnames-access');
         $create('stock-opnames-create');

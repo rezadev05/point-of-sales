@@ -1,3 +1,4 @@
+import Button from "@/Components/UI/Button";
 import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
 import Select from "@/Components/UI/Select";
@@ -11,6 +12,9 @@ export default function PosPricingAdjustments({
     setRedeemPointsInput,
     selectedVoucherId,
     setSelectedVoucherId,
+    transactionFields = [],
+    fieldInputs = {},
+    setFieldInput,
 }) {
     return (
         <>
@@ -105,6 +109,51 @@ export default function PosPricingAdjustments({
                         </Select>
                     </Field>
                 )}
+            {transactionFields.map((field) => {
+                const input = fieldInputs[field.id] ?? {};
+                const mode = input.mode ?? field.default_mode ?? "nominal";
+                return (
+                    <Field
+                        key={field.id}
+                        label={`${field.name} (${field.type === "add" ? "+" : "-"})`}
+                    >
+                        <div className="flex gap-2">
+                            <Input
+                                type="text"
+                                inputMode="decimal"
+                                value={input.value ?? ""}
+                                onChange={(e) =>
+                                    setFieldInput(field.id, {
+                                        mode,
+                                        value: e.target.value.replace(/[^\d.]/g, ""),
+                                    })
+                                }
+                                placeholder="0"
+                                className="w-full h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500"
+                            />
+                            {field.value_mode === "both" ? (
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() =>
+                                        setFieldInput(field.id, {
+                                            mode: mode === "nominal" ? "percent" : "nominal",
+                                        })
+                                    }
+                                    className="h-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-sm font-semibold"
+                                    aria-label={`Mode ${field.name}`}
+                                >
+                                    {mode === "nominal" ? "Rp" : "%"}
+                                </Button>
+                            ) : (
+                                <span className="flex h-10 shrink-0 items-center rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-sm font-semibold text-slate-500">
+                                    {field.value_mode === "percent" ? "%" : "Rp"}
+                                </span>
+                            )}
+                        </div>
+                    </Field>
+                );
+            })}
         </>
     );
 }

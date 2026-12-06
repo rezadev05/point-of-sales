@@ -333,6 +333,7 @@
       "paymentGateway": "Payment Gateway",
       "storeProfile": "Store Profile",
       "receiptPrinter": "Receipt & Printer",
+      "transactionFields": "Transaction Fields",
       "bankAccounts": "Bank Accounts",
       "loyalty": "Loyalty",
       "salesTarget": "Sales Target",

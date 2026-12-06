@@ -81,6 +81,9 @@ export default function PosPaymentSection({
                 setRedeemPointsInput={pricing.setRedeemPointsInput}
                 selectedVoucherId={pricing.selectedVoucherId}
                 setSelectedVoucherId={pricing.setSelectedVoucherId}
+                transactionFields={pricing.transactionFields}
+                fieldInputs={pricing.fieldInputs}
+                setFieldInput={pricing.setFieldInput}
             />
         </div>
     );

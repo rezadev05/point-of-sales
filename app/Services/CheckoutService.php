@@ -58,6 +58,7 @@ class CheckoutService
                     'shipping_cost' => $ctx->shippingCost,
                     'redeem_points' => $ctx->requestedRedeemPoints,
                     'voucher' => $ctx->voucher,
+                    'fields' => $ctx->fields,
                 ],
                 null,
                 $ctx->outlet,
@@ -109,6 +110,8 @@ class CheckoutService
                 'customer_voucher_code' => data_get($checkoutPreview, 'voucher.code'),
                 'customer_voucher_name' => data_get($checkoutPreview, 'voucher.name'),
                 'shipping_cost' => $ctx->shippingCost,
+                'custom_reducing_total' => (int) data_get($checkoutPreview, 'summary.custom_reducing_total', 0),
+                'custom_additive_total' => (int) data_get($checkoutPreview, 'summary.custom_additive_total', 0),
                 'grand_total' => $grandTotal,
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentStatus,
@@ -125,6 +128,11 @@ class CheckoutService
 
             if ($ctx->useTenders) {
                 $transaction->tenders()->createMany($tenders);
+            }
+
+            $snapshots = data_get($checkoutPreview, 'custom_field_snapshots', []);
+            if ($snapshots) {
+                $transaction->adjustments()->createMany($snapshots);
             }
 
             $this->processCartItems($transaction, $carts, $pricingPreview, $ctx->outlet, $subtotalAfterPromo, $appliedManualDiscount, $activeShift->warehouse_id, $ctx->userId);

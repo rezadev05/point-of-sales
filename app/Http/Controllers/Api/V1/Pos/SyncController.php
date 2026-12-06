@@ -157,6 +157,7 @@ class SyncController extends Controller
                 'client_uuid' => $uuid,
                 'sync_fingerprint' => $fingerprint,
                 'only_cart_ids' => $createdCartIds,
+                'fields' => $payload['fields'] ?? null,
             ], fn ($value) => $value !== null));
 
             $checkoutRequest->setUserResolver(fn () => $user);

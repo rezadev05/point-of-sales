@@ -366,6 +366,12 @@ export default function Menu() {
                     permissions: checkPermission(["receipt-access"]),
                 },
                 {
+                    title: t("sidebar.items.transactionFields"),
+                    href: route("settings.transaction-fields.index"),
+                    icon: <IconListDetails size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["transaction-fields-access"]),
+                },
+                {
                     title: t("sidebar.items.bankAccounts"),
                     href: route("settings.bank-accounts.index"),
                     icon: <IconCreditCard size={20} strokeWidth={1.5} />,
