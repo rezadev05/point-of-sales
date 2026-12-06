@@ -106,27 +106,51 @@ export default function Payment({
     const renderSecretHint = (field, keepMessage) => {
         const source = paymentSettingSources?.[field];
 
+        // Hint selalu satu baris (truncate) supaya tinggi slot tetap satu
+        // baris dan card tidak tumbuh/menyusut saat toggle on/off; teks
+        // lengkapnya tetap bisa dibaca lewat title saat di-hover. Kalau
+        // belum ada secret tersimpan, tampilkan placeholder tak terlihat
+        // satu baris supaya slot tidak mengecil dan jarak antar elemen
+        // tidak berubah-ubah.
+        const placeholder = (
+            <p
+                className="invisible truncate text-xs leading-4"
+                aria-hidden="true"
+            >
+                Tersimpan.
+            </p>
+        );
+
         if (!source) {
-            return null;
+            return placeholder;
         }
 
         if (source.managed_by_environment) {
             return (
-                <p className="text-xs text-amber-600 dark:text-amber-400">
+                <p
+                    className="truncate text-xs text-amber-600 dark:text-amber-400"
+                    title="Secret dikelola oleh environment dan tidak bisa diubah dari dashboard."
+                >
                     Secret dikelola oleh environment dan tidak bisa diubah dari dashboard.
                 </p>
             );
         }
 
         if (source.configured) {
+            const fullText = `Tersimpan: ${source.masked}. ${keepMessage}`;
             return (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Tersimpan: <span className="font-medium">{source.masked}</span>. {keepMessage}
+                <p
+                    className="truncate text-xs text-slate-500 dark:text-slate-400"
+                    title={fullText}
+                >
+                    Tersimpan:{" "}
+                    <span className="font-medium">{source.masked}</span>.{" "}
+                    {keepMessage}
                 </p>
             );
         }
 
-        return null;
+        return placeholder;
     };
 
     return (
@@ -253,32 +277,57 @@ export default function Payment({
                 </div>
                 )}
 
-                {/* Midtrans — input nonaktif pakai disabled beneran, bukan
-                    wrapper opacity/pointer-events (glitch tertutupi dan
-                    tetap bisa difokus keyboard). Pola sama di QRIS/Xendit. */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                            <IconBrandStripe size={18} />
-                            Midtrans Snap
-                        </h3>
-                        <Switch
-                            checked={data.midtrans_enabled}
-                            onChange={(e) =>
-                                setData("midtrans_enabled", e.target.checked)
-                            }
-                            disabled={!canUpdatePaymentSettings}
-                            label={
-                                <span className="inline-block w-16 text-right">
-                                    {data.midtrans_enabled
-                                        ? "Aktif"
-                                        : "Nonaktif"}
-                                </span>
-                            }
-                        />
-                    </div>
-                    <div className="space-y-4">
-                        <div className="grid gap-4 md:grid-cols-2">
+                {/* Midtrans & Xendit berdampingan: grid 2 kolom di layar
+                    lebar (xl ke atas), bertumpuk di layar kecil. Input key
+                    satu kolom karena card setengah lebar. */}
+                <div className="grid gap-6 xl:grid-cols-2">
+                    {/* Midtrans — input nonaktif pakai disabled beneran, bukan
+                        wrapper opacity/pointer-events (glitch tertutupi dan
+                        tetap bisa difokus keyboard). Pola sama di QRIS/Xendit.
+                        Mode Produksi ada di header, di sebelah kiri toggle
+                        Aktif/Nonaktif. */}
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+                                <IconBrandStripe size={18} />
+                                Midtrans Snap
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-4">
+                                <Switch
+                                    checked={data.midtrans_production}
+                                    onChange={(e) =>
+                                        setData(
+                                            "midtrans_production",
+                                            e.target.checked
+                                        )
+                                    }
+                                    disabled={
+                                        !canUpdatePaymentSettings ||
+                                        !data.midtrans_enabled
+                                    }
+                                    label="Mode Produksi"
+                                />
+                                <Switch
+                                    checked={data.midtrans_enabled}
+                                    onChange={(e) =>
+                                        setData(
+                                            "midtrans_enabled",
+                                            e.target.checked
+                                        )
+                                    }
+                                    disabled={!canUpdatePaymentSettings}
+                                    label={
+                                        <span className="inline-block w-16 text-right">
+                                            {data.midtrans_enabled
+                                                ? "Aktif"
+                                                : "Nonaktif"}
+                                        </span>
+                                    }
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-4">
+                            <div className="grid gap-4">
                             <Field
                                 label="Server Key"
                                 error={errors?.midtrans_server_key}
@@ -324,54 +373,63 @@ export default function Payment({
                                 />
                             </Field>
                         </div>
-                        {/* Slot hint tinggi tetap: hint "Tersimpan: ..." muncul/
-                            hilang saat toggle berubah; tanpa slot ini tinggi
-                            card berubah dan switch Mode Produksi di bawahnya
-                            ikut bergeser (bagian dari glitch on/off). */}
-                        <div className="min-h-5">
+                        {/* Slot hint tinggi tetap satu baris: hint
+                            "Tersimpan: ..." muncul/hilang saat toggle berubah;
+                            tanpa slot ini tinggi card berubah (bagian dari
+                            glitch on/off). */}
+                        <div className="min-h-4">
                             {renderSecretHint(
                                 "midtrans_server_key",
                                 "Isi ulang hanya jika ingin mengganti secret."
                             )}
                         </div>
-                        <Switch
-                            checked={data.midtrans_production}
-                            onChange={(e) =>
-                                setData(
-                                    "midtrans_production",
-                                    e.target.checked
-                                )
-                            }
-                            disabled={!canUpdatePaymentSettings || !data.midtrans_enabled}
-                            label="Mode Produksi"
-                        />
                     </div>
                 </div>
 
-                {/* Xendit */}
-                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
-                            <IconCreditCard size={18} />
-                            Xendit Invoice
-                        </h3>
-                        <Switch
-                            checked={data.xendit_enabled}
-                            onChange={(e) =>
-                                setData("xendit_enabled", e.target.checked)
-                            }
-                            disabled={!canUpdatePaymentSettings}
-                            label={
-                                <span className="inline-block w-16 text-right">
-                                    {data.xendit_enabled
-                                        ? "Aktif"
-                                        : "Nonaktif"}
-                                </span>
-                            }
-                        />
-                    </div>
-                    <div className="space-y-4">
-                        <div className="grid gap-4 md:grid-cols-2">
+                    {/* Xendit — Mode Produksi ada di header, di sebelah kiri
+                        toggle Aktif/Nonaktif. */}
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+                        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+                                <IconCreditCard size={18} />
+                                Xendit Invoice
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-4">
+                                <Switch
+                                    checked={data.xendit_production}
+                                    onChange={(e) =>
+                                        setData(
+                                            "xendit_production",
+                                            e.target.checked
+                                        )
+                                    }
+                                    disabled={
+                                        !canUpdatePaymentSettings ||
+                                        !data.xendit_enabled
+                                    }
+                                    label="Mode Produksi"
+                                />
+                                <Switch
+                                    checked={data.xendit_enabled}
+                                    onChange={(e) =>
+                                        setData(
+                                            "xendit_enabled",
+                                            e.target.checked
+                                        )
+                                    }
+                                    disabled={!canUpdatePaymentSettings}
+                                    label={
+                                        <span className="inline-block w-16 text-right">
+                                            {data.xendit_enabled
+                                                ? "Aktif"
+                                                : "Nonaktif"}
+                                        </span>
+                                    }
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-4">
+                            <div className="grid gap-4">
                             <Field
                                 label="Secret Key"
                                 error={errors?.xendit_secret_key}
@@ -411,7 +469,7 @@ export default function Payment({
                                 />
                             </Field>
                         </div>
-                        <div className="min-h-5">
+                        <div className="min-h-4">
                             {renderSecretHint(
                                 "xendit_secret_key",
                                 "Isi ulang hanya jika ingin mengganti secret."
@@ -440,24 +498,14 @@ export default function Payment({
                                 autoComplete="off"
                             />
                         </Field>
-                        <div className="min-h-5">
+                        <div className="min-h-4">
                             {renderSecretHint(
                                 "xendit_callback_token",
                                 "Isi ulang hanya jika ingin mengganti token."
                             )}
                         </div>
-                        <Switch
-                            checked={data.xendit_production}
-                            onChange={(e) =>
-                                setData(
-                                    "xendit_production",
-                                    e.target.checked
-                                )
-                            }
-                            disabled={!canUpdatePaymentSettings || !data.xendit_enabled}
-                            label="Mode Produksi"
-                        />
                     </div>
+                </div>
                 </div>
 
                 {/* Webhook URLs Info */}
