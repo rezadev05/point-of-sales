@@ -220,38 +220,6 @@ export default function Print({ transaction }) {
         receiptSettings,
     ]);
 
-    const openThermalFallback = async (popup) => {
-        const target = popup || window.open("", "_blank", "width=400,height=600");
-        if (!target) {
-            throw new Error("Popup print diblokir. Izinkan popup untuk mencetak struk.");
-        }
-
-        try {
-            const response = await fetch(
-                route("pdf.transactions.thermal", transaction.invoice)
-            );
-            if (!response.ok) throw new Error("Preview thermal tidak tersedia.");
-            target.document.open();
-            target.document.write(await response.text());
-            target.document.close();
-            target.focus();
-            window.setTimeout(() => target.print(), 150);
-        } catch (error) {
-            target.close();
-            throw error;
-        }
-    };
-
-    // Thermal: dialog print browser ukuran thermal.
-    const handleThermalPrint = async () => {
-        const fallbackWindow = window.open("", "_blank", "width=400,height=600");
-        try {
-            await openThermalFallback(fallbackWindow);
-        } catch (error) {
-            toast.error(error.message || "Gagal membuka dialog print thermal.");
-        }
-    };
-
     const kickDrawerBluetooth = async () => {
         if (isNonCash) return;
         await printViaBluetooth(drawerKickBytes()).catch((error) => {
@@ -338,7 +306,6 @@ export default function Print({ transaction }) {
                         transaction={transaction}
                         printMode={printMode}
                         setPrintMode={setPrintMode}
-                        onThermalPrint={handleThermalPrint}
                         onBluetoothPrint={canPrintBluetooth ? handleBluetoothPrint : null}
                         bluetoothPrinting={bluetoothPrinting}
                         showPaymentLink={showPaymentLink}

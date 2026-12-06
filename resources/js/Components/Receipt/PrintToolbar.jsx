@@ -17,7 +17,6 @@ export default function PrintToolbar({
     transaction,
     printMode,
     setPrintMode,
-    onThermalPrint,
     onBluetoothPrint,
     bluetoothPrinting,
     showPaymentLink,
@@ -92,16 +91,6 @@ export default function PrintToolbar({
                         Resi
                     </Button>
                 </div>
-
-                <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={onThermalPrint}
-                    className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                >
-                    <IconPrinter size={18} />
-                    {printMode === "thermal58" ? "Thermal 58mm" : printMode === "thermal80" ? "Thermal 80mm" : "Thermal"}
-                </Button>
 
                 {printMode === "invoice" && (
                     <a
