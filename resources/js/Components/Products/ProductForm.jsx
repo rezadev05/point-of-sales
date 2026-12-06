@@ -44,7 +44,10 @@ export default function ProductForm({
               is_composite: product.is_composite ?? false,
               components: (product.components ?? []).map((c) => ({
                   component_product_id: c.id,
-                  qty: c.pivot?.qty ?? 1,
+                  // Pivot qty tersimpan sebagai decimal(15,4) sehingga
+                  // nilainya bisa "1.0000"; normalisasi ke bilangan bulat
+                  // supaya tidak gagal validasi integer saat simpan.
+                  qty: Math.trunc(Number(c.pivot?.qty)) || 1,
               })),
               units: (product.units ?? []).map((u) => ({
                   unit_id: u.id,

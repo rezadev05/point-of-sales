@@ -319,22 +319,21 @@ export default function Show({
                 />
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
-                <div className="space-y-6">
-                    <Table.Card
-                        title="Item Stock Opname"
-                        actions={
-                            canManageDraft && (
-                                <Button
-                                    type="button"
-                                    onClick={() => setShowProductModal(true)}
-                                >
-                                    <IconPlus size={18} />
-                                    Tambah Produk
-                                </Button>
-                            )
-                        }
-                    >
+            <div className="space-y-6">
+                <Table.Card
+                    title="Item Stock Opname"
+                    actions={
+                        canManageDraft && (
+                            <Button
+                                type="button"
+                                onClick={() => setShowProductModal(true)}
+                            >
+                                <IconPlus size={18} />
+                                Tambah Produk
+                            </Button>
+                        )
+                    }
+                >
                         <Table>
                             <Table.Thead>
                                 <Table.Tr>
@@ -460,27 +459,30 @@ export default function Show({
                             </Table.Tbody>
                         </Table>
                     </Table.Card>
-                </div>
 
-                <div className="space-y-6">
+                {/* Catatan & Informasi Sesi: berdampingan, masing-masing
+                    memenuhi separuh bidang dan sama tinggi. Judul "Catatan
+                    Sesi" hanya sekali (heading card); label Field yang
+                    dobel sudah dihapus, textarea memakai aria-label. */}
+                <div className="grid gap-6 md:grid-cols-2">
                     <form
                         onSubmit={saveNotes}
-                        className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+                        className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
                     >
                         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
                             Catatan Sesi
                         </h2>
-                        <Field label="Catatan Sesi">
-                            <Textarea
-                                value={notesForm.data.notes}
-                                disabled={!canManageDraft}
-                                onChange={(event) =>
-                                    notesForm.setData("notes", event.target.value)
-                                }
-                                rows={4}
-                                placeholder="Catatan sesi stock opname"
-                            />
-                        </Field>
+                        <Textarea
+                            value={notesForm.data.notes}
+                            disabled={!canManageDraft}
+                            onChange={(event) =>
+                                notesForm.setData("notes", event.target.value)
+                            }
+                            rows={6}
+                            aria-label="Catatan Sesi"
+                            placeholder="Catatan sesi stock opname"
+                            className="min-h-32 flex-1 resize-y"
+                        />
                         {canManageDraft && (
                             <div className="mt-4 flex justify-end">
                                 <Button type="submit">
@@ -491,12 +493,12 @@ export default function Show({
                         )}
                     </form>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+                    <div className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
                         <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
                             Informasi Sesi
                         </h2>
-                        <div className="space-y-3 text-sm text-slate-500 dark:text-slate-400">
-                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
+                        <div className="flex-1 space-y-3 text-sm text-slate-500 dark:text-slate-400">
+                            <div className="h-full rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800">
                                 <p className="font-medium text-slate-700 dark:text-slate-200">
                                     Cara penggunaan
                                 </p>

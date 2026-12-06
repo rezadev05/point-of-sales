@@ -131,6 +131,88 @@ class CompositeProductTest extends TestCase
         ]);
     }
 
+    public function test_update_accepts_decimal_whole_number_qty_from_edit_form(): void
+    {
+        $component = $this->createComponent('Komponen A');
+        $composite = $this->createComposite([$component->id => ['qty' => 1]]);
+
+        // Pivot qty tersimpan sebagai decimal(15,4) sehingga form edit
+        // mengirim kembali "1.0000" (string). Sebelumnya ini gagal
+        // validasi integer ("must be an integer").
+        $this->actingAs($this->admin)
+            ->from(route('products.edit', $composite))
+            ->put(route('products.update', $composite), [
+                'barcode' => $composite->barcode,
+                'sku' => $composite->sku,
+                'title' => $composite->title,
+                'description' => $composite->description,
+                'category_id' => $this->category->id,
+                'buy_price' => 0,
+                'sell_price' => 0,
+                'is_composite' => '1',
+                'components' => [
+                    ['component_product_id' => $component->id, 'qty' => '1.0000'],
+                ],
+            ])
+            ->assertRedirect(route('products.index'));
+
+        $this->assertDatabaseHas('composite_product_items', [
+            'composite_product_id' => $composite->id,
+            'component_product_id' => $component->id,
+            'qty' => 1,
+        ]);
+    }
+
+    public function test_update_rejects_fractional_qty_with_indonesian_message(): void
+    {
+        $component = $this->createComponent('Komponen A');
+        $composite = $this->createComposite([$component->id => ['qty' => 1]]);
+
+        $this->actingAs($this->admin)
+            ->from(route('products.edit', $composite))
+            ->put(route('products.update', $composite), [
+                'barcode' => $composite->barcode,
+                'sku' => $composite->sku,
+                'title' => $composite->title,
+                'description' => $composite->description,
+                'category_id' => $this->category->id,
+                'buy_price' => 0,
+                'sell_price' => 0,
+                'is_composite' => '1',
+                'components' => [
+                    ['component_product_id' => $component->id, 'qty' => '2.5'],
+                ],
+            ])
+            ->assertSessionHasErrors([
+                'components.0.qty' => 'Jumlah komponen harus berupa bilangan bulat.',
+            ]);
+    }
+
+    public function test_update_rejects_zero_qty_with_indonesian_message(): void
+    {
+        $component = $this->createComponent('Komponen A');
+        $composite = $this->createComposite([$component->id => ['qty' => 1]]);
+
+        $this->actingAs($this->admin)
+            ->from(route('products.edit', $composite))
+            ->put(route('products.update', $composite), [
+                'barcode' => $composite->barcode,
+                'sku' => $composite->sku,
+                'title' => $composite->title,
+                'description' => $composite->description,
+                'category_id' => $this->category->id,
+                'buy_price' => 0,
+                'sell_price' => 0,
+                'is_composite' => '1',
+                'components' => [
+                    ['component_product_id' => $component->id, 'qty' => 0],
+                ],
+            ])
+            ->assertSessionHasErrors([
+                'components.0.qty' => 'Jumlah komponen minimal 1.',
+            ]);
+    }
+
     public function test_store_rejects_composite_without_components(): void
     {
         $this->actingAs($this->admin)
