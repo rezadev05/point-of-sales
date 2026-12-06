@@ -56,12 +56,15 @@ export default function usePosCart({ products, carts }) {
             },
             {
                 preserveScroll: true,
-                onSuccess: () => {
-                    toast.success(`${product.title}${unit ? ` (${unit.code})` : ""} ditambahkan`);
-                    setAddingProductId(null);
+                onSuccess: (page) => {
+                    if (!page?.props?.flash?.error) {
+                        toast.success(`${product.title}${unit ? ` (${unit.code})` : ""} ditambahkan`);
+                    }
                 },
                 onError: (errors) => {
                     toast.error(errors?.message || "Gagal menambahkan produk");
+                },
+                onFinish: () => {
                     setAddingProductId(null);
                 },
             }

@@ -7,7 +7,10 @@ import { formatCurrency } from "@/Utils/format";
 
 // Single Product Card
 function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
-    const tracksStock = product.track_stock !== false;
+    const tracksStock =
+        product.track_stock !== false &&
+        product.track_stock !== 0 &&
+        product.track_stock !== "0";
     const hasStock = !tracksStock || Number(product.stock) > 0;
     const lowStock = tracksStock && Number(product.stock) > 0 && Number(product.stock) <= 5;
     const promoBadge = product.pricing_badge;
@@ -27,6 +30,15 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
           ? promoPrice
           : product.sell_price;
 
+    const handleCardClick = () => {
+        if (!hasStock || isAdding) return;
+        if (product.has_modifiers && onSelectModifiers) {
+            onSelectModifiers(product, selectedUnit);
+            return;
+        }
+        onAddToCart(product, selectedUnit);
+    };
+
     return (
         <div
             className={`
@@ -43,14 +55,7 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
             {/* Product Image — click adds base unit */}
             <Button
                 variant="ghost"
-                onClick={() => {
-                    if (!hasStock || isAdding) return;
-                    if (product.has_modifiers && onSelectModifiers) {
-                        onSelectModifiers(product, selectedUnit);
-                        return;
-                    }
-                    onAddToCart(product, selectedUnit);
-                }}
+                onClick={handleCardClick}
                 disabled={!hasStock || isAdding}
                 className={`block h-auto w-full shrink-0 rounded-none p-0 text-left hover:bg-transparent ${
                     hasStock ? "cursor-pointer" : "cursor-not-allowed"
@@ -102,8 +107,13 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
             </div>
             </Button>
 
-            {/* Product Info */}
-            <div className="flex-1 p-3 flex flex-col justify-between min-h-[80px]">
+            {/* Product Info — clicking name/price also adds to cart */}
+            <div
+                onClick={handleCardClick}
+                className={`flex-1 p-3 flex flex-col justify-between min-h-[80px] ${
+                    hasStock ? "cursor-pointer" : "cursor-not-allowed"
+                }`}
+            >
                 <h3 className="text-sm font-medium text-slate-800 dark:text-slate-200 line-clamp-2 leading-tight">
                     {product.title}
                 </h3>
@@ -131,7 +141,7 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
                             <Button
                                 variant="secondary"
                                 size="sm"
-                                onClick={() => setSelectedUnitId(null)}
+                                onClick={(event) => { event.stopPropagation(); setSelectedUnitId(null); }}
                                 className={`!h-auto px-1.5 py-0.5 text-[10px] ${
                                     selectedUnit === null
                                         ? "border-primary-500 bg-primary-500 text-white"
@@ -145,7 +155,7 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
                                     key={u.unit_id}
                                     variant="secondary"
                                     size="sm"
-                                    onClick={() => setSelectedUnitId(u.unit_id)}
+                                    onClick={(event) => { event.stopPropagation(); setSelectedUnitId(u.unit_id); }}
                                     className={`!h-auto px-1.5 py-0.5 text-[10px] ${
                                         selectedUnitId === u.unit_id
                                             ? "border-primary-500 bg-primary-500 text-white"
