@@ -343,7 +343,10 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::post('/settings/transaction-fields/{transactionField}/reorder', [TransactionFieldController::class, 'reorder'])->middleware('permission:transaction-fields-reorder')->name('settings.transaction-fields.reorder');
 
     Route::get('/settings/payments', [PaymentSettingController::class, 'edit'])->middleware('permission:payment-settings-access')->name('settings.payments.edit');
-    Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.payments.update');
+    // Tanpa step_up: konfirmasi password dilakukan lewat dialog di halaman
+    // payments dan divalidasi sebagai current_password pada request yang sama,
+    // supaya payload konfigurasi tidak hilang karena redirect confirm password.
+    Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware('permission:payment-settings-update')->name('settings.payments.update');
 
     // settings target penjualan
     Route::get('/settings/target', [SettingController::class, 'target'])->middleware('permission:dashboard-access')->name('settings.target');

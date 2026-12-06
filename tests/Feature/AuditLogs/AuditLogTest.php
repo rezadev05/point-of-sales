@@ -159,8 +159,9 @@ class AuditLogTest extends TestCase
             'midtrans_client_key' => 'old-client-key',
         ]);
 
-        $this->withSession($this->recentlyConfirmedSession())->actingAs($user)->put(route('settings.payments.update'), [
+        $this->actingAs($user)->put(route('settings.payments.update'), [
             'default_gateway' => 'cash',
+            'current_password' => 'password',
             'bank_transfer_enabled' => true,
             'midtrans_enabled' => true,
             'midtrans_server_key' => 'new-server-key',

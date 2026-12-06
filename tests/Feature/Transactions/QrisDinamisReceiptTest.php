@@ -93,14 +93,16 @@ class QrisDinamisReceiptTest extends TestCase
         $admin = $this->userWith(['payment-settings-access', 'payment-settings-update', 'settings-qris-access', 'settings-qris-update']);
         $admin->markEmailAsVerified();
 
-        $this->withSession($this->recentlyConfirmedSession())->actingAs($admin)->put(route('settings.payments.update'), [
+        $this->actingAs($admin)->put(route('settings.payments.update'), [
             'default_gateway' => 'qris',
+            'current_password' => 'password',
             'qris_enabled' => true,
             'qris_string' => 'bukan-qris',
         ])->assertSessionHasErrors('qris_string');
 
-        $this->withSession($this->recentlyConfirmedSession())->actingAs($admin)->put(route('settings.payments.update'), [
+        $this->actingAs($admin)->put(route('settings.payments.update'), [
             'default_gateway' => 'qris',
+            'current_password' => 'password',
             'qris_enabled' => true,
             'qris_string' => self::STATIC_QRIS,
             'bank_transfer_enabled' => false,
@@ -119,8 +121,9 @@ class QrisDinamisReceiptTest extends TestCase
 
         $noQrisPerm = $this->userWith(['payment-settings-access', 'payment-settings-update']);
         $noQrisPerm->markEmailAsVerified();
-        $this->withSession($this->recentlyConfirmedSession())->actingAs($noQrisPerm)->put(route('settings.payments.update'), [
+        $this->actingAs($noQrisPerm)->put(route('settings.payments.update'), [
             'default_gateway' => 'cash',
+            'current_password' => 'password',
             'qris_enabled' => false,
             'qris_string' => self::STATIC_QRIS,
         ])->assertForbidden();
