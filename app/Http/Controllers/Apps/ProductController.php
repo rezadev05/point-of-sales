@@ -45,13 +45,6 @@ class ProductController extends Controller
         return Inertia::render('Dashboard/Products/Index', [
             'products' => $products,
             'warehouses' => $warehouses,
-            // Flash simpan produk untuk toast di halaman daftar
-            // (tujuan redirect store/update); tanpa ini info
-            // berhasil tidak sampai ke halaman tujuan.
-            'flash' => [
-                'success' => session('success'),
-                'error' => session('error'),
-            ],
         ]);
     }
 
@@ -143,8 +136,7 @@ class ProductController extends Controller
         );
 
         // redirect
-        return to_route('products.index')
-            ->with('success', 'Produk berhasil ditambahkan.');
+        return to_route('products.index');
     }
 
     /**
@@ -231,8 +223,7 @@ class ProductController extends Controller
 
             $this->logProductUpdate($product, $before);
 
-            return to_route('products.index')
-                ->with('success', 'Produk berhasil diperbarui.');
+            return to_route('products.index');
         }
 
         // update product without image
@@ -263,8 +254,7 @@ class ProductController extends Controller
         $this->logProductUpdate($product, $before);
 
         // redirect
-        return to_route('products.index')
-            ->with('success', 'Produk berhasil diperbarui.');
+        return to_route('products.index');
     }
 
     /**

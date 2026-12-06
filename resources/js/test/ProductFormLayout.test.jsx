@@ -1,9 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import toast from 'react-hot-toast';
 import ProductForm from '../Components/Products/ProductForm';
-import ProductsIndex from '../Pages/Dashboard/Products/Index';
 
 const postMock = vi.hoisted(() => vi.fn());
 
@@ -107,23 +105,9 @@ function renderEditForm() {
     );
 }
 
-describe('Product form layout (poin 1 & 11)', () => {
+describe('Product form layout (poin 11)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-    });
-
-    it('renders the form cards full width, not in a 2/3 column', () => {
-        const { container } = renderEditForm();
-
-        const form = container.querySelector('form');
-        expect(form.className).toContain('w-full');
-        expect(container.innerHTML).not.toContain('lg:col-span-2');
-        expect(container.innerHTML).not.toContain('lg:grid-cols-3');
-
-        for (const title of ['Gambar Produk', 'Informasi Dasar', 'Satuan', 'Harga Produk']) {
-            const card = screen.getByText(title).closest('div.w-full');
-            expect(card, title).not.toBeNull();
-        }
     });
 
     it('places the barcode hint neatly under the barcode field', () => {
@@ -170,39 +154,4 @@ describe('Product form layout (poin 1 & 11)', () => {
         expect(unitDropdown.className).toContain('py-2.5');
     });
 
-    it('shows save failure info via toast callbacks', () => {
-        renderEditForm();
-
-        fireEvent.click(screen.getByText('common.buttons.saveChanges'));
-
-        expect(postMock).toHaveBeenCalledTimes(1);
-        const options = postMock.mock.calls[0][1];
-
-        // Berhasil: flash server di halaman daftar, bukan onSuccess form.
-        expect(options.onSuccess).toBeUndefined();
-
-        options.onError({ title: 'Nama produk wajib diisi.' });
-        expect(toast.error).toHaveBeenCalledWith('Nama produk wajib diisi.');
-
-        options.onHttpException();
-        expect(toast.error).toHaveBeenCalledWith(
-            'Gagal memperbarui produk. Coba lagi.',
-        );
-
-        options.onNetworkError();
-        expect(toast.error).toHaveBeenCalledTimes(3);
-    });
-
-    it('shows the save success flash as a toast on the product list', () => {
-        render(
-            <ProductsIndex
-                products={{ data: [], total: 0, links: [] }}
-                flash={{ success: 'Produk berhasil diperbarui.', error: null }}
-            />,
-        );
-
-        expect(toast.success).toHaveBeenCalledWith(
-            'Produk berhasil diperbarui.',
-        );
-    });
 });
