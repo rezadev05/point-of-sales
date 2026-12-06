@@ -111,6 +111,10 @@ class CartController extends Controller
                 ->active()
                 ->value('qty');
             foreach ($product->components as $component) {
+                if (! $component->tracksStock()) {
+                    continue;
+                }
+
                 $needed = (float) $component->pivot->qty * ($existingQty + $validated['qty']);
                 $avail = (int) ($component->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0);
                 if ($avail < $needed) {
@@ -216,7 +220,7 @@ class CartController extends Controller
                     ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
                     : (int) $product->stock);
 
-            if ($availableStock < $baseQty) {
+            if ($availableStock !== null && $availableStock < $baseQty) {
                 return $this->error("Stok tidak mencukupi. Tersedia: {$availableStock}", 422);
             }
         }

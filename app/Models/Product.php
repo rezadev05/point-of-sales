@@ -99,11 +99,30 @@ class Product extends Model
     }
 
     /**
-     * Stok komposit diturunkan dari stok komponen. Dengan $warehouseId,
-     * yang dihitung stok pivot product_warehouse komponen di gudang itu
-     * (stok operasional POS); tanpa itu, total semua gudang.
+     * Komposit melacak stok hanya bila ada komponen yang melacak stok.
+     * Semua komponen tanpa lacak stok = stok tak terbatas (null).
      */
-    public function compositeStock(?int $warehouseId = null): int
+    public function compositeTracksStock(): bool
+    {
+        if (! $this->is_composite) {
+            return $this->tracksStock();
+        }
+
+        $components = $this->relationLoaded('components')
+            ? $this->components
+            : $this->components()->get();
+
+        return $components->isEmpty()
+            || $components->contains(fn ($component) => $component->tracksStock());
+    }
+
+    /**
+     * Stok komposit diturunkan dari komponen yang melacak stok. Dengan
+     * $warehouseId, yang dihitung stok pivot product_warehouse komponen
+     * di gudang itu (stok operasional POS); tanpa itu, total semua gudang.
+     * Null berarti tak terbatas: semua komponen tanpa lacak stok.
+     */
+    public function compositeStock(?int $warehouseId = null): ?int
     {
         if (! $this->is_composite) {
             return $warehouseId
@@ -115,8 +134,16 @@ class Product extends Model
             ? $this->components
             : $this->components()->get();
 
+        if ($components->isEmpty()) {
+            return 0;
+        }
+
         $minStock = null;
         foreach ($components as $component) {
+            if (! $component->tracksStock()) {
+                continue;
+            }
+
             $componentStock = $warehouseId
                 ? (int) ($component->relationLoaded('warehouses')
                     ? ($component->warehouses->firstWhere('id', $warehouseId)?->pivot->stock ?? 0)
@@ -126,7 +153,7 @@ class Product extends Model
             $minStock = $minStock === null ? $available : min($minStock, $available);
         }
 
-        return $minStock ?? 0;
+        return $minStock;
     }
 
     public function stockOpnameItems()

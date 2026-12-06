@@ -123,6 +123,10 @@ class ExpirePendingTransactionsCommand extends Command
             return;
         }
 
+        if (! $product->tracksStock()) {
+            return;
+        }
+
         if ($warehouseId) {
             DB::table('product_warehouse')
                 ->where('product_id', $product->id)

@@ -241,6 +241,10 @@ class DineBillService
 
         if ($product->is_composite) {
             foreach ($product->components as $component) {
+                if (! $component->tracksStock()) {
+                    continue;
+                }
+
                 $qty = (int) round((float) $component->pivot->qty * (int) $item->qty);
                 $pivot = ProductWarehouse::query()
                     ->where('product_id', $component->id)

@@ -55,6 +55,7 @@ class CatalogController extends Controller
                 // Harga & stok komposit diturunkan dari komponen.
                 $data['sell_price'] = $product->compositeSellPrice();
                 $data['stock'] = $product->compositeStock($warehouseId);
+                $data['track_stock'] = $product->compositeTracksStock();
             } else {
                 $data['stock'] = $warehouseId
                     ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
@@ -88,6 +89,7 @@ class CatalogController extends Controller
         if ($product->is_composite) {
             $data['sell_price'] = $product->compositeSellPrice();
             $data['stock'] = $product->compositeStock($warehouseId);
+            $data['track_stock'] = $product->compositeTracksStock();
         } else {
             $data['stock'] = $warehouseId
                 ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)

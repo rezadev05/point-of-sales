@@ -250,6 +250,10 @@ class CheckoutService
             if ($product->is_composite) {
                 $product->load('components');
                 foreach ($product->components as $component) {
+                    if (! $component->tracksStock()) {
+                        continue;
+                    }
+
                     $componentQty = (int) round((float) $component->pivot->qty * $cart->qty);
                     $pw = $warehouseId
                         ? ProductWarehouse::where([

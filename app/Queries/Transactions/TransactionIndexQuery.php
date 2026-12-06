@@ -102,7 +102,8 @@ class TransactionIndexQuery
             // Komposit tanpa stok komponen yang cukup tidak bisa dijual,
             // sama seperti produk biasa yang stoknya habis.
             ->filter(fn (Product $product) => ! $product->is_composite
-                || $product->compositeStock($warehouseId) > 0)
+                || ($stock = $product->compositeStock($warehouseId)) === null
+                || $stock > 0)
             ->values();
         $pricingBadges = $this->pricingService->previewProducts($products, null, null, $outlet);
         $products = $products->map(function (Product $product) use ($pricingBadges, $warehouseId) {
@@ -113,6 +114,7 @@ class TransactionIndexQuery
             if ($product->is_composite) {
                 $row['sell_price'] = $product->compositeSellPrice();
                 $row['stock'] = $product->compositeStock($warehouseId);
+                $row['track_stock'] = $product->compositeTracksStock();
             }
 
             return [
