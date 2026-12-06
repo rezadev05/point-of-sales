@@ -82,21 +82,21 @@ class ReceiptOutletHeaderTest extends TestCase
         $this->assertSame('', $header['website']);
     }
 
-    public function test_website_falls_back_to_store_profile_when_outlet_website_empty(): void
+    public function test_website_comes_only_from_outlet_without_store_profile_fallback(): void
     {
-        // Kasus nyata: sosmed diisi di Profil Toko (store_website per
-        // outlet), field Website/Sosmed outlet kosong -> harus tetap tampil.
+        // Sosmed hanya dari field Website/Sosmed outlet. Nilai Profil Toko
+        // tidak boleh dipakai bila field outlet kosong.
         $outlet = Outlet::create(['code' => 'BGT', 'name' => 'Outlet Bogor Tengah', 'phone' => '080000000001']);
         Setting::setForOutlet('store_website', '@dcc.kth', $outlet);
         Setting::setForOutlet('store_phone', '081234567890', $outlet);
 
         $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
 
-        $this->assertSame('@dcc.kth', $header['website']);
+        $this->assertSame('', $header['website']);
         // Telepon tetap satu: nomor outlet, bukan Profil Toko.
         $this->assertSame('080000000001', $header['phone']);
 
-        // Field outlet terisi menang atas Profil Toko.
+        // Field outlet terisi tampil apa adanya.
         $outlet->update(['website' => '@outletbogor']);
         $this->assertSame(
             '@outletbogor',
@@ -106,8 +106,8 @@ class ReceiptOutletHeaderTest extends TestCase
 
     public function test_share_page_receives_store_header_with_social(): void
     {
-        $outlet = Outlet::create(['code' => 'BGT', 'name' => 'Outlet Bogor Tengah', 'phone' => '080000000001']);
-        Setting::setForOutlet('store_website', '@dcc.kth', $outlet);
+        $outlet = Outlet::create(['code' => 'BGT', 'name' => 'Outlet Bogor Tengah', 'phone' => '080000000001', 'website' => '@dcc.kth']);
+        Setting::setForOutlet('store_website', '@profil-toko', $outlet);
         $warehouse = Warehouse::create([
             'code' => 'WH-BGT', 'name' => 'Gudang BGT', 'type' => 'branch',
             'outlet_id' => $outlet->id, 'is_active' => true,

@@ -187,7 +187,7 @@ export default function Printer({ settings }) {
                             Tampilan Struk (58mm &amp; 80mm sama, beda ukuran)
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Header struk (nama, alamat, telepon, email, website/sosmed) diambil dari data outlet; logo dari Profil Toko, dan website/sosmed memakai Profil Toko bila field outlet kosong. Atur tampilannya di bawah ini, datanya di menu Outlet / Profil Toko.
+                            Header struk (nama, alamat, telepon, email, website/sosmed) diambil dari data outlet; hanya logo dari Profil Toko. Atur tampilannya di bawah ini, datanya di menu Outlet.
                         </p>
                         <Field label="Teks Footer Struk" error={errors.receipt_footer_text}>
                             <Textarea

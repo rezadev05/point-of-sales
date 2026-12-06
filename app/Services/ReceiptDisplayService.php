@@ -12,12 +12,10 @@ use Illuminate\Support\Facades\Schema;
  *
  * Header (nama, alamat, telepon, email, website/sosmed) dari OUTLET
  * transaksi/aktif — bukan teks header bebas — supaya nomor telepon hanya
- * satu: nomor outlet. Pengecualian: logo dari identitas toko / logo web
- * (Profil Toko), dan website/sosmed jatuh ke "Website / Sosial Media"
- * Profil Toko per outlet bila field Website/Sosmed outlet kosong (di
- * situlah akun sosmed selama ini diisi, jadi tanpa fallback ini sosmed
- * tidak muncul di permukaan mana pun). Field outlet lain yang kosong
- * dibiarkan kosong agar tidak tampil dobel/menyesatkan; nama selalu ada
+ * satu: nomor outlet. Pengecualian hanya logo dari identitas toko /
+ * logo web (Profil Toko); website/sosmed HANYA dari field
+ * Website/Sosmed outlet, tanpa fallback Profil Toko. Field outlet
+ * yang kosong dibiarkan kosong agar tidak tampil dobel/menyesatkan; nama selalu ada
  * karena nama outlet wajib. Di dashboard/settings/printer hanya ada teks
  * footer + toggle tampil/sembunyi per elemen header dan barcode.
  */
@@ -50,8 +48,8 @@ class ReceiptDisplayService
     }
 
     /**
-     * Data header dari outlet; logo dari Profil Toko/logo web dan
-     * website/sosmed fallback ke Profil Toko per outlet bila outlet kosong.
+     * Data header dari outlet; hanya logo dari Profil Toko/logo web.
+     * Website/sosmed hanya dari field Website/Sosmed outlet.
      * Tanpa outlet sama sekali, nama jatuh ke Profil Toko/'Dikasir' supaya
      * header tidak kosong, field lain tetap kosong (bukan data toko).
      */
@@ -81,12 +79,8 @@ class ReceiptDisplayService
             ];
         }
 
-        // Sosmed: field outlet menang; kosong = ambil Website/Sosial Media
-        // Profil Toko per outlet (fallback global bila per outlet kosong).
+        // Sosmed hanya dari outlet; Profil Toko tidak dipakai sebagai fallback.
         $website = trim((string) ($outlet->website ?? ''));
-        if ($website === '' && Schema::hasTable('settings')) {
-            $website = trim((string) Setting::getForOutlet('store_website', $outlet, ''));
-        }
 
         return [
             'name' => trim((string) $outlet->name) ?: 'Dikasir',
