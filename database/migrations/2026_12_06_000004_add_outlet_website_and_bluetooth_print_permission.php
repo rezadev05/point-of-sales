@@ -33,7 +33,7 @@ return new class extends Migration
 
         Role::whereIn('name', ['super-admin', 'cashier'])
             ->get()
-            ->each(fn (Role $role) => $role->givePermissionTo($permission));
+            ->each(fn (Role $role) => $role->permissions()->syncWithoutDetaching([$permission->id]));
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
