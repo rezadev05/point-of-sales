@@ -8,6 +8,7 @@ use App\Http\Traits\ApiResponder;
 use App\Models\PaymentSetting;
 use App\Queries\Settings\PaymentSettingQuery;
 use App\Services\AuditLogService;
+use App\Services\Payments\QrisGateway;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\ValidationException;
 
@@ -44,6 +45,8 @@ class PaymentSettingController extends Controller
             'setting' => [
                 'default_gateway' => $setting->default_gateway,
                 'bank_transfer_enabled' => (bool) $setting->bank_transfer_enabled,
+                'qris_enabled' => (bool) $setting->qris_enabled,
+                'qris_string' => $setting->qris_string,
                 'midtrans_enabled' => (bool) $setting->midtrans_enabled,
                 'midtrans_client_key' => $setting->midtrans_client_key,
                 'midtrans_production' => (bool) $setting->midtrans_production,
@@ -75,6 +78,17 @@ class PaymentSettingController extends Controller
         $beforeState = $setting->replicate();
 
         $data = $request->validated();
+
+        $qrisEnabled = (bool) ($data['qris_enabled'] ?? false);
+        $qrisString = isset($data['qris_string']) ? trim((string) $data['qris_string']) : $setting->qris_string;
+        $qrisChanged = $qrisEnabled !== (bool) $setting->qris_enabled
+            || ($qrisString ?: null) !== ($setting->qris_string ?: null);
+        if ($qrisChanged && ! $request->user()->can('settings-qris-update')) {
+            abort(403, 'Perubahan QRIS Dinamis memerlukan permission settings-qris-update.');
+        }
+        if ($qrisEnabled && ($qrisError = QrisGateway::validateStaticString($qrisString))) {
+            throw ValidationException::withMessages(['qris_string' => $qrisError]);
+        }
 
         $midtransEnabled = (bool) ($data['midtrans_enabled'] ?? false);
         $xenditEnabled = (bool) ($data['xendit_enabled'] ?? false);
@@ -108,7 +122,8 @@ class PaymentSettingController extends Controller
 
         if (
             $data['default_gateway'] !== 'cash'
-            && ! (($data['default_gateway'] === PaymentSetting::GATEWAY_MIDTRANS && $midtransEnabled)
+            && ! (($data['default_gateway'] === PaymentSetting::GATEWAY_QRIS && $qrisEnabled)
+                || ($data['default_gateway'] === PaymentSetting::GATEWAY_MIDTRANS && $midtransEnabled)
                 || ($data['default_gateway'] === PaymentSetting::GATEWAY_XENDIT && $xenditEnabled))
         ) {
             throw ValidationException::withMessages([
@@ -119,6 +134,8 @@ class PaymentSettingController extends Controller
         $setting->update([
             'default_gateway' => $data['default_gateway'],
             'bank_transfer_enabled' => (bool) ($data['bank_transfer_enabled'] ?? false),
+            'qris_enabled' => $qrisEnabled,
+            'qris_string' => $qrisString ?: null,
             'midtrans_enabled' => $midtransEnabled,
             'midtrans_server_key' => $setting->secretManagedByEnvironment('midtrans_server_key')
                 ? $setting->getRawOriginal('midtrans_server_key')

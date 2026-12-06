@@ -159,6 +159,9 @@ class SettingController extends Controller
             'settings' => [
                 'printer_auto_print' => Setting::getBoolForOutlet('printer_auto_print', $outlet, false),
                 'printer_paper_size' => Setting::getForOutlet('printer_paper_size', $outlet, '80mm'),
+                'receipt_header_text' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
+                'receipt_footer_text' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
+                'receipt_show_logo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
             ],
         ]);
     }
@@ -171,12 +174,29 @@ class SettingController extends Controller
         $outlet = $this->outletAccessService->activeOutlet($request);
         $validated = $request->validated();
 
-        Setting::setForOutlet('printer_auto_print', $validated['printer_auto_print'] ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
+        // Tampilan struk (sama untuk 58mm/80mm) hanya diubah pemegang receipt-update.
+        $hasReceiptFields = array_key_exists('receipt_header_text', $validated)
+            || array_key_exists('receipt_footer_text', $validated)
+            || array_key_exists('receipt_show_logo', $validated);
+        if ($hasReceiptFields) {
+            abort_unless($request->user()->can('receipt-update'), 403, 'Perubahan tampilan struk memerlukan permission receipt-update.');
+        }
+
+        Setting::setForOutlet('printer_auto_print', ($validated['printer_auto_print'] ?? false) ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
         Setting::setForOutlet('printer_paper_size', $validated['printer_paper_size'], $outlet, 'Ukuran kertas printer thermal');
 
+        if ($hasReceiptFields) {
+            Setting::setForOutlet('receipt_header_text', $validated['receipt_header_text'] ?? null, $outlet, 'Teks header struk');
+            Setting::setForOutlet('receipt_footer_text', $validated['receipt_footer_text'] ?? null, $outlet, 'Teks footer struk');
+            Setting::setForOutlet('receipt_show_logo', ($validated['receipt_show_logo'] ?? true) ? '1' : '0', $outlet, 'Tampilkan logo di struk');
+        }
+
         return $this->ok(['settings' => [
-            'printer_auto_print' => (bool) $validated['printer_auto_print'],
+            'printer_auto_print' => (bool) ($validated['printer_auto_print'] ?? false),
             'printer_paper_size' => $validated['printer_paper_size'],
+            'receipt_header_text' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
+            'receipt_footer_text' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
+            'receipt_show_logo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
         ]]);
     }
 

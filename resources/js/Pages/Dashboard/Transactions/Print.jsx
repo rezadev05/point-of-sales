@@ -17,7 +17,7 @@ import {
 } from "@/Utils/format";
 
 export default function Print({ transaction }) {
-    const { storeProfile, printerSettings } = usePage().props;
+    const { storeProfile, printerSettings, receiptSettings } = usePage().props;
     const { can } = useAuthorization();
     const [printMode, setPrintMode] = useState("invoice");
     const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -181,7 +181,9 @@ export default function Print({ transaction }) {
             cash_received: isNonCash ? null : Number(transaction.cash || 0),
             change: Number(transaction.change || 0),
             note: transaction.note,
-            footer: "Terima kasih!",
+            header: receiptSettings?.headerText || "",
+            footer: receiptSettings?.footerText || "Terima kasih!",
+            qr_string: transaction.qr_string || transaction.tenders?.find((t) => t.method === "qris")?.qr_string || null,
         };
     }, [
         store,
@@ -193,6 +195,7 @@ export default function Print({ transaction }) {
         voucherDiscountTotal,
         paymentMethodLabel,
         isNonCash,
+        receiptSettings,
     ]);
 
     const openThermalFallback = async (popup) => {
@@ -311,14 +314,19 @@ export default function Print({ transaction }) {
                                         storePhone={store.phone}
                                         storeEmail={store.email}
                                         storeWebsite={store.website}
+                                        storeLogo={store.logo}
+                                        receiptSettings={receiptSettings}
                                     />
                                 ) : (
                                     <ThermalReceipt58mm
                                         transaction={transaction}
                                         storeName={store.name}
+                                        storeAddress={store.address}
                                         storePhone={store.phone}
                                         storeEmail={store.email}
                                         storeWebsite={store.website}
+                                        storeLogo={store.logo}
+                                        receiptSettings={receiptSettings}
                                     />
                                 )}
                             </div>

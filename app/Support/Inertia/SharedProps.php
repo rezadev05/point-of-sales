@@ -56,6 +56,7 @@ class SharedProps
             'activeCashierShift' => $this->activeCashierShift($activeShift),
             'storeProfile' => $this->storeProfile($storeOutlet),
             'printerSettings' => $this->printerSettings($storeOutlet),
+            'receiptSettings' => $this->receiptSettings($storeOutlet),
             'pendingApprovalCount' => $user ? $this->pendingApprovalCount($user, $warehouseIds, $includeLegacy) : 0,
             'pendingDineOrdersCount' => $user ? $this->pendingDineOrdersCount($user, $outletIds) : 0,
             'appVersion' => config('app.version'),
@@ -312,6 +313,19 @@ class SharedProps
         return [
             'autoPrint' => Setting::getBoolForOutlet('printer_auto_print', $outlet, false),
             'paperSize' => Setting::getForOutlet('printer_paper_size', $outlet, '80mm'),
+        ];
+    }
+
+    private function receiptSettings(?Outlet $outlet): array
+    {
+        if (! Schema::hasTable('settings')) {
+            return ['headerText' => '', 'footerText' => '', 'showLogo' => true];
+        }
+
+        return [
+            'headerText' => Setting::getForOutlet('receipt_header_text', $outlet, ''),
+            'footerText' => Setting::getForOutlet('receipt_footer_text', $outlet, ''),
+            'showLogo' => Setting::getBoolForOutlet('receipt_show_logo', $outlet, true),
         ];
     }
 

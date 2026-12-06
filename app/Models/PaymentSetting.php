@@ -15,6 +15,8 @@ class PaymentSetting extends Model
 
     public const GATEWAY_BANK_TRANSFER = 'bank_transfer';
 
+    public const GATEWAY_QRIS = 'qris';
+
     public const SECRET_FIELDS = [
         'midtrans_server_key',
         'xendit_secret_key',
@@ -25,6 +27,8 @@ class PaymentSetting extends Model
         'default_gateway',
         'outlet_id',
         'bank_transfer_enabled',
+        'qris_enabled',
+        'qris_string',
         'midtrans_enabled',
         'midtrans_server_key',
         'midtrans_client_key',
@@ -39,6 +43,7 @@ class PaymentSetting extends Model
     protected $casts = [
         'outlet_id' => 'integer',
         'bank_transfer_enabled' => 'boolean',
+        'qris_enabled' => 'boolean',
         'midtrans_enabled' => 'boolean',
         'midtrans_production' => 'boolean',
         'xendit_enabled' => 'boolean',
@@ -96,6 +101,14 @@ class PaymentSetting extends Model
             ];
         }
 
+        if ($this->isGatewayReady(self::GATEWAY_QRIS)) {
+            $gateways[] = [
+                'value' => self::GATEWAY_QRIS,
+                'label' => 'QRIS Dinamis',
+                'description' => 'QRIS statis toko diubah jadi nominal dinamis per transaksi.',
+            ];
+        }
+
         if ($this->isGatewayReady(self::GATEWAY_MIDTRANS)) {
             $gateways[] = [
                 'value' => self::GATEWAY_MIDTRANS,
@@ -127,6 +140,7 @@ class PaymentSetting extends Model
     {
         return match ($gateway) {
             self::GATEWAY_BANK_TRANSFER => $this->isBankTransferReady(),
+            self::GATEWAY_QRIS => (bool) $this->qris_enabled && filled($this->qris_string),
             self::GATEWAY_MIDTRANS => $this->midtrans_enabled
             && filled($this->resolvedSecret('midtrans_server_key'))
             && filled($this->midtrans_client_key),

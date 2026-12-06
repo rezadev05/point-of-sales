@@ -342,7 +342,8 @@ class DineBillSettlementService
                         TransactionTender::METHOD_XENDIT,
                         TransactionTender::METHOD_QRIS,
                     ])
-                    ->where('payment_status', TransactionTender::STATUS_PENDING)
+                    ->where(fn ($q) => $q->where('payment_status', TransactionTender::STATUS_PENDING)
+                        ->orWhere(fn ($q2) => $q2->where('method', TransactionTender::METHOD_QRIS)->whereNull('qr_string')))
                     ->get();
 
                 foreach ($gatewayTenders as $tender) {
@@ -379,7 +380,8 @@ class DineBillSettlementService
             }
 
             $ready = $context->paymentGateway === 'qris'
-                ? $setting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
+                ? $setting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
+                    || $setting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
                     || $setting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
                 : $setting->isGatewayReady($context->paymentGateway);
 

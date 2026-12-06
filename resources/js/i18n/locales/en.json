@@ -332,6 +332,7 @@
       "usersCreate": "Add User",
       "paymentGateway": "Payment Gateway",
       "storeProfile": "Store Profile",
+      "receiptPrinter": "Receipt & Printer",
       "bankAccounts": "Bank Accounts",
       "loyalty": "Loyalty",
       "salesTarget": "Sales Target",

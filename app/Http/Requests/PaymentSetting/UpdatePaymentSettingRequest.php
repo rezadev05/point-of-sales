@@ -18,9 +18,11 @@ class UpdatePaymentSettingRequest extends FormRequest
         return [
             'default_gateway' => [
                 'required',
-                Rule::in(['cash', PaymentSetting::GATEWAY_BANK_TRANSFER, PaymentSetting::GATEWAY_MIDTRANS, PaymentSetting::GATEWAY_XENDIT]),
+                Rule::in(['cash', PaymentSetting::GATEWAY_BANK_TRANSFER, PaymentSetting::GATEWAY_QRIS, PaymentSetting::GATEWAY_MIDTRANS, PaymentSetting::GATEWAY_XENDIT]),
             ],
             'bank_transfer_enabled' => ['boolean'],
+            'qris_enabled' => ['boolean'],
+            'qris_string' => ['nullable', 'string', 'max:1000'],
             'midtrans_enabled' => ['boolean'],
             'midtrans_server_key' => ['nullable', 'string'],
             'midtrans_client_key' => ['nullable', 'string'],

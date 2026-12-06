@@ -123,8 +123,10 @@ class TransactionTenderService
                 'cash_received' => $cashReceived,
                 'change' => $change,
                 'bank_account_id' => $bankAccountId,
+                // QRIS Dinamis manual langsung lunas kayak kode lama (tanpa callback).
                 'payment_status' => $method === TransactionTender::METHOD_CASH
                 || $method === TransactionTender::METHOD_BANK_TRANSFER
+                || ($method === TransactionTender::METHOD_QRIS && $this->setting($outlet)->isGatewayReady(PaymentSetting::GATEWAY_QRIS))
                     ? TransactionTender::STATUS_PAID
                     : TransactionTender::STATUS_PENDING,
             ];
@@ -199,6 +201,10 @@ class TransactionTenderService
 
     public function resolveQrisGateway(?Outlet $outlet = null): ?string
     {
+        if ($this->setting($outlet)->isGatewayReady(PaymentSetting::GATEWAY_QRIS)) {
+            return PaymentSetting::GATEWAY_QRIS;
+        }
+
         if ($this->setting($outlet)->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)) {
             return PaymentSetting::GATEWAY_MIDTRANS;
         }

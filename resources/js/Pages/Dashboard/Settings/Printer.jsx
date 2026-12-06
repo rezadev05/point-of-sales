@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import { Head, useForm } from "@inertiajs/react";
+import { Head, useForm, usePage } from "@inertiajs/react";
+import Input from "@/Components/UI/Input";
+import ThermalReceipt, { ThermalReceipt58mm } from "@/Components/Receipt/ThermalReceipt";
+import { useAuthorization } from "@/Utils/authorization";
 import toast from "react-hot-toast";
 import Button from "@/Components/UI/Button";
 import Field from "@/Components/UI/Field";
@@ -17,10 +20,32 @@ import {
 
 export default function Printer({ settings }) {
     const { t } = useTranslation();
+    const { storeProfile } = usePage().props;
+    const { can } = useAuthorization();
+    const canUpdateReceipt = can("receipt-update");
     const { data, setData, post, processing, errors } = useForm({
         printer_auto_print: settings.printer_auto_print || false,
         printer_paper_size: settings.printer_paper_size || "80mm",
+        receipt_header_text: settings.receipt_header_text || "",
+        receipt_footer_text: settings.receipt_footer_text || "",
+        receipt_show_logo: settings.receipt_show_logo ?? true,
     });
+    const previewTransaction = {
+        invoice: "TRX-CONTOH",
+        created_at: new Date().toISOString(),
+        cashier: { name: "Kasir" },
+        customer: { name: "Umum" },
+        details: [{ id: 1, qty: 1, price: 15000, unit_price: 15000, product: { title: "Produk Contoh" } }],
+        grand_total: 15000,
+        cash: 15000,
+        change: 0,
+        payment_method: "cash",
+    };
+    const previewReceiptSettings = {
+        headerText: data.receipt_header_text,
+        footerText: data.receipt_footer_text,
+        showLogo: data.receipt_show_logo,
+    };
     const [printerConnected, setPrinterConnected] = useState(false);
     const [printerBusy, setPrinterBusy] = useState(false);
 
@@ -113,6 +138,39 @@ export default function Printer({ settings }) {
                         </Select>
                     </Field>
 
+                    <div className="space-y-4 border-t border-slate-100 dark:border-slate-800 pt-4">
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+                            Tampilan Struk (58mm &amp; 80mm sama, beda ukuran)
+                        </h3>
+                        <Field label="Teks Header Struk" error={errors.receipt_header_text}>
+                            <Input
+                                value={data.receipt_header_text}
+                                onChange={(e) => setData("receipt_header_text", e.target.value)}
+                                placeholder="mis. Selamat datang"
+                                disabled={!canUpdateReceipt}
+                            />
+                        </Field>
+                        <Field label="Teks Footer Struk" error={errors.receipt_footer_text}>
+                            <Input
+                                value={data.receipt_footer_text}
+                                onChange={(e) => setData("receipt_footer_text", e.target.value)}
+                                placeholder="mis. Terima kasih sudah belanja"
+                                disabled={!canUpdateReceipt}
+                            />
+                        </Field>
+                        <Switch
+                            checked={data.receipt_show_logo}
+                            onChange={(e) => setData("receipt_show_logo", e.target.checked)}
+                            disabled={!canUpdateReceipt}
+                            label="Tampilkan logo toko di struk"
+                        />
+                        {!canUpdateReceipt && (
+                            <p className="text-xs text-amber-600 dark:text-amber-400">
+                                Perubahan tampilan struk memerlukan permission receipt-update.
+                            </p>
+                        )}
+                    </div>
+
                     <Switch
                         checked={data.printer_auto_print}
                         onChange={(e) => setData("printer_auto_print", e.target.checked)}
@@ -163,6 +221,21 @@ export default function Printer({ settings }) {
                         </Button>
                     </div>
                 </form>
+
+                <div className="flex flex-wrap gap-6 items-start">
+                    <div>
+                        <p className="text-sm font-medium mb-2">Preview 80mm</p>
+                        <div className="bg-white border border-slate-200 rounded-xl p-2">
+                            <ThermalReceipt transaction={previewTransaction} storeName={storeProfile?.name} storeAddress={storeProfile?.address} storePhone={storeProfile?.phone} storeEmail={storeProfile?.email} storeWebsite={storeProfile?.website} storeLogo={storeProfile?.logo} receiptSettings={previewReceiptSettings} />
+                        </div>
+                    </div>
+                    <div>
+                        <p className="text-sm font-medium mb-2">Preview 58mm</p>
+                        <div className="bg-white border border-slate-200 rounded-xl p-2">
+                            <ThermalReceipt58mm transaction={previewTransaction} storeName={storeProfile?.name} storeAddress={storeProfile?.address} storePhone={storeProfile?.phone} storeEmail={storeProfile?.email} storeWebsite={storeProfile?.website} storeLogo={storeProfile?.logo} receiptSettings={previewReceiptSettings} />
+                        </div>
+                    </div>
+                </div>
             </div>
         </>
     );

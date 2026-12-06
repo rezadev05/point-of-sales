@@ -94,6 +94,12 @@ class PermissionSeeder extends Seeder
         // payment settings
         $create('payment-settings-access');
         $create('payment-settings-update');
+        $create('settings-qris-access');
+        $create('settings-qris-update');
+
+        // receipt display settings (58mm/80mm)
+        $create('receipt-access');
+        $create('receipt-update');
 
         // stock opnames
         $create('stock-opnames-access');

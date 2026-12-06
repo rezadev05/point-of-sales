@@ -28,10 +28,14 @@ export default function Payment({
     const { flash } = usePage().props;
     const { can } = useAuthorization();
     const canUpdatePaymentSettings = can("payment-settings-update");
+    const canAccessQris = can("settings-qris-access");
+    const canUpdateQris = can("settings-qris-update");
 
     const { data, setData, put, errors, processing } = useForm({
         default_gateway: setting?.default_gateway ?? "cash",
         bank_transfer_enabled: setting?.bank_transfer_enabled ?? false,
+        qris_enabled: setting?.qris_enabled ?? false,
+        qris_string: setting?.qris_string ?? "",
         midtrans_enabled: setting?.midtrans_enabled ?? false,
         midtrans_server_key: "",
         midtrans_client_key: setting?.midtrans_client_key ?? "",
@@ -55,6 +59,7 @@ export default function Payment({
 
     const isGatewaySelectable = (gateway) => {
         if (gateway === "cash") return true;
+        if (gateway === "qris") return data.qris_enabled;
         if (gateway === "midtrans") return data.midtrans_enabled;
         if (gateway === "xendit") return data.xendit_enabled;
         return false;
@@ -170,6 +175,44 @@ export default function Payment({
                         Kelola Rekening Bank →
                     </a>
                 </div>
+
+                {/* QRIS Dinamis (statis -> dinamis, kayak kode lama) */}
+                {canAccessQris && (
+                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
+                    <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-2">
+                            <IconCreditCard size={18} />
+                            QRIS Dinamis
+                        </h3>
+                        <Switch
+                            checked={data.qris_enabled}
+                            onChange={(e) => setData("qris_enabled", e.target.checked)}
+                            disabled={!canUpdatePaymentSettings || !canUpdateQris}
+                            label={data.qris_enabled ? "Aktif" : "Nonaktif"}
+                        />
+                    </div>
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">
+                        Tempel string QRIS statis toko. Saat pelanggan bayar,
+                        nominal transaksi disisipkan otomatis jadi QRIS dinamis
+                        dan QR-nya tampil di struk 58mm/80mm. Tanpa callback:
+                        transaksi langsung tercatat lunas seperti kode lama.
+                    </p>
+                    <div className={data.qris_enabled ? "" : "opacity-50 pointer-events-none"}>
+                        <Field label="QRIS String (statis)" error={errors?.qris_string}>
+                            <Input
+                                type="text"
+                                value={data.qris_string}
+                                onChange={(e) => setData("qris_string", e.target.value)}
+                                placeholder="000201010211..."
+                                disabled={!canUpdatePaymentSettings || !canUpdateQris}
+                            />
+                        </Field>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                            Gunakan QRIS statis dari bank / penyedia resmi.
+                        </p>
+                    </div>
+                </div>
+                )}
 
                 {/* Midtrans */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">

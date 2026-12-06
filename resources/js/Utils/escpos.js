@@ -35,6 +35,7 @@ function buildReceiptBytes(data, paperSize = "80mm") {
     emphasize(false);
     if (data.store_address) center(data.store_address.slice(0, width));
     if (data.store_phone) center(`Telp: ${data.store_phone}`);
+    if (data.header) data.header.split("\n").forEach((l) => center(l.slice(0, width)));
     line();
     leftRight(`#${data.invoice}`, data.created_at || "");
     if (data.cashier) leftRight("Kasir", data.cashier);
@@ -62,7 +63,23 @@ function buildReceiptBytes(data, paperSize = "80mm") {
     if (data.change > 0) leftRight("Kembali", data.money(data.change));
     if (data.note) bytes.push(...textBytes(`Cat: ${data.note.slice(0, width * 2)}\n`));
     line();
-    center(data.footer || "Terima kasih!");
+    if (data.qr_string) {
+        center("Scan QRIS");
+        // ESC/POS QR: model 2, module size, error correction M, store + print
+        const qr = textBytes(data.qr_string);
+        const size = paperSize === "58mm" ? 6 : 8;
+        bytes.push(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
+        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
+        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
+        const len = qr.length + 3;
+        bytes.push(GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...qr);
+        bytes.push(ESC, 0x61, 0x01);
+        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
+        bytes.push(ESC, 0x61, 0x00);
+        center(data.money(data.grand_total));
+        line();
+    }
+    (data.footer || "Terima kasih!").split("\n").forEach((l) => center(l.slice(0, width)));
     bytes.push(...textBytes("\n\n"));
 
     // Cut: GS V 66 0

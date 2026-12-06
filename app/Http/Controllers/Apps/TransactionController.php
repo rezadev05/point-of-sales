@@ -525,7 +525,8 @@ class TransactionController extends Controller
             $paymentSetting = PaymentSetting::forOutlet($outlet);
 
             $gatewayReady = $paymentSetting && ($paymentGateway === 'qris'
-                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
+                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
+                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
                     || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
                 : $paymentSetting->isGatewayReady($paymentGateway));
 
@@ -586,7 +587,8 @@ class TransactionController extends Controller
         if ($useTenders) {
             $gatewayTenders = $result->transaction->tenders()
                 ->whereIn('method', [TransactionTender::METHOD_MIDTRANS, TransactionTender::METHOD_XENDIT, TransactionTender::METHOD_QRIS])
-                ->where('payment_status', TransactionTender::STATUS_PENDING)
+                ->where(fn ($q) => $q->where('payment_status', TransactionTender::STATUS_PENDING)
+                    ->orWhere(fn ($q2) => $q2->where('method', TransactionTender::METHOD_QRIS)->whereNull('qr_string')))
                 ->get();
 
             try {

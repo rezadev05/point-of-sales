@@ -9,6 +9,7 @@ import {
     IconClockHour6,
     IconClipboardCheck,
     IconCreditCard,
+    IconPrinter,
     IconCrown,
     IconFileCertificate,
     IconFileDescription,
@@ -357,6 +358,12 @@ export default function Menu() {
                     href: route("settings.store"),
                     icon: <IconBuildingStore size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["dashboard-access"]),
+                },
+                {
+                    title: t("sidebar.items.receiptPrinter"),
+                    href: route("settings.printer"),
+                    icon: <IconPrinter size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["receipt-access"]),
                 },
                 {
                     title: t("sidebar.items.bankAccounts"),

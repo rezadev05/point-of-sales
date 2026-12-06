@@ -16,6 +16,9 @@ class UpdatePrinterSettingsRequest extends FormRequest
         return [
             'printer_auto_print' => ['boolean'],
             'printer_paper_size' => ['required', 'in:80mm,58mm'],
+            'receipt_header_text' => ['nullable', 'string', 'max:255'],
+            'receipt_footer_text' => ['nullable', 'string', 'max:255'],
+            'receipt_show_logo' => ['boolean'],
         ];
     }
 }

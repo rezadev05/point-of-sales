@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\TransactionCompleted;
 use App\Models\Cart;
+use App\Models\PaymentSetting;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
@@ -83,9 +84,12 @@ class CheckoutService
             $paymentMethod = $ctx->useTenders
                 ? (count($tenders) > 1 ? 'split' : $tenders[0]['method'])
                 : ($ctx->isPayLater ? 'pay_later' : ($ctx->paymentGateway ?: 'cash'));
+            // QRIS Dinamis manual langsung lunas kayak kode lama (tanpa callback).
+            $isManualQris = $ctx->paymentGateway === PaymentSetting::GATEWAY_QRIS
+                && (PaymentSetting::forOutlet($ctx->outlet)?->isGatewayReady(PaymentSetting::GATEWAY_QRIS) ?? false);
             $paymentStatus = $ctx->useTenders
                 ? $this->tenderService->aggregateStatus($tenders)
-                : ($ctx->isCashPayment ? 'paid' : ($ctx->isPayLater ? 'unpaid' : 'pending'));
+                : (($ctx->isCashPayment || $isManualQris) ? 'paid' : ($ctx->isPayLater ? 'unpaid' : 'pending'));
             $tenderBankAccountId = $ctx->useTenders
                 ? (collect($tenders)->firstWhere('bank_account_id', '!==', null)['bank_account_id'] ?? null)
                 : ($ctx->paymentGateway === 'bank_transfer' ? $ctx->bankAccountId : null);
