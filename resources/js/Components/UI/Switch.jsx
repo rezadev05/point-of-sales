@@ -14,9 +14,13 @@ export default function Switch({
     const generatedId = useId();
     const switchId = id ?? generatedId;
 
+    // Satu jalur aktivasi saja: input bersarang di dalam <label> (asosiasi
+    // implisit). Jangan tambahkan htmlFor di sini — label yang sekaligus
+    // memakai htmlFor DAN membungkus input memicu klik ganda pada input
+    // (toggle berbalik lagi: klik pill menghasilkan e.target.checked yang
+    // salah), itulah glitch on/off di halaman Payment Gateway.
     return (
         <label
-            htmlFor={switchId}
             className={cn('inline-flex items-center gap-3', disabled && 'cursor-not-allowed opacity-60', className)}
         >
             <input
@@ -31,7 +35,13 @@ export default function Switch({
             />
             <span
                 aria-hidden="true"
-                className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-slate-300 transition peer-checked:bg-primary-600 peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 dark:bg-slate-700 dark:peer-checked:bg-primary-500 dark:peer-focus-visible:ring-offset-slate-900"
+                className={cn(
+                    'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition',
+                    checked
+                        ? 'bg-primary-600 dark:bg-primary-500'
+                        : 'bg-slate-300 dark:bg-slate-700',
+                    'peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-slate-900',
+                )}
             >
                 <span
                     className={cn(

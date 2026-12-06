@@ -269,7 +269,11 @@ export default function Payment({
                             }
                             disabled={!canUpdatePaymentSettings}
                             label={
-                                data.midtrans_enabled ? "Aktif" : "Nonaktif"
+                                <span className="inline-block w-16 text-right">
+                                    {data.midtrans_enabled
+                                        ? "Aktif"
+                                        : "Nonaktif"}
+                                </span>
                             }
                         />
                     </div>
@@ -320,10 +324,16 @@ export default function Payment({
                                 />
                             </Field>
                         </div>
-                        {renderSecretHint(
-                            "midtrans_server_key",
-                            "Isi ulang hanya jika ingin mengganti secret."
-                        )}
+                        {/* Slot hint tinggi tetap: hint "Tersimpan: ..." muncul/
+                            hilang saat toggle berubah; tanpa slot ini tinggi
+                            card berubah dan switch Mode Produksi di bawahnya
+                            ikut bergeser (bagian dari glitch on/off). */}
+                        <div className="min-h-5">
+                            {renderSecretHint(
+                                "midtrans_server_key",
+                                "Isi ulang hanya jika ingin mengganti secret."
+                            )}
+                        </div>
                         <Switch
                             checked={data.midtrans_production}
                             onChange={(e) =>
@@ -352,7 +362,11 @@ export default function Payment({
                             }
                             disabled={!canUpdatePaymentSettings}
                             label={
-                                data.xendit_enabled ? "Aktif" : "Nonaktif"
+                                <span className="inline-block w-16 text-right">
+                                    {data.xendit_enabled
+                                        ? "Aktif"
+                                        : "Nonaktif"}
+                                </span>
                             }
                         />
                     </div>
@@ -397,10 +411,12 @@ export default function Payment({
                                 />
                             </Field>
                         </div>
-                        {renderSecretHint(
-                            "xendit_secret_key",
-                            "Isi ulang hanya jika ingin mengganti secret."
-                        )}
+                        <div className="min-h-5">
+                            {renderSecretHint(
+                                "xendit_secret_key",
+                                "Isi ulang hanya jika ingin mengganti secret."
+                            )}
+                        </div>
                         <Field
                             label="Callback Token"
                             error={errors?.xendit_callback_token}
@@ -424,10 +440,12 @@ export default function Payment({
                                 autoComplete="off"
                             />
                         </Field>
-                        {renderSecretHint(
-                            "xendit_callback_token",
-                            "Isi ulang hanya jika ingin mengganti token."
-                        )}
+                        <div className="min-h-5">
+                            {renderSecretHint(
+                                "xendit_callback_token",
+                                "Isi ulang hanya jika ingin mengganti token."
+                            )}
+                        </div>
                         <Switch
                             checked={data.xendit_production}
                             onChange={(e) =>
