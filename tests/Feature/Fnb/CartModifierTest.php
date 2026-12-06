@@ -68,6 +68,39 @@ class CartModifierTest extends TestCase
         $this->actingAs($this->cashier);
     }
 
+    public function test_product_without_modifier_group_adds_directly_to_cart(): void
+    {
+        $plain = Product::create([
+            'title' => 'Ayam Crispy',
+            'sku' => 'AYAM-PLAIN',
+            'barcode' => null,
+            'buy_price' => 10000,
+            'sell_price' => 15000,
+            'stock' => 0,
+            'track_stock' => false,
+            'category_id' => $this->product->category_id,
+            'tax_rate' => 0,
+        ]);
+
+        $response = $this->get(route('transactions.index'))->assertOk();
+        $listed = collect($response->viewData('page')['props']['products'])
+            ->firstWhere('id', $plain->id);
+
+        $this->assertNotNull($listed);
+        $this->assertFalse($listed['has_modifiers']);
+        $this->assertSame([], $listed['modifier_groups']);
+
+        $this->post(route('transactions.addToCart'), [
+            'product_id' => $plain->id,
+            'qty' => 1,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $cart = Cart::with('modifiers')->where('product_id', $plain->id)->firstOrFail();
+
+        $this->assertSame(15000, (int) $cart->price);
+        $this->assertCount(0, $cart->modifiers);
+    }
+
     public function test_required_group_blocks_add_without_selection(): void
     {
         $this->post(route('transactions.addToCart'), [
