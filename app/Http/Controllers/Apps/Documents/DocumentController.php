@@ -140,21 +140,79 @@ class DocumentController extends Controller
         $header['logo_data'] = $this->logoData($header['logo'] ?? null);
         $qrString = $transaction->qr_string
             ?: $transaction->tenders()->where('method', 'qris')->value('qr_string');
+        $receiptSettings = [
+            'footer_text' => $display->footerTextForOutlet($outlet),
+            ...$display->togglesForOutlet($outlet),
+        ];
         $pdf = Pdf::loadView($template, [
             'transaction' => $transaction,
             // Header struk dari identitas toko saja (telepon satu, dari Profil Toko).
             'store' => $header,
-            'receipt' => [
-                'footer_text' => $display->footerTextForOutlet($outlet),
-                ...$display->togglesForOutlet($outlet),
-            ],
+            'receipt' => $receiptSettings,
             'qris' => $qrString
-                ? 'data:image/png;base64,'.base64_encode(QrCode::format('png')->size(300)->margin(2)->generate($qrString))
+                ? 'data:image/svg+xml;base64,'.base64_encode(QrCode::format('svg')->size(300)->margin(2)->generate($qrString))
                 : null,
             'barcode' => $this->barcode($transaction->invoice),
-        ])->setPaper([0, 0, $width, 800], 'portrait');
+        ])->setPaper([0, 0, $width, $this->receiptPaperHeight($transaction, $header, $receiptSettings, (bool) $qrString, $size)], 'portrait');
 
         return $pdf->stream("receipt-{$transaction->invoice}-{$size}.pdf");
+    }
+
+    /**
+     * Tinggi kertas struk mengikuti isi, meniru @page POS lama
+     * "size: 58mm/80mm auto" (sebelumnya tetap 800pt, sisa kosong panjang).
+     */
+    private function receiptPaperHeight(Transaction $transaction, array $header, array $receipt, bool $hasQris, string $size): float
+    {
+        $is58 = $size === '58';
+        $lineHeight = ($is58 ? 9 : 10) * 1.25;
+        $charsPerLine = $is58 ? 28 : 34;
+        $wrap = fn (?string $text) => max(1, (int) ceil(mb_strlen(trim((string) $text)) / $charsPerLine));
+
+        $lines = 4; // garis pemisah
+        $lines += 4; // No/Tgl/Kasir/Pelanggan
+        if (($receipt['receipt_show_store_name'] ?? true) && ! empty($header['name'])) {
+            $lines += $wrap($header['name']) + 0.5;
+        }
+        foreach (['address' => 'receipt_show_store_address', 'phone' => 'receipt_show_store_phone', 'email' => 'receipt_show_store_email', 'website' => 'receipt_show_store_website'] as $field => $toggle) {
+            if (($receipt[$toggle] ?? true) && ! empty($header[$field])) {
+                $lines += $wrap($header[$field]);
+            }
+        }
+        foreach ($transaction->details as $item) {
+            $lines += $wrap($item->product->title ?? 'Produk') + 1.4;
+            $lines += $item->modifiers->count();
+            if ($item->note) {
+                $lines += $wrap($item->note);
+            }
+            if ($item->discount_total > 0 && ($item->pricing_group_label || $item->pricing_rule_name)) {
+                $lines += 1;
+            }
+        }
+        $lines += 2; // Subtotal + TOTAL
+        $lines += ($transaction->details->sum('discount_total') > 0 ? 1 : 0)
+            + (($transaction->discount ?? 0) > 0 ? 1 : 0)
+            + (($transaction->customer_voucher_discount ?? 0) > 0 ? 1 : 0)
+            + (($transaction->loyalty_discount_total ?? 0) > 0 ? 1 : 0)
+            + $transaction->adjustments->count()
+            + (($transaction->shipping_cost ?? 0) > 0 ? 1 : 0)
+            + (($transaction->tax_total ?? 0) > 0 ? 1 : 0);
+        $lines += 1 + (($transaction->change ?? 0) > 0 ? 1 : 0); // Bayar/Kembali
+        $footer = trim((string) ($receipt['footer_text'] ?? ''));
+        $lines += $footer !== '' ? collect(explode("\n", $footer))->sum(fn ($l) => $wrap($l)) : 1;
+
+        $height = $lines * $lineHeight + 28; // padding atas/bawah + margin blok
+        if (($receipt['receipt_show_logo'] ?? true) && ! empty($header['logo_data'])) {
+            $height += 64;
+        }
+        if ($hasQris) {
+            $height += 37 * 2.8346 + 3 * $lineHeight + 12;
+        }
+        if ($receipt['receipt_show_barcode'] ?? true) {
+            $height += 36;
+        }
+
+        return max(320.0, ceil($height));
     }
 
     public function shipping(string $invoice)
