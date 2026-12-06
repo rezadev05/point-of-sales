@@ -67,7 +67,7 @@ class DineOrderController extends Controller
             $available = $this->availableStock($product, $outlet);
 
             // ponytail: a non-stocked menu item has no inventory gate; composites always consume their components
-            if (($product->is_composite || $product->tracksStock()) && $available < $baseQty) {
+            if (($product->is_composite || $product->tracksStock()) && $available !== null && $available < $baseQty) {
                 return back()->with('error', "Stok {$product->title} tidak mencukupi (tersedia: {$available}).");
             }
 
@@ -120,7 +120,7 @@ class DineOrderController extends Controller
             ->with('success', 'Pesanan berhasil dikirim.');
     }
 
-    private function availableStock(Product $product, $outlet): int
+    private function availableStock(Product $product, $outlet): ?int
     {
         if (! $outlet) {
             return $product->compositeStock();
@@ -133,8 +133,16 @@ class DineOrderController extends Controller
                 ->sum('product_warehouse.stock');
         }
 
+        if ($product->components->isEmpty()) {
+            return 0;
+        }
+
         $stock = null;
         foreach ($product->components as $component) {
+            if (! $component->tracksStock()) {
+                continue;
+            }
+
             $componentStock = (int) $component->warehouses()
                 ->where('outlet_id', $outlet->id)
                 ->where('warehouses.is_active', true)
@@ -144,7 +152,7 @@ class DineOrderController extends Controller
                 : min($stock, (int) floor($componentStock / max(1, (float) $component->pivot->qty)));
         }
 
-        return $stock ?? 0;
+        return $stock;
     }
 
     public function status(string $accessToken)

@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\CashierShiftService;
+use Database\Seeders\CompositeExampleSeeder;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
@@ -20,6 +21,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class BankCheckoutAndCompositePosTest extends TestCase
@@ -307,5 +309,161 @@ class BankCheckoutAndCompositePosTest extends TestCase
             ->where('warehouse_id', $this->warehouse->id)->first()->pivot->stock);
         $this->assertSame(5, (int) $componentB->fresh()->warehouses()
             ->where('warehouse_id', $this->warehouse->id)->first()->pivot->stock);
+    }
+
+    public function test_mixed_composite_stock_limited_only_by_tracked_components(): void
+    {
+        $tracked = $this->makeProduct('Komponen Terlacak', 6000, 6);
+        $untracked = $this->makeProduct('Komponen Dapur', 4000, 0, ['track_stock' => false]);
+        $composite = $this->makeProduct('Paket Campuran', 0, 0, ['is_composite' => true]);
+        $composite->components()->attach([
+            $tracked->id => ['qty' => 2],
+            $untracked->id => ['qty' => 1],
+        ]);
+
+        // Stok paket = 6/2 = 3 dari komponen terlacak; komponen dapur
+        // tanpa lacak stok (stok 0) tidak membuatnya Habis.
+        $this->actingAs($this->admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($composite) {
+                $row = collect($page->toArray()['props']['products'])
+                    ->firstWhere('id', $composite->id);
+
+                $this->assertNotNull($row, 'Paket campuran harus tampil di POS.');
+                $this->assertSame(3, (int) $row['stock']);
+                $this->assertTrue((bool) $row['track_stock']);
+            });
+
+        $this->actingAs($this->admin)
+            ->post(route('transactions.addToCart'), [
+                'product_id' => $composite->id,
+                'qty' => 3,
+            ])
+            ->assertRedirect(route('transactions.index'));
+
+        $cart = Cart::where('cashier_id', $this->admin->id)
+            ->where('product_id', $composite->id)->firstOrFail();
+
+        // Melebihi stok komponen terlacak tetap ditolak.
+        $this->actingAs($this->admin)
+            ->patch(route('transactions.updateCart', $cart->id), ['qty' => 4])
+            ->assertStatus(422);
+
+        $this->actingAs($this->admin)
+            ->post(route('transactions.store'), [
+                'grand_total' => 48000,
+                'cash' => 48000,
+            ])
+            ->assertRedirect();
+
+        // Terlacak berkurang pivot+global sinkron; tak terlacak tetap 0.
+        $this->assertSame(0, $tracked->fresh()->stock);
+        $this->assertSame(0, (int) $tracked->fresh()->warehouses()
+            ->where('warehouse_id', $this->warehouse->id)->first()->pivot->stock);
+        $this->assertSame(0, $untracked->fresh()->stock);
+    }
+
+    public function test_all_untracked_composite_is_unlimited_and_checkoutable(): void
+    {
+        $componentA = $this->makeProduct('Ayam Dapur', 13000, 0, ['track_stock' => false]);
+        $componentB = $this->makeProduct('Es Teh Dapur', 3000, 0, ['track_stock' => false]);
+        $composite = $this->makeProduct('Paket Dapur', 0, 0, ['is_composite' => true]);
+        $composite->components()->attach([
+            $componentA->id => ['qty' => 1],
+            $componentB->id => ['qty' => 1],
+        ]);
+
+        // Semua komponen tanpa lacak stok: stok null (tak terbatas),
+        // track_stock false, tidak berlabel Habis di POS.
+        $this->actingAs($this->admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($composite) {
+                $row = collect($page->toArray()['props']['products'])
+                    ->firstWhere('id', $composite->id);
+
+                $this->assertNotNull($row, 'Paket dapur harus tampil di POS.');
+                $this->assertNull($row['stock']);
+                $this->assertFalse((bool) $row['track_stock']);
+                $this->assertSame(16000, (int) $row['sell_price']);
+            });
+
+        // Katalog API konsisten: stock null + track_stock false.
+        Sanctum::actingAs($this->admin, ['*']);
+        $response = $this->getJson('/api/v1/pos/products?search=Paket%20Dapur')->assertOk();
+        $row = collect($response->json('data'))->firstWhere('id', $composite->id);
+        $this->assertNotNull($row);
+        $this->assertNull($row['stock']);
+        $this->assertFalse($row['track_stock']);
+
+        // Masuk keranjang qty besar lalu checkout: tidak ditolak stok.
+        $this->actingAs($this->admin)
+            ->post(route('transactions.addToCart'), [
+                'product_id' => $composite->id,
+                'qty' => 25,
+            ])
+            ->assertRedirect(route('transactions.index'));
+
+        $cart = Cart::where('cashier_id', $this->admin->id)
+            ->where('product_id', $composite->id)->firstOrFail();
+        $this->assertSame(400000, (int) $cart->price);
+
+        $this->actingAs($this->admin)
+            ->patch(route('transactions.updateCart', $cart->id), ['qty' => 30])
+            ->assertRedirect();
+
+        $this->actingAs($this->admin)
+            ->post(route('transactions.store'), [
+                'grand_total' => 480000,
+                'cash' => 480000,
+            ])
+            ->assertRedirect();
+
+        $transaction = Transaction::latest('id')->firstOrFail();
+        $this->assertSame(480000, (int) $transaction->grand_total);
+        // Komponen tak terlacak tidak dipaksa negatif.
+        $this->assertSame(0, $componentA->fresh()->stock);
+        $this->assertSame(0, $componentB->fresh()->stock);
+    }
+
+    public function test_composite_example_seeder_is_idempotent_and_sellable(): void
+    {
+        $this->seed(CompositeExampleSeeder::class);
+        $this->seed(CompositeExampleSeeder::class);
+
+        $this->assertSame(1, Product::where('sku', 'CONTOH-AYAM-CRISPY')->count());
+        $this->assertSame(1, Product::where('sku', 'CONTOH-ES-TEH')->count());
+        $paket = Product::where('sku', 'CONTOH-PAKET-AYAM-ES-TEH')->sole();
+        $this->assertSame(16000, $paket->compositeSellPrice());
+        $this->assertNull($paket->compositeStock($this->warehouse->id));
+        $this->assertFalse($paket->compositeTracksStock());
+
+        $this->actingAs($this->admin)
+            ->get(route('transactions.index'))
+            ->assertOk()
+            ->assertInertia(function (Assert $page) use ($paket) {
+                $row = collect($page->toArray()['props']['products'])
+                    ->firstWhere('id', $paket->id);
+
+                $this->assertNotNull($row, 'Contoh paket harus tampil di POS.');
+                $this->assertSame('Contoh Paket Ayam + Es Teh', $row['title']);
+                $this->assertSame(16000, (int) $row['sell_price']);
+                $this->assertNull($row['stock']);
+                $this->assertFalse((bool) $row['track_stock']);
+            });
+
+        $this->actingAs($this->admin)
+            ->post(route('transactions.addToCart'), [
+                'product_id' => $paket->id,
+                'qty' => 1,
+            ])
+            ->assertRedirect(route('transactions.index'));
+
+        $this->assertDatabaseHas('carts', [
+            'product_id' => $paket->id,
+            'qty' => 1,
+            'price' => 16000,
+        ]);
     }
 }

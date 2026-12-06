@@ -175,6 +175,10 @@ class TransactionController extends Controller
                 ->active()
                 ->value('qty');
             foreach ($product->components as $component) {
+                if (! $component->tracksStock()) {
+                    continue;
+                }
+
                 $needed = (float) $component->pivot->qty * ($existingQty + $validated['qty']);
                 $whProduct = $component->warehouses()->where('warehouse_id', $warehouseId)->first();
                 $avail = $whProduct?->pivot->stock ?? 0;
@@ -326,7 +330,7 @@ class TransactionController extends Controller
                     ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
                     : (int) $product->stock);
 
-            if ($availableStock < $baseQty) {
+            if ($availableStock !== null && $availableStock < $baseQty) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Stok tidak mencukupi. Tersedia: '.$availableStock,
