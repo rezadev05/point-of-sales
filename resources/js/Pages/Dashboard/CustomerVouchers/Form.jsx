@@ -115,6 +115,11 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                             <Field
                                 label="Cakupan Member"
                                 error={errors.member_scope}
+                                hint={
+                                    isAnyMember
+                                        ? "Voucher ini bisa dipakai member loyalty siapapun, sekali pakai untuk yang pertama menggunakannya."
+                                        : undefined
+                                }
                                 className="md:col-span-2"
                             >
                                 <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
@@ -143,13 +148,6 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                                         Bisa digunakan member siapapun
                                     </label>
                                 </div>
-                                {isAnyMember && (
-                                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                                        Voucher ini bisa dipakai member loyalty
-                                        siapapun, sekali pakai untuk yang
-                                        pertama menggunakannya.
-                                    </p>
-                                )}
                             </Field>
 
                             {!isAnyMember && (
