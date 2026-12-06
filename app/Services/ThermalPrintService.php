@@ -65,8 +65,28 @@ class ThermalPrintService
                 $lines[] = $this->left('  + '.mb_substr($modifier->name, 0, $maxWidth - 6).$suffix, $maxWidth);
             }
 
+            if ($detail->pricing_rule_kind === 'buy_x_get_y' && (int) $detail->discount_total > 0) {
+                // Item get tidak tersimpan sebagai detail terpisah: qty
+                // gratis diturunkan dari discount_total / harga dasar.
+                $freeQty = min(
+                    max(1, (int) $detail->qty),
+                    max(1, (int) $detail->base_unit_price > 0
+                        ? (int) round($detail->discount_total / $detail->base_unit_price)
+                        : (int) $detail->qty)
+                );
+                $lines[] = $this->left("  + Hadiah promo: {$freeQty}x GRATIS", $maxWidth);
+            }
+
             if ($detail->note) {
                 $lines[] = $this->left('  Catatan: '.mb_substr($detail->note, 0, $maxWidth - 12), $maxWidth);
+            }
+
+            if ((int) $detail->discount_total > 0 && ($detail->pricing_group_label || $detail->pricing_rule_name)) {
+                $lines[] = $this->leftRight(
+                    'Promo: '.($detail->pricing_group_label ?: $detail->pricing_rule_name),
+                    number_format((int) $detail->base_unit_price, 0, ',', '.'),
+                    $maxWidth
+                );
             }
 
             $lines[] = $this->leftRight($lineTotal, $linePrice, $maxWidth);
@@ -301,8 +321,10 @@ class ThermalPrintService
 
     private function leftRight(string $left, string $right, int $width): string
     {
-        $left = mb_substr($left, 0, $width - 15);
         $right = mb_substr($right, 0, 14);
+        // Kiri hanya dipotong sejauh perlu: label promo panjang di 58mm
+        // ("Promo: Beli 2 Gratis 1") tidak terpotong bila kanan pendek.
+        $left = mb_substr($left, 0, max(1, $width - mb_strlen($right) - 1));
         $dots = $width - mb_strlen($left) - mb_strlen($right);
         if ($dots < 1) {
             return $left.' '.$right;

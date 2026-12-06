@@ -544,7 +544,8 @@ class PricingService
             return null;
         }
 
-        $baseUnitPrice = $product->is_composite ? (int) $product->sell_price : $this->basePriceFor($product, $customer, $outlet);
+        // basePriceFor menurunkan harga komposit dari komponennya.
+        $baseUnitPrice = $this->basePriceFor($product, $customer, $outlet);
         $lineBaseTotal = $baseUnitPrice * $quantity;
 
         if ($rule->kind === PricingRule::KIND_QTY_BREAK) {

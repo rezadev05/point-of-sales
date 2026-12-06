@@ -31,6 +31,56 @@ const transaction = {
     ],
 };
 
+describe('ThermalReceipt QRIS dan produk tambahan', () => {
+    it.each([
+        ['80mm', ThermalReceipt, '48mm'],
+        ['58mm', ThermalReceipt58mm, '42mm'],
+    ])(
+        'QR %s dari data URI qr_svg (tanpa fetch endpoint) dengan ruang persegi ter-reserve, modifier + hadiah buy-x-get-y tampil',
+        (paperSize, Receipt, qrSize) => {
+            render(
+                <Receipt
+                    transaction={{
+                        ...transaction,
+                        qr_svg: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+                        details: [
+                            {
+                                id: 1,
+                                qty: 3,
+                                price: 30000,
+                                unit_price: 10000,
+                                base_unit_price: 15000,
+                                discount_total: 15000,
+                                pricing_rule_kind: 'buy_x_get_y',
+                                pricing_group_label: 'Beli 2 Gratis 1',
+                                product: { title: 'Ayam Crispy Original' },
+                                modifiers: [
+                                    { id: 1, name: 'Saus Mentai', price_delta: 2000 },
+                                    { id: 2, name: 'Tanpa Sambal', price_delta: 0 },
+                                ],
+                            },
+                        ],
+                    }}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+
+            const qr = screen.getByAltText('QRIS');
+            expect(qr.getAttribute('src')).toBe(
+                'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+            );
+            expect(qr.style.width).toBe(qrSize);
+            expect(qr.style.height).toBe(qrSize);
+            expect(screen.getByText(/\+ Saus Mentai/)).toBeInTheDocument();
+            expect(screen.getByText(/\+ Tanpa Sambal/)).toBeInTheDocument();
+            expect(screen.getByText('+ Hadiah promo: 1x GRATIS')).toBeInTheDocument();
+            // Urutan footer tetap: QRIS -> footer text -> barcode.
+            const text = document.body.textContent;
+            expect(text.indexOf('Scan QRIS')).toBeLessThan(text.indexOf('Terima kasih'));
+        },
+    );
+});
+
 describe('ThermalReceipt dark mode', () => {
     it.each([
         ['80mm', ThermalReceipt],

@@ -70,6 +70,30 @@ describe('buildReceiptBytes', () => {
         },
     );
 
+    it.each(['58mm', '80mm'])(
+        'modifier dan hadiah buy-x-get-y tampil di Bluetooth (%s)',
+        (paperSize) => {
+            const text = decode(buildReceiptBytes({
+                ...baseData,
+                items: [{
+                    qty: 3,
+                    name: 'Ayam Crispy',
+                    price: 30000,
+                    unit_price: 10000,
+                    base_unit_price: 15000,
+                    discount_total: 15000,
+                    pricing_rule_kind: 'buy_x_get_y',
+                    pricing_group_label: 'Beli 2 Gratis 1',
+                    modifiers: [{ name: 'Saus Mentai', price_delta: 2000 }],
+                }],
+            }, paperSize));
+
+            expect(text).toContain('+ Saus Mentai');
+            expect(text).toContain('+ Hadiah promo: 1x GRATIS');
+            expect(text).toContain('Promo: Beli 2 Gratis 1');
+        },
+    );
+
     it('toggle menyembunyikan elemen header dan barcode', () => {
         const text = decode(buildReceiptBytes({
             ...baseData,

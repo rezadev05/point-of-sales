@@ -182,6 +182,9 @@ class DocumentController extends Controller
             if ($item->discount_total > 0 && ($item->pricing_group_label || $item->pricing_rule_name)) {
                 $lines += 1;
             }
+            if ($item->pricing_rule_kind === 'buy_x_get_y' && $item->discount_total > 0) {
+                $lines += 1; // baris "+ Hadiah promo: Nx GRATIS"
+            }
         }
         $lines += 2; // Subtotal + TOTAL
         $lines += ($transaction->details->sum('discount_total') > 0 ? 1 : 0)

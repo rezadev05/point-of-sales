@@ -50,7 +50,7 @@
         .store-name { font-size: 11pt; font-weight: bold; }
         .total-row { font-size: 11pt; font-weight: bold; }
         .small { font-size: {{ $is58 ? '7.5pt' : '8.5pt' }}; }
-        .sep { text-align: center; margin: 2px 0; white-space: nowrap; overflow: hidden; }
+.sep { text-align: center; margin: 2px 0; white-space: nowrap; overflow: hidden; }
         table.rows { width: 100%; border-collapse: collapse; }
         table.rows td { padding: 0; vertical-align: top; }
         table.rows td.r { text-align: right; white-space: nowrap; }
@@ -103,6 +103,10 @@
             @foreach ($item->modifiers as $modifier)
                 <div class="small indent">+ {{ $modifier->name }}@if ((int) $modifier->price_delta !== 0) ({{ (int) $modifier->price_delta > 0 ? '+' : '-' }}Rp{{ number_format(abs((int) $modifier->price_delta), 0, ',', '.') }})@endif</div>
             @endforeach
+            @if ($item->pricing_rule_kind === 'buy_x_get_y' && (int) $item->discount_total > 0)
+                {{-- Item get tidak tersimpan sebagai detail terpisah: qty gratis dari discount_total / harga dasar. --}}
+                <div class="small indent">+ Hadiah promo: {{ min($qty, max(1, (int) $item->base_unit_price > 0 ? (int) round($item->discount_total / $item->base_unit_price) : $qty)) }}x GRATIS</div>
+            @endif
             @if ($item->note)
                 <div class="small indent"><i>Catatan: {{ $item->note }}</i></div>
             @endif

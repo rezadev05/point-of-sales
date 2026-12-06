@@ -62,6 +62,7 @@ class TransactionController extends Controller
     {
         $transaction = $this->transactionIndexQuery->findByInvoice($invoice, [
             'details.product',
+            'details.modifiers',
             'details.pricingRule',
             'cashier',
             'customer',

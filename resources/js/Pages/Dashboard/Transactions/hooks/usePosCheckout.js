@@ -277,7 +277,27 @@ export default function usePosCheckout({
                 note: orderNote || null,
             },
             {
-                onSuccess: () => {
+                onSuccess: (page) => {
+                    // Redirect kembali ke POS (mis. gateway/rekening
+                    // ditolak server) juga memicu onSuccess Inertia,
+                    // padahal transaksi tidak tersimpan. Sukses hanya
+                    // bila server benar menyimpan dan membuka halaman
+                    // struk transaksi tersebut; selain itu tampilkan
+                    // error dan biarkan keranjang/input apa adanya.
+                    const saved =
+                        page?.component ===
+                            "Dashboard/Transactions/Print" &&
+                        page?.props?.transaction?.invoice;
+
+                    if (!saved) {
+                        setIsSubmitting(false);
+                        toast.error(
+                            page?.props?.flash?.error ||
+                                "Gagal menyimpan transaksi"
+                        );
+                        return;
+                    }
+
                     setDiscountInput("");
                     setRedeemPointsInput("");
                     setCashInput("");
@@ -295,9 +315,12 @@ export default function usePosCheckout({
                     setIsSubmitting(false);
                     toast.success("Transaksi berhasil!");
                 },
-                onError: () => {
+                onError: (errors) => {
                     setIsSubmitting(false);
-                    toast.error("Gagal menyimpan transaksi");
+                    toast.error(
+                        Object.values(errors || {})[0] ||
+                            "Gagal menyimpan transaksi"
+                    );
                 },
             }
         );

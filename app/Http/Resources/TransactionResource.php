@@ -65,9 +65,23 @@ class TransactionResource extends JsonResource
                 'product_id' => $d->product_id,
                 'product_name' => $d->product?->title,
                 'qty' => (float) $d->qty,
+                'base_unit_price' => (float) $d->base_unit_price,
                 'unit_price' => (float) $d->unit_price,
                 'price' => (float) $d->price,
                 'discount_total' => (float) $d->discount_total,
+                'pricing_rule_name' => $d->pricing_rule_name,
+                'pricing_rule_kind' => $d->pricing_rule_kind,
+                'pricing_group_label' => $d->pricing_group_label,
+                'note' => $d->note,
+                // Modifier/add-on snapshot; kosong bila relasi tidak dimuat.
+                'modifiers' => $d->relationLoaded('modifiers')
+                    ? $d->modifiers->map(fn ($m) => [
+                        'id' => $m->id,
+                        'name' => $m->name,
+                        'group_name' => $m->group_name,
+                        'price_delta' => (int) $m->price_delta,
+                    ])->values()
+                    : [],
             ])),
         ];
     }

@@ -72,25 +72,51 @@ class TransactionIndexQuery
 
         $customers = Customer::latest()->get();
 
-        $products = Product::with(['category:id,name', 'units', 'modifierGroups.modifiers', 'modifierOverrides'])
+        $products = Product::with([
+            'category:id,name',
+            'units',
+            'modifierGroups.modifiers',
+            'modifierOverrides',
+            // Komposit: harga & stok diturunkan dari komponen, bukan
+            // sell_price/stock produknya sendiri (tersimpan 0).
+            'components.warehouses' => fn ($q) => $q->when(
+                $warehouseId,
+                fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)
+            ),
+        ])
             ->select('id', 'barcode', 'title', 'description', 'image', 'buy_price', 'sell_price', 'stock', 'category_id', 'is_composite', 'track_stock')
             ->when($warehouseId, function ($q) use ($warehouseId) {
                 $q->where(function ($sub) use ($warehouseId) {
                     $sub->where('track_stock', false)
+                        ->orWhere('is_composite', true)
                         ->orWhereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)
                             ->where('product_warehouse.stock', '>', 0));
                 });
             }, function ($q) {
-                $q->where(fn ($sub) => $sub->where('track_stock', false)->orWhere('stock', '>', 0));
+                $q->where(fn ($sub) => $sub->where('track_stock', false)
+                    ->orWhere('is_composite', true)
+                    ->orWhere('stock', '>', 0));
             })
             ->orderBy('title')
-            ->get();
+            ->get()
+            // Komposit tanpa stok komponen yang cukup tidak bisa dijual,
+            // sama seperti produk biasa yang stoknya habis.
+            ->filter(fn (Product $product) => ! $product->is_composite
+                || $product->compositeStock($warehouseId) > 0)
+            ->values();
         $pricingBadges = $this->pricingService->previewProducts($products, null, null, $outlet);
-        $products = $products->map(function (Product $product) use ($pricingBadges) {
+        $products = $products->map(function (Product $product) use ($pricingBadges, $warehouseId) {
             $pricing = $pricingBadges->get($product->id);
+            $row = $product->toArray();
+            unset($row['components']);
+
+            if ($product->is_composite) {
+                $row['sell_price'] = $product->compositeSellPrice();
+                $row['stock'] = $product->compositeStock($warehouseId);
+            }
 
             return [
-                ...$product->toArray(),
+                ...$row,
                 'units' => $product->units->map(fn ($u) => [
                     'unit_id' => $u->id,
                     'code' => $u->code,

@@ -25,15 +25,18 @@ class CatalogController extends Controller
         $warehouseId = $shift?->warehouse_id;
 
         $products = Product::query()
-            ->with(['category', 'modifierGroups.modifiers', 'modifierOverrides'])
+            ->with(['category', 'modifierGroups.modifiers', 'modifierOverrides', 'components'])
             ->when($warehouseId, function ($q) use ($warehouseId) {
                 $q->where(function ($sub) use ($warehouseId) {
                     $sub->where('track_stock', false)
+                        ->orWhere('is_composite', true)
                         ->orWhereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)
                             ->where('product_warehouse.stock', '>', 0));
                 });
             }, function ($q) {
-                $q->where(fn ($sub) => $sub->where('track_stock', false)->orWhere('stock', '>', 0));
+                $q->where(fn ($sub) => $sub->where('track_stock', false)
+                    ->orWhere('is_composite', true)
+                    ->orWhere('stock', '>', 0));
             })
             ->when($request->string('search')->toString(), function ($q, $search) {
                 $q->where(function ($sub) use ($search) {
@@ -48,9 +51,15 @@ class CatalogController extends Controller
 
         $products->through(function (Product $product) use ($warehouseId) {
             $data = (new ProductResource($product))->resolve();
-            $data['stock'] = $warehouseId
-                ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
-                : (int) $product->stock;
+            if ($product->is_composite) {
+                // Harga & stok komposit diturunkan dari komponen.
+                $data['sell_price'] = $product->compositeSellPrice();
+                $data['stock'] = $product->compositeStock($warehouseId);
+            } else {
+                $data['stock'] = $warehouseId
+                    ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
+                    : (int) $product->stock;
+            }
 
             return $data;
         });
@@ -66,19 +75,24 @@ class CatalogController extends Controller
         $warehouseId = $shift?->warehouse_id;
 
         $product = Product::whereRaw('LOWER(barcode) = ?', [strtolower($validated['barcode'])])
-            ->when($warehouseId, fn ($q) => $q->whereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId)))
+            ->when($warehouseId, fn ($q) => $q->where(fn ($sub) => $sub
+                ->where('is_composite', true)
+                ->orWhereHas('warehouses', fn ($w) => $w->where('product_warehouse.warehouse_id', $warehouseId))))
             ->first();
 
         if (! $product) {
             return $this->notFound('Produk dengan barcode tersebut tidak ditemukan.');
         }
 
-        $stock = $warehouseId
-            ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
-            : (int) $product->stock;
-
-        $data = (new ProductResource($product->load(['category', 'modifierGroups.modifiers', 'modifierOverrides'])))->resolve();
-        $data['stock'] = $stock;
+        $data = (new ProductResource($product->load(['category', 'modifierGroups.modifiers', 'modifierOverrides', 'components'])))->resolve();
+        if ($product->is_composite) {
+            $data['sell_price'] = $product->compositeSellPrice();
+            $data['stock'] = $product->compositeStock($warehouseId);
+        } else {
+            $data['stock'] = $warehouseId
+                ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
+                : (int) $product->stock;
+        }
         $data['units'] = $product->units()->get()->map(fn ($u) => [
             'id' => $u->id,
             'name' => $u->name,

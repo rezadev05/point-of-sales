@@ -163,6 +163,25 @@ export default function ThermalReceipt({
                                         : ""}
                                 </p>
                             ))}
+                            {item.pricing_rule_kind === "buy_x_get_y" &&
+                                Number(item.discount_total || 0) > 0 && (
+                                    <p className="text-[10px] pl-2">
+                                        + Hadiah promo:{" "}
+                                        {Math.min(
+                                            qty,
+                                            Math.max(
+                                                1,
+                                                baseUnitPrice > 0
+                                                    ? Math.round(
+                                                          Number(item.discount_total) /
+                                                              baseUnitPrice
+                                                      )
+                                                    : qty
+                                            )
+                                        )}
+                                        x GRATIS
+                                    </p>
+                                )}
                             {item.note && (
                                 <p className="text-[10px] italic pl-2">Catatan: {item.note}</p>
                             )}
@@ -280,11 +299,22 @@ export default function ThermalReceipt({
             {qrisValue && (
                 <div className="text-center my-2">
                     <p className="text-xs font-bold mb-1">Scan QRIS !</p>
+                    {/* qr_svg = data URI dari server: tampil di paint pertama
+                        bersama barcode/konten, tanpa fetch endpoint QR yang
+                        async. Fallback endpoint tetap ada; ruang persegi
+                        direserve (width=height) agar tidak ada layout shift. */}
                     <img
-                        src={route("transactions.qr", transaction.invoice)}
+                        src={
+                            transaction?.qr_svg ||
+                            route("transactions.qr", transaction.invoice)
+                        }
                         alt="QRIS"
-                        style={{ width: is58 ? "42mm" : "48mm" }}
-                        className="mx-auto bg-white"
+                        decoding="sync"
+                        style={{
+                            width: is58 ? "42mm" : "48mm",
+                            height: is58 ? "42mm" : "48mm",
+                        }}
+                        className="mx-auto block bg-white"
                     />
                     <p className="text-xs">{formatCurrency(total)}</p>
                     <p className="text-[10px]">Pembayaran Non Tunai</p>

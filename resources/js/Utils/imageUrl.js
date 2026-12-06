@@ -11,10 +11,12 @@ export function getImageUrl(image, folder = "products") {
         return "/images/product-placeholder.svg";
     }
 
-    // If already a full URL, return as-is
+    // If already a full URL (incl. blob:/data: preview), return as-is
     if (
         image.startsWith("http://") ||
         image.startsWith("https://") ||
+        image.startsWith("blob:") ||
+        image.startsWith("data:") ||
         image.startsWith("/storage/")
     ) {
         return image;

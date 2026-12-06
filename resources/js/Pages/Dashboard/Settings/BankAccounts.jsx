@@ -224,7 +224,7 @@ export default function BankAccounts({ bankAccounts = [] }) {
                 description="Kelola rekening bank untuk pembayaran transfer"
             />
 
-            <div className="max-w-3xl space-y-6">
+            <div className="w-full space-y-6">
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                     <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                         <div>

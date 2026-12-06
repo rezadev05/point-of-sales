@@ -104,14 +104,20 @@ class CartController extends Controller
 
         if ($product->is_composite) {
             $product->load('components');
+            $existingQty = (int) Cart::where('product_id', $product->id)
+                ->where('cashier_id', $request->user()->id)
+                ->whereNull('unit_id')
+                ->where('line_signature', $lineSignature)
+                ->active()
+                ->value('qty');
             foreach ($product->components as $component) {
-                $needed = (float) $component->pivot->qty * $validated['qty'];
+                $needed = (float) $component->pivot->qty * ($existingQty + $validated['qty']);
                 $avail = (int) ($component->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0);
                 if ($avail < $needed) {
                     return $this->error("Stok {$component->title} tidak mencukupi.", 422);
                 }
             }
-            $sellPrice = (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty);
+            $sellPrice = $product->compositeSellPrice();
             $unitId = null;
             $conversionFactor = 1;
         } else {
@@ -203,9 +209,12 @@ class CartController extends Controller
                 ? (int) $validated['qty']
                 : $this->unitConversionService->toBaseUnit($product, $cart->unit_id, $validated['qty']);
 
-            $availableStock = $warehouseId
-                ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
-                : (int) $product->stock;
+            // Komposit tidak punya stok sendiri: dari stok komponen.
+            $availableStock = $product->is_composite
+                ? $product->compositeStock($warehouseId)
+                : ($warehouseId
+                    ? (int) ($product->warehouses()->where('warehouse_id', $warehouseId)->first()?->pivot->stock ?? 0)
+                    : (int) $product->stock);
 
             if ($availableStock < $baseQty) {
                 return $this->error("Stok tidak mencukupi. Tersedia: {$availableStock}", 422);
@@ -213,7 +222,7 @@ class CartController extends Controller
         }
 
         $baseUnitPrice = $product->is_composite
-            ? (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty)
+            ? $product->compositeSellPrice()
             : $this->unitConversionService->getSellPrice($product, $cart->unit_id);
 
         $cart->qty = $validated['qty'];

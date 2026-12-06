@@ -136,10 +136,12 @@ class PaymentSetting extends Model
         return $this->bank_transfer_enabled && BankAccount::active()->forOutlet($outlet)->exists();
     }
 
-    public function isGatewayReady(string $gateway): bool
+    public function isGatewayReady(string $gateway, ?Outlet $outlet = null): bool
     {
         return match ($gateway) {
-            self::GATEWAY_BANK_TRANSFER => $this->isBankTransferReady(),
+            // Rekening bisa khusus outlet: kesiapan harus dinilai untuk
+            // outlet aktif, sama seperti daftar rekening yang tampil di POS.
+            self::GATEWAY_BANK_TRANSFER => $this->isBankTransferReady($outlet),
             self::GATEWAY_QRIS => (bool) $this->qris_enabled && filled($this->qris_string),
             self::GATEWAY_MIDTRANS => $this->midtrans_enabled
             && filled($this->resolvedSecret('midtrans_server_key'))

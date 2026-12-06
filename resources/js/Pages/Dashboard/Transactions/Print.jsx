@@ -209,6 +209,7 @@ export default function Print({ transaction }) {
                 discount_total: Number(item.discount_total || 0),
                 pricing_group_label: item.pricing_group_label,
                 pricing_rule_name: item.pricing_rule_name,
+                pricing_rule_kind: item.pricing_rule_kind,
                 modifiers: item.modifiers ?? [],
                 note: item.note,
             })),
