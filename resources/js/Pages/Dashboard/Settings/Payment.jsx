@@ -68,7 +68,24 @@ export default function Payment({
                     ...formData,
                     current_password: password,
                 }));
-                put(route("settings.payments.update"), makeCallbacks());
+                put(
+                    route("settings.payments.update"),
+                    makeCallbacks({
+                        onError: (errors) => {
+                            // Password salah sudah ditampilkan di dialog
+                            // konfirmasi; kegagalan lain (validasi dll)
+                            // wajib terlihat sebagai notifikasi juga.
+                            if (errors?.current_password) return;
+                            const firstError = errors
+                                ? Object.values(errors).flat()[0]
+                                : null;
+                            toast.error(
+                                firstError ||
+                                    "Gagal menyimpan konfigurasi payment gateway."
+                            );
+                        },
+                    })
+                );
             },
             {
                 description:
@@ -122,7 +139,7 @@ export default function Payment({
                 description="Konfigurasi metode pembayaran dan gateway"
             />
 
-            <form onSubmit={handleSubmit} className="max-w-3xl space-y-6">
+            <form onSubmit={handleSubmit} className="w-full space-y-6">
                 {/* Default Gateway */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6">
                     <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">

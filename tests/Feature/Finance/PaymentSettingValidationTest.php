@@ -118,6 +118,7 @@ class PaymentSettingValidationTest extends TestCase
                 'xendit_enabled' => false,
             ])
             ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Konfigurasi payment gateway berhasil disimpan.')
             ->assertRedirect(route('settings.payments.edit'));
 
         $setting = PaymentSetting::firstOrFail();
@@ -125,6 +126,18 @@ class PaymentSettingValidationTest extends TestCase
         $this->assertTrue((bool) $setting->bank_transfer_enabled);
         $this->assertTrue((bool) $setting->qris_enabled);
         $this->assertNotEmpty($setting->qris_string);
+    }
+
+    public function test_web_payment_setting_page_receives_save_flash_for_toast(): void
+    {
+        $this->actingAs($this->admin)
+            ->withSession(['success' => 'Konfigurasi payment gateway berhasil disimpan.'])
+            ->get(route('settings.payments.edit'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Dashboard/Settings/Payment')
+                ->where('flash.success', 'Konfigurasi payment gateway berhasil disimpan.')
+                ->where('flash.error', null));
     }
 
     public function test_web_payment_setting_rejects_wrong_or_missing_current_password(): void

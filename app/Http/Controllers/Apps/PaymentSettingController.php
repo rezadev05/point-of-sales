@@ -79,6 +79,12 @@ class PaymentSettingController extends Controller
                 'xendit' => $xenditWebhookUrl,
             ],
             'webhookWarnings' => $webhookWarnings,
+            // Flash sukses/gagal dikirim eksplisit agar toast hasil
+            // simpan konfigurasi selalu sampai ke halaman ini.
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 

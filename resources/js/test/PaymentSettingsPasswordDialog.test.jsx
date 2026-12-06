@@ -2,11 +2,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Payment from '../Pages/Dashboard/Settings/Payment';
+import toast from 'react-hot-toast';
 
 const mocks = vi.hoisted(() => ({
     put: vi.fn(),
     transformed: null,
     errors: {},
+    flash: {},
 }));
 
 vi.mock('@inertiajs/react', async () => {
@@ -17,7 +19,7 @@ vi.mock('@inertiajs/react', async () => {
         Link: ({ children, ...props }) => <a {...props}>{children}</a>,
         usePage: () => ({
             props: {
-                flash: {},
+                flash: mocks.flash,
                 auth: { super: true, permissions: {} },
             },
         }),
@@ -48,6 +50,10 @@ vi.mock('@inertiajs/react', async () => {
     };
 });
 
+vi.mock('react-hot-toast', () => ({
+    default: { success: vi.fn(), error: vi.fn() },
+}));
+
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key) => key }),
 }));
@@ -71,7 +77,10 @@ function renderPayment() {
 describe('Payment settings password dialog', () => {
     it('opens a password dialog on save, keeps it open on wrong password, and closes on success', async () => {
         mocks.put.mockClear();
+        toast.success.mockClear();
+        toast.error.mockClear();
         mocks.errors = {};
+        mocks.flash = {};
         renderPayment();
 
         // Klik Simpan membuka dialog, belum mengirim apa pun.
@@ -103,6 +112,7 @@ describe('Payment settings password dialog', () => {
         expect(screen.getByText('Konfirmasi Password')).toBeInTheDocument();
         expect(screen.getByText('Password yang dimasukkan salah.')).toBeInTheDocument();
         expect(screen.getByPlaceholderText('Password akun Anda')).toHaveValue('');
+        expect(toast.error).not.toHaveBeenCalled();
 
         // Coba lagi dengan password benar: sukses menutup dialog.
         mocks.errors = {};
@@ -112,6 +122,47 @@ describe('Payment settings password dialog', () => {
         fireEvent.click(screen.getByRole('button', { name: /konfirmasi & simpan/i }));
         expect(mocks.put).toHaveBeenCalledTimes(2);
         act(() => mocks.put.mock.calls[1][1].onSuccess());
+        await waitFor(() =>
+            expect(screen.queryByText('Konfirmasi Password')).not.toBeInTheDocument(),
+        );
+    });
+
+    it('renders the payment gateway form full width and toasts save success flash', () => {
+        toast.success.mockClear();
+        mocks.flash = { success: 'Konfigurasi payment gateway berhasil disimpan.' };
+        const { container } = renderPayment();
+
+        const form = container.querySelector('form');
+        expect(form).toHaveClass('w-full');
+        expect(form).not.toHaveClass('max-w-3xl');
+        expect(toast.success).toHaveBeenCalledWith(
+            'Konfigurasi payment gateway berhasil disimpan.',
+        );
+        mocks.flash = {};
+    });
+
+    it('toasts a failure notification on validation error', async () => {
+        mocks.put.mockClear();
+        toast.error.mockClear();
+        mocks.errors = {};
+        mocks.flash = {};
+        renderPayment();
+
+        fireEvent.click(screen.getByRole('button', { name: /simpan konfigurasi/i }));
+        fireEvent.change(screen.getByPlaceholderText('Password akun Anda'), {
+            target: { value: 'password' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /konfirmasi & simpan/i }));
+        expect(mocks.put).toHaveBeenCalledOnce();
+
+        act(() =>
+            mocks.put.mock.calls[0][1].onError({
+                default_gateway: 'Gateway default harus dalam kondisi aktif.',
+            }),
+        );
+        expect(toast.error).toHaveBeenCalledWith(
+            'Gateway default harus dalam kondisi aktif.',
+        );
         await waitFor(() =>
             expect(screen.queryByText('Konfirmasi Password')).not.toBeInTheDocument(),
         );
