@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Models\BankAccount;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,11 +45,19 @@ class PasswordConfirmationTest extends TestCase
         $response->assertSessionHasErrors();
     }
 
-    public function test_sensitive_routes_redirect_to_confirm_password_when_recent_confirmation_is_missing(): void
+    public function test_sensitive_action_uses_popup_current_password_instead_of_confirm_page_redirect(): void
     {
         $user = User::factory()->create();
         Permission::firstOrCreate(['name' => 'transactions-confirm-payment', 'guard_name' => 'web']);
         $user->givePermissionTo('transactions-confirm-payment');
+
+        $bankAccount = BankAccount::create([
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'account_name' => 'Toko',
+            'is_active' => true,
+            'sort_order' => 0,
+        ]);
 
         $transaction = Transaction::create([
             'cashier_id' => $user->id,
@@ -60,13 +69,22 @@ class PasswordConfirmationTest extends TestCase
             'grand_total' => 10000,
             'payment_method' => 'bank_transfer',
             'payment_status' => 'pending',
+            'bank_account_id' => $bankAccount->id,
         ]);
 
-        $response = $this
-            ->actingAs($user)
+        $this->actingAs($user)
             ->from(route('transactions.history'))
-            ->patch(route('transactions.confirm-payment', $transaction));
+            ->patch(route('transactions.confirm-payment', $transaction))
+            ->assertRedirect(route('transactions.history'))
+            ->assertSessionHasErrors('current_password');
 
-        $response->assertRedirect(route('password.confirm'));
+        $this->assertSame('pending', $transaction->fresh()->payment_status->value ?? $transaction->fresh()->payment_status);
+
+        $this->actingAs($user)
+            ->from(route('transactions.history'))
+            ->patch(route('transactions.confirm-payment', $transaction), ['current_password' => 'password'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('paid', $transaction->fresh()->payment_status->value ?? $transaction->fresh()->payment_status);
     }
 }

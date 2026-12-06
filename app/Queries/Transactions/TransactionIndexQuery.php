@@ -20,6 +20,7 @@ use App\Services\LoyaltyService;
 use App\Services\ModifierService;
 use App\Services\OutletAccessService;
 use App\Services\PricingService;
+use App\Services\TransactionFieldService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Schema;
@@ -170,6 +171,7 @@ class TransactionIndexQuery
             'loyaltyTierOptions' => $this->loyaltyService->tierOptions(),
             'dineTables' => $dineTables,
             'dineSessions' => $dineSessions,
+            'transactionFields' => app(TransactionFieldService::class)->serializeVisibleFields(),
         ];
     }
 

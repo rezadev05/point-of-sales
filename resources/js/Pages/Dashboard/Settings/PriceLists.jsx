@@ -11,6 +11,7 @@ import Select from "@/Components/UI/Select";
 import Textarea from "@/Components/UI/Textarea";
 import { IconPlus, IconPencil, IconTrash, IconEye } from "@tabler/icons-react";
 import toast from "react-hot-toast";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function PriceLists({ priceLists }) {
     const { t } = useTranslation();
@@ -19,6 +20,7 @@ export default function PriceLists({ priceLists }) {
     const [editing, setEditing] = useState(null);
     const [confirming, setConfirming] = useState(null);
     const [form, setForm] = useState({ name: "", slug: "", customer_scope: "all", notes: "", priority: 0 });
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     if (flash?.success) toast.success(flash.success);
 
@@ -36,16 +38,45 @@ export default function PriceLists({ priceLists }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
-        if (editing) {
-            router.put(route("price-lists.update", editing.id), form, { onSuccess: () => resetForm() });
-        } else {
-            router.post(route("price-lists.store"), form, { onSuccess: () => resetForm() });
-        }
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                const payload = { ...form, current_password: password };
+                const options = makeCallbacks({
+                    onSuccess: () => resetForm(),
+                });
+                if (editing) {
+                    router.put(
+                        route("price-lists.update", editing.id),
+                        payload,
+                        options
+                    );
+                } else {
+                    router.post(route("price-lists.store"), payload, options);
+                }
+            },
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan price list.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     const handleDelete = () => {
-        router.delete(route("price-lists.destroy", confirming.id));
+        const priceList = confirming;
         setConfirming(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.delete(route("price-lists.destroy", priceList.id), {
+                    data: { current_password: password },
+                    ...makeCallbacks(),
+                }),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menghapus price list ini.",
+                confirmLabel: "Konfirmasi & Hapus",
+            }
+        );
     };
 
     const scopeLabel = { all: "Semua", walk_in: "Walk-in", registered: "Terdaftar", member: "Member", segment: "Segmen" };
@@ -148,6 +179,7 @@ export default function PriceLists({ priceLists }) {
                     title="Hapus Price List"
                     description={`Hapus price list ${confirming?.name}?`}
                 />
+                {passwordConfirmDialog}
             </div>
         </>
     );

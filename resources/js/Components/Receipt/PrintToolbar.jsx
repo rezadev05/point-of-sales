@@ -8,6 +8,8 @@ import {
     IconTruck,
     IconCheck,
     IconShare,
+    IconBluetooth,
+    IconDownload,
 } from "@tabler/icons-react";
 import Button from "@/Components/UI/Button";
 import toast from "react-hot-toast";
@@ -16,13 +18,18 @@ export default function PrintToolbar({
     transaction,
     printMode,
     setPrintMode,
-    onThermalPrint,
+    onBluetoothPrint,
+    bluetoothPrinting,
     showPaymentLink,
     showQris,
+    canDownloadQris = false,
+    bluetoothPaperSize = "80mm",
     canConfirmPayment,
     paymentMethodKey,
     paymentStatusKey,
     onOpenConfirm,
+    storeName = "",
+    storeWebsite = "",
 }) {
     return (
         <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -90,71 +97,20 @@ export default function PrintToolbar({
                     </Button>
                 </div>
 
-                <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={onThermalPrint}
-                    className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                >
-                    <IconPrinter size={18} />
-                    Thermal
-                </Button>
-
-                {showPaymentLink && (
-                    <a
-                        href={transaction.payment_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-primary-200 dark:border-primary-800 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950/50 transition-colors w-full sm:w-auto"
+                {onBluetoothPrint && printMode !== "shipping" && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={onBluetoothPrint}
+                        disabled={bluetoothPrinting}
+                        className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
                     >
-                        <IconExternalLink size={18} />
-                        Pembayaran
-                    </a>
+                        <IconBluetooth size={18} />
+                        {bluetoothPrinting
+                            ? "Mengirim…"
+                            : `Bluetooth ${printMode === "thermal58" ? "58mm" : printMode === "thermal80" ? "80mm" : bluetoothPaperSize}`}
+                    </Button>
                 )}
-
-                {showQris && (
-                    <div className="flex flex-col items-center gap-2 p-4 rounded-2xl border border-primary-200 dark:border-primary-800 bg-primary-50/60 dark:bg-primary-950/30 w-full sm:w-auto print:hidden">
-                        <img
-                            src={route("transactions.qr", transaction.invoice)}
-                            alt="QRIS"
-                            className="w-48 h-48 rounded-lg bg-white p-2"
-                        />
-                        <p className="text-xs font-semibold text-primary-700 dark:text-primary-300">
-                            Scan QRIS untuk membayar
-                        </p>
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
-                            Menunggu pembayaran…
-                        </span>
-                    </div>
-                )}
-
-                <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                        const url = route("portal.transaction", [transaction.invoice, { token: transaction.access_token }]);
-                        navigator.clipboard?.writeText(window.location.origin + "/" + url.replace(/^\/+/, ""));
-                        toast.success("Link invoice disalin");
-                    }}
-                    className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                >
-                    <IconShare size={18} />
-                    Share
-                </Button>
-
-                {paymentMethodKey === "bank_transfer" &&
-                    paymentStatusKey === "pending" &&
-                    canConfirmPayment && (
-                        <Button
-                            type="button"
-                            onClick={onOpenConfirm}
-                            className="px-4 py-2.5 !h-auto rounded-xl !bg-success-500 hover:!bg-success-600 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
-                        >
-                            <IconCheck size={18} />
-                            Konfirmasi Bayar
-                        </Button>
-                    )}
 
                 {printMode === "invoice" && (
                     <a
@@ -194,6 +150,90 @@ export default function PrintToolbar({
                         PDF Resi
                     </a>
                 )}
+
+                {showPaymentLink && (
+                    <a
+                        href={transaction.payment_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-primary-200 dark:border-primary-800 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950/50 transition-colors w-full sm:w-auto"
+                    >
+                        <IconExternalLink size={18} />
+                        Pembayaran
+                    </a>
+                )}
+
+                {showQris && (
+                    <div className="flex flex-col items-center gap-2 p-4 rounded-2xl border border-primary-200 dark:border-primary-800 bg-primary-50/60 dark:bg-primary-950/30 w-full sm:w-auto print:hidden">
+                        <img
+                            src={route("transactions.qr", transaction.invoice)}
+                            alt="QRIS"
+                            className="w-56 h-56 max-w-full rounded-lg bg-white p-2"
+                        />
+                        <p className="text-xs font-semibold text-primary-700 dark:text-primary-300">
+                            Scan QRIS untuk membayar
+                        </p>
+                        {canDownloadQris && (
+                            <a
+                                href={`${route("transactions.qr", transaction.invoice)}?download=1`}
+                                download={`qris-${transaction.invoice}.svg`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-primary-300 dark:border-primary-700 text-xs font-semibold text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"
+                            >
+                                <IconDownload size={14} />
+                                Unduh QR QRIS
+                            </a>
+                        )}
+                        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="w-2 h-2 rounded-full bg-warning-500 animate-pulse" />
+                            Menunggu pembayaran…
+                        </span>
+                    </div>
+                )}
+
+                {canDownloadQris && !showQris && (
+                    <a
+                        href={`${route("transactions.qr", transaction.invoice)}?download=1`}
+                        download={`qris-${transaction.invoice}.svg`}
+                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-primary-200 dark:border-primary-800 text-sm font-semibold text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950/50 transition-colors w-full sm:w-auto"
+                    >
+                        <IconDownload size={18} />
+                        Unduh QR QRIS
+                    </a>
+                )}
+
+                <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                        const url = route("portal.transaction", [transaction.invoice, { token: transaction.access_token }]);
+                        const link = window.location.origin + "/" + url.replace(/^\/+/, "");
+                        const text = [
+                            storeName ? `${storeName} — Invoice ${transaction.invoice}` : `Invoice ${transaction.invoice}`,
+                            storeWebsite || null,
+                            link,
+                        ].filter(Boolean).join("\n");
+                        navigator.clipboard?.writeText(text);
+                        toast.success("Link invoice disalin");
+                    }}
+                    className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
+                >
+                    <IconShare size={18} />
+                    Share
+                </Button>
+
+                {paymentMethodKey === "bank_transfer" &&
+                    paymentStatusKey === "pending" &&
+                    canConfirmPayment && (
+                        <Button
+                            type="button"
+                            onClick={onOpenConfirm}
+                            className="px-4 py-2.5 !h-auto rounded-xl !bg-success-500 hover:!bg-success-600 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
+                        >
+                            <IconCheck size={18} />
+                            Konfirmasi Bayar
+                        </Button>
+                    )}
+
             </div>
         </div>
     );

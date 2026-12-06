@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Apps\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RoleRequest;
 use App\Services\AuditLogService;
+use App\Support\CurrentPasswordConfirmation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Permission;
@@ -122,11 +123,14 @@ class RoleController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Role $role)
+    public function destroy(Request $request, Role $role)
     {
         if ($role->name === 'super-admin') {
             abort(403, 'Role super-admin tidak dapat dihapus.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
+
 
         $before = [
             'name' => $role->name,

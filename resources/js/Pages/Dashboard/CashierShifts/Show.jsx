@@ -19,6 +19,7 @@ import {
 } from "@tabler/icons-react";
 import { useAuthorization } from "@/Utils/authorization";
 import { formatCurrency, formatDateTime } from "@/Utils/format";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 
 export default function Show({ cashierShift, canForceClose = false }) {
     const { auth, errors } = usePage().props;
@@ -27,6 +28,7 @@ export default function Show({ cashierShift, canForceClose = false }) {
         cashierShift.actual_cash !== null ? String(cashierShift.actual_cash) : ""
     );
     const [closeNotes, setCloseNotes] = useState(cashierShift.close_notes || "");
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     const canCloseShift = useMemo(() => {
         if (cashierShift.status !== "open") return false;
@@ -54,10 +56,32 @@ export default function Show({ cashierShift, canForceClose = false }) {
     const handleCloseShift = (event) => {
         event.preventDefault();
 
-        router.post(route("cashier-shifts.close", cashierShift.id), {
+        const payload = {
             actual_cash: actualCashNumber,
             close_notes: closeNotes,
-        });
+        };
+        const isForceClose = cashierShift.user?.id !== auth?.user?.id;
+
+        // Menutup shift sendiri langsung; menutup paksa shift kasir lain
+        // dikonfirmasi lewat popup dialog password di halaman ini.
+        if (!isForceClose) {
+            router.post(route("cashier-shifts.close", cashierShift.id), payload);
+            return;
+        }
+
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.post(
+                    route("cashier-shifts.close", cashierShift.id),
+                    { ...payload, current_password: password },
+                    makeCallbacks()
+                ),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menutup paksa shift kasir lain ini.",
+                confirmLabel: "Konfirmasi & Tutup Shift",
+            }
+        );
     };
 
     return (
@@ -241,6 +265,7 @@ export default function Show({ cashierShift, canForceClose = false }) {
                     </div>
                 </div>
             </div>
+            {passwordConfirmDialog}
         </>
     );
 }

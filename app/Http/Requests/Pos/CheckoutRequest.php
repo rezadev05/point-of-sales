@@ -36,6 +36,10 @@ class CheckoutRequest extends FormRequest
             'tenders.*.amount' => ['required', 'integer', 'min:1'],
             'tenders.*.cash_received' => ['nullable', 'integer', 'min:0'],
             'tenders.*.bank_account_id' => ['nullable', 'integer', 'exists:bank_accounts,id'],
+            'fields' => ['nullable', 'array', 'max:50'],
+            'fields.*.id' => ['required', 'integer'],
+            'fields.*.mode' => ['required', 'in:nominal,percent'],
+            'fields.*.value' => ['nullable', 'numeric', 'min:0'],
             'client_uuid' => ['nullable', 'uuid'],
             'sync_fingerprint' => ['nullable', 'string', 'max:64'],
         ];

@@ -30,6 +30,7 @@ class OutletWizardTest extends TestCase
             'warehouse_name' => 'Gudang Malabar',
             'warehouse_code' => 'wh-mal',
             'is_sales_enabled' => true,
+            'current_password' => 'password',
         ]);
 
         $response->assertRedirect(route('settings.outlets.index'));
@@ -110,7 +111,7 @@ class OutletWizardTest extends TestCase
         app(CashierShiftService::class)->openShift($user, $user, 0, null, $warehouse->id);
 
         $response = $this->withSession($this->recentlyConfirmedSession())->actingAs($user)->put(route('settings.outlets.update', $outlet), [
-            'name' => 'Malabar', 'code' => 'MAL', 'is_active' => false, 'is_sales_enabled' => true,
+            'name' => 'Malabar', 'code' => 'MAL', 'is_active' => false, 'is_sales_enabled' => true, 'current_password' => 'password',
         ]);
 
         $response->assertSessionHas('error');

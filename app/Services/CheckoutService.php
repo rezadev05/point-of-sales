@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Events\TransactionCompleted;
 use App\Models\Cart;
+use App\Models\PaymentSetting;
 use App\Models\Product;
 use App\Models\ProductBatch;
 use App\Models\ProductWarehouse;
@@ -12,9 +13,9 @@ use App\Models\Transaction;
 use App\Models\TransactionTender;
 use App\Support\Checkout\CheckoutContext;
 use App\Support\Checkout\CheckoutResult;
+use App\Support\TransactionId;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CheckoutService
@@ -57,6 +58,7 @@ class CheckoutService
                     'shipping_cost' => $ctx->shippingCost,
                     'redeem_points' => $ctx->requestedRedeemPoints,
                     'voucher' => $ctx->voucher,
+                    'fields' => $ctx->fields,
                 ],
                 null,
                 $ctx->outlet,
@@ -83,9 +85,12 @@ class CheckoutService
             $paymentMethod = $ctx->useTenders
                 ? (count($tenders) > 1 ? 'split' : $tenders[0]['method'])
                 : ($ctx->isPayLater ? 'pay_later' : ($ctx->paymentGateway ?: 'cash'));
+            // QRIS Dinamis manual langsung lunas kayak kode lama (tanpa callback).
+            $isManualQris = $ctx->paymentGateway === PaymentSetting::GATEWAY_QRIS
+                && (PaymentSetting::forOutlet($ctx->outlet)?->isGatewayReady(PaymentSetting::GATEWAY_QRIS) ?? false);
             $paymentStatus = $ctx->useTenders
                 ? $this->tenderService->aggregateStatus($tenders)
-                : ($ctx->isCashPayment ? 'paid' : ($ctx->isPayLater ? 'unpaid' : 'pending'));
+                : (($ctx->isCashPayment || $isManualQris) ? 'paid' : ($ctx->isPayLater ? 'unpaid' : 'pending'));
             $tenderBankAccountId = $ctx->useTenders
                 ? (collect($tenders)->firstWhere('bank_account_id', '!==', null)['bank_account_id'] ?? null)
                 : ($ctx->paymentGateway === 'bank_transfer' ? $ctx->bankAccountId : null);
@@ -95,7 +100,7 @@ class CheckoutService
                 'cashier_shift_id' => $activeShift->id,
                 'warehouse_id' => $activeShift->warehouse_id,
                 'customer_id' => $ctx->customer?->id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => TransactionId::generate(),
                 'cash' => $ctx->useTenders ? $tenderCash : $ctx->cashAmount,
                 'change' => $ctx->useTenders ? $tenderChange : max(0, $ctx->cashAmount - $grandTotal),
                 'discount' => $appliedManualDiscount,
@@ -105,6 +110,8 @@ class CheckoutService
                 'customer_voucher_code' => data_get($checkoutPreview, 'voucher.code'),
                 'customer_voucher_name' => data_get($checkoutPreview, 'voucher.name'),
                 'shipping_cost' => $ctx->shippingCost,
+                'custom_reducing_total' => (int) data_get($checkoutPreview, 'summary.custom_reducing_total', 0),
+                'custom_additive_total' => (int) data_get($checkoutPreview, 'summary.custom_additive_total', 0),
                 'grand_total' => $grandTotal,
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentStatus,
@@ -121,6 +128,11 @@ class CheckoutService
 
             if ($ctx->useTenders) {
                 $transaction->tenders()->createMany($tenders);
+            }
+
+            $snapshots = data_get($checkoutPreview, 'custom_field_snapshots', []);
+            if ($snapshots) {
+                $transaction->adjustments()->createMany($snapshots);
             }
 
             $this->processCartItems($transaction, $carts, $pricingPreview, $ctx->outlet, $subtotalAfterPromo, $appliedManualDiscount, $activeShift->warehouse_id, $ctx->userId);

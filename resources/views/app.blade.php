@@ -72,13 +72,45 @@
     @endif
 
     <link rel="manifest" href="/manifest.json">
-    <link rel="icon" href="/favicon.ico" sizes="48x48">
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
-    <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
+    @php
+        // Favicon + title custom dari Pengaturan Umum (setting global
+        // `favicon` / `website_title`); kosong/tabel belum ada =
+        // favicon bawaan dan title "Dikasir".
+        $customFavicon = null;
+        $websiteTitle = 'Dikasir';
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
+                $customFavicon = \App\Models\Setting::get('favicon');
+                $websiteTitle = trim((string) (\App\Models\Setting::get('website_title') ?? '')) ?: 'Dikasir';
+            }
+        } catch (\Throwable $e) {
+            $customFavicon = null;
+            $websiteTitle = 'Dikasir';
+        }
+        $customFaviconUrl = $customFavicon
+            ? (str_starts_with($customFavicon, 'http') || str_starts_with($customFavicon, '/storage')
+                ? $customFavicon
+                : asset('storage/' . ltrim($customFavicon, '/')))
+            : null;
+        $customFaviconType = match (strtolower(pathinfo((string) $customFavicon, PATHINFO_EXTENSION))) {
+            'ico' => 'image/x-icon',
+            'png' => 'image/png',
+            'jpg', 'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            default => null,
+        };
+    @endphp
+    @if ($customFaviconUrl)
+        <link rel="icon" href="{{ $customFaviconUrl }}" @if ($customFaviconType) type="{{ $customFaviconType }}" @endif>
+    @else
+        <link rel="icon" href="/favicon.ico" sizes="48x48">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+        <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
+    @endif
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 
-    <title data-inertia>{{ config('app.name', 'Dikasir') }}</title>
+    <title data-inertia>{{ $websiteTitle }}</title>
 
     <!-- Fonts - Preconnect for performance -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

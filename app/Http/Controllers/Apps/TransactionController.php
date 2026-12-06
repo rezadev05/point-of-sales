@@ -29,10 +29,12 @@ use App\Services\OutletAccessService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\PriceListService;
 use App\Services\PricingService;
+use App\Services\ReceiptDisplayService;
 use App\Services\TransactionTenderService;
 use App\Services\UnitConversionService;
 use App\Support\CartLineSignature;
 use App\Support\Checkout\CheckoutContext;
+use App\Support\CurrentPasswordConfirmation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -129,6 +131,7 @@ class TransactionController extends Controller
                 'shipping_cost' => (int) ($validated['shipping_cost'] ?? 0),
                 'redeem_points' => (int) ($validated['redeem_points'] ?? 0),
                 'voucher' => $voucher,
+                'fields' => $validated['fields'] ?? null,
             ], null, $activeShift?->warehouse?->outlet),
         ]);
     }
@@ -525,7 +528,8 @@ class TransactionController extends Controller
             $paymentSetting = PaymentSetting::forOutlet($outlet);
 
             $gatewayReady = $paymentSetting && ($paymentGateway === 'qris'
-                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
+                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
+                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
                     || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
                 : $paymentSetting->isGatewayReady($paymentGateway));
 
@@ -561,6 +565,7 @@ class TransactionController extends Controller
             tenderInput: $tenderInput,
             outlet: $outlet,
             bankAccountId: $request->input('bank_account_id'),
+            fields: is_array($request->input('fields')) ? $request->input('fields') : null,
         );
 
         $result = $this->checkoutService->execute($context);
@@ -586,7 +591,8 @@ class TransactionController extends Controller
         if ($useTenders) {
             $gatewayTenders = $result->transaction->tenders()
                 ->whereIn('method', [TransactionTender::METHOD_MIDTRANS, TransactionTender::METHOD_XENDIT, TransactionTender::METHOD_QRIS])
-                ->where('payment_status', TransactionTender::STATUS_PENDING)
+                ->where(fn ($q) => $q->where('payment_status', TransactionTender::STATUS_PENDING)
+                    ->orWhere(fn ($q2) => $q2->where('method', TransactionTender::METHOD_QRIS)->whereNull('qr_string')))
                 ->get();
 
             try {
@@ -643,12 +649,17 @@ class TransactionController extends Controller
             'receivable',
             'bankAccount',
             'tenders',
+            'adjustments',
+            'warehouse.outlet',
         ]);
         abort_unless($transaction, 404);
         $this->ensureTransactionAccess($request, $transaction, 'print');
 
         return Inertia::render('Dashboard/Transactions/Print', [
             'transaction' => $transaction,
+            // Header dari outlet transaksi (bukan outlet aktif user).
+            'receiptSettings' => app(ReceiptDisplayService::class)
+                ->sharedForOutlet($transaction->warehouse?->outlet),
         ]);
     }
 
@@ -665,15 +676,33 @@ class TransactionController extends Controller
 
     public function qrisImage(Request $request, $invoice)
     {
-        $transaction = $this->transactionIndexQuery->findByInvoice($invoice);
+        $transaction = $this->transactionIndexQuery->findByInvoice($invoice, ['tenders']);
         abort_unless($transaction, 404);
         $this->ensureTransactionAccess($request, $transaction);
 
-        abort_unless(filled($transaction->qr_string), 404);
+        $qrisTender = $transaction->tenders->first(
+            fn ($tender) => $tender->method === 'qris' && filled($tender->qr_string)
+        );
+        $qrString = $transaction->qr_string ?: $qrisTender?->qr_string;
+        abort_unless(filled($qrString), 404);
 
-        $svg = QrCode::format('svg')->size(300)->margin(2)->generate($transaction->qr_string);
+        $headers = ['Content-Type' => 'image/svg+xml'];
 
-        return response($svg, 200, ['Content-Type' => 'image/svg+xml']);
+        if ($request->boolean('download')) {
+            // Unduh hanya untuk QRIS Dinamis (manual statis->dinamis):
+            // metode/tender qris tanpa payment_url gateway. QR dari
+            // Midtrans/Xendit selalu punya payment_url, jadi tidak diunduh.
+            $isQrisDinamis = ($transaction->payment_method === 'qris' || $qrisTender)
+                && blank($transaction->payment_url)
+                && blank($qrisTender?->payment_url);
+            abort_unless($isQrisDinamis, 404);
+
+            $headers['Content-Disposition'] = 'attachment; filename="qris-'.$transaction->invoice.'.svg"';
+        }
+
+        $svg = QrCode::format('svg')->size(600)->margin(2)->generate($qrString);
+
+        return response($svg, 200, $headers);
     }
 
     /**
@@ -722,6 +751,8 @@ class TransactionController extends Controller
                 ->back()
                 ->with('error', 'Status transaksi tidak dapat dikonfirmasi saat ini.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
 
         $beforeStatus = $transaction->payment_status?->value;
         $transaction->update([

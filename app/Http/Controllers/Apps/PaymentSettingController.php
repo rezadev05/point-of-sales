@@ -7,6 +7,7 @@ use App\Http\Requests\PaymentSetting\UpdatePaymentSettingRequest;
 use App\Models\PaymentSetting;
 use App\Queries\Settings\PaymentSettingQuery;
 use App\Services\AuditLogService;
+use App\Services\Payments\QrisGateway;
 use Inertia\Inertia;
 
 class PaymentSettingController extends Controller
@@ -56,6 +57,8 @@ class PaymentSettingController extends Controller
             'setting' => [
                 'default_gateway' => $setting->default_gateway,
                 'bank_transfer_enabled' => (bool) $setting->bank_transfer_enabled,
+                'qris_enabled' => (bool) $setting->qris_enabled,
+                'qris_string' => $setting->qris_string,
                 'midtrans_enabled' => (bool) $setting->midtrans_enabled,
                 'midtrans_client_key' => $setting->midtrans_client_key,
                 'midtrans_production' => (bool) $setting->midtrans_production,
@@ -67,6 +70,7 @@ class PaymentSettingController extends Controller
             'supportedGateways' => [
                 ['value' => 'cash', 'label' => 'Tunai'],
                 ['value' => PaymentSetting::GATEWAY_BANK_TRANSFER, 'label' => 'Transfer Bank'],
+                ['value' => PaymentSetting::GATEWAY_QRIS, 'label' => 'QRIS Dinamis'],
                 ['value' => PaymentSetting::GATEWAY_MIDTRANS, 'label' => 'Midtrans'],
                 ['value' => PaymentSetting::GATEWAY_XENDIT, 'label' => 'Xendit'],
             ],
@@ -75,6 +79,12 @@ class PaymentSettingController extends Controller
                 'xendit' => $xenditWebhookUrl,
             ],
             'webhookWarnings' => $webhookWarnings,
+            // Flash sukses/gagal dikirim eksplisit agar toast hasil
+            // simpan konfigurasi selalu sampai ke halaman ini.
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 
@@ -85,19 +95,30 @@ class PaymentSettingController extends Controller
 
         $data = $request->validated();
 
+        $qrisEnabled = (bool) ($data['qris_enabled'] ?? false);
+        $qrisString = isset($data['qris_string']) ? trim((string) $data['qris_string']) : $setting->qris_string;
+        $qrisChanged = $qrisEnabled !== (bool) $setting->qris_enabled
+            || ($qrisString ?: null) !== ($setting->qris_string ?: null);
+        if ($qrisChanged && ! $request->user()->can('settings-qris-update')) {
+            abort(403, 'Perubahan QRIS Dinamis memerlukan permission settings-qris-update.');
+        }
+        if ($qrisEnabled && ($qrisError = QrisGateway::validateStaticString($qrisString))) {
+            return back()->withErrors(['qris_string' => $qrisError])->withInput();
+        }
+
         $midtransEnabled = (bool) ($data['midtrans_enabled'] ?? false);
         $xenditEnabled = (bool) ($data['xendit_enabled'] ?? false);
         $resolvedMidtransServerKey = $setting->secretManagedByEnvironment('midtrans_server_key')
             ? $setting->resolvedSecret('midtrans_server_key')
-            : ($data['midtrans_server_key'] ?: $setting->getAttributeValue('midtrans_server_key'));
+            : (($data['midtrans_server_key'] ?? null) ?: $setting->getAttributeValue('midtrans_server_key'));
         $resolvedXenditSecretKey = $setting->secretManagedByEnvironment('xendit_secret_key')
             ? $setting->resolvedSecret('xendit_secret_key')
-            : ($data['xendit_secret_key'] ?: $setting->getAttributeValue('xendit_secret_key'));
+            : (($data['xendit_secret_key'] ?? null) ?: $setting->getAttributeValue('xendit_secret_key'));
         $resolvedXenditCallbackToken = $setting->secretManagedByEnvironment('xendit_callback_token')
             ? $setting->resolvedSecret('xendit_callback_token')
-            : ($data['xendit_callback_token'] ?: $setting->getAttributeValue('xendit_callback_token'));
+            : (($data['xendit_callback_token'] ?? null) ?: $setting->getAttributeValue('xendit_callback_token'));
 
-        if ($midtransEnabled && (blank($resolvedMidtransServerKey) || empty($data['midtrans_client_key']))) {
+        if ($midtransEnabled && (blank($resolvedMidtransServerKey) || empty($data['midtrans_client_key'] ?? null))) {
             return back()->withErrors([
                 'midtrans_server_key' => 'Server key dan Client key Midtrans wajib diisi saat mengaktifkan Midtrans.',
             ])->withInput();
@@ -117,7 +138,8 @@ class PaymentSettingController extends Controller
 
         if (
             $data['default_gateway'] !== 'cash'
-            && ! (($data['default_gateway'] === PaymentSetting::GATEWAY_MIDTRANS && $midtransEnabled)
+            && ! (($data['default_gateway'] === PaymentSetting::GATEWAY_QRIS && $qrisEnabled)
+                || ($data['default_gateway'] === PaymentSetting::GATEWAY_MIDTRANS && $midtransEnabled)
                 || ($data['default_gateway'] === PaymentSetting::GATEWAY_XENDIT && $xenditEnabled))
         ) {
             return back()->withErrors([
@@ -128,20 +150,22 @@ class PaymentSettingController extends Controller
         $setting->update([
             'default_gateway' => $data['default_gateway'],
             'bank_transfer_enabled' => (bool) ($data['bank_transfer_enabled'] ?? false),
+            'qris_enabled' => $qrisEnabled,
+            'qris_string' => $qrisString ?: null,
             'midtrans_enabled' => $midtransEnabled,
             'midtrans_server_key' => $setting->secretManagedByEnvironment('midtrans_server_key')
                 ? $setting->getRawOriginal('midtrans_server_key')
-                : ($data['midtrans_server_key'] ?: $setting->getAttributeValue('midtrans_server_key')),
-            'midtrans_client_key' => $data['midtrans_client_key'],
+                : (($data['midtrans_server_key'] ?? null) ?: $setting->getAttributeValue('midtrans_server_key')),
+            'midtrans_client_key' => $data['midtrans_client_key'] ?? $setting->getAttributeValue('midtrans_client_key'),
             'midtrans_production' => (bool) ($data['midtrans_production'] ?? false),
             'xendit_enabled' => $xenditEnabled,
             'xendit_secret_key' => $setting->secretManagedByEnvironment('xendit_secret_key')
                 ? $setting->getRawOriginal('xendit_secret_key')
-                : ($data['xendit_secret_key'] ?: $setting->getAttributeValue('xendit_secret_key')),
-            'xendit_public_key' => $data['xendit_public_key'],
+                : (($data['xendit_secret_key'] ?? null) ?: $setting->getAttributeValue('xendit_secret_key')),
+            'xendit_public_key' => $data['xendit_public_key'] ?? $setting->getAttributeValue('xendit_public_key'),
             'xendit_callback_token' => $setting->secretManagedByEnvironment('xendit_callback_token')
                 ? $setting->getRawOriginal('xendit_callback_token')
-                : ($data['xendit_callback_token'] ?: $setting->getAttributeValue('xendit_callback_token')),
+                : (($data['xendit_callback_token'] ?? null) ?: $setting->getAttributeValue('xendit_callback_token')),
             'xendit_production' => (bool) ($data['xendit_production'] ?? false),
         ]);
 
@@ -153,6 +177,7 @@ class PaymentSettingController extends Controller
             before: [
                 'default_gateway' => $beforeState->default_gateway,
                 'bank_transfer_enabled' => (bool) $beforeState->bank_transfer_enabled,
+                'qris_enabled' => (bool) $beforeState->qris_enabled,
                 'midtrans_enabled' => (bool) $beforeState->midtrans_enabled,
                 'midtrans_production' => (bool) $beforeState->midtrans_production,
                 'xendit_enabled' => (bool) $beforeState->xendit_enabled,
@@ -166,6 +191,7 @@ class PaymentSettingController extends Controller
             after: [
                 'default_gateway' => $setting->default_gateway,
                 'bank_transfer_enabled' => (bool) $setting->bank_transfer_enabled,
+                'qris_enabled' => (bool) $setting->qris_enabled,
                 'midtrans_enabled' => (bool) $setting->midtrans_enabled,
                 'midtrans_production' => (bool) $setting->midtrans_production,
                 'xendit_enabled' => (bool) $setting->xendit_enabled,

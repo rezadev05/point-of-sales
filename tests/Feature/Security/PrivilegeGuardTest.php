@@ -47,7 +47,7 @@ class PrivilegeGuardTest extends TestCase
 
         $response = $this->actingAs($admin)
             ->withSession($this->recentlyConfirmedSession())
-            ->delete(route('users.destroy', $admin->id));
+            ->delete(route('users.destroy', $admin->id), ['current_password' => 'password']);
 
         $response->assertRedirect();
         $response->assertSessionHas('error');
@@ -62,7 +62,7 @@ class PrivilegeGuardTest extends TestCase
 
         $response = $this->actingAs($admin)
             ->withSession($this->recentlyConfirmedSession())
-            ->delete(route('users.destroy', $superAdmin->id));
+            ->delete(route('users.destroy', $superAdmin->id), ['current_password' => 'password']);
 
         $response->assertRedirect();
         $response->assertSessionHas('error');
@@ -79,7 +79,7 @@ class PrivilegeGuardTest extends TestCase
 
         $this->actingAs($admin)
             ->withSession($this->recentlyConfirmedSession())
-            ->delete(route('users.destroy', $target->id))
+            ->delete(route('users.destroy', $target->id), ['current_password' => 'password'])
             ->assertRedirect();
 
         $this->assertDatabaseMissing('users', ['id' => $target->id]);
@@ -95,6 +95,7 @@ class PrivilegeGuardTest extends TestCase
             ->put(route('roles.update', $role->id), [
                 'name' => 'super-admin',
                 'selectedPermission' => [],
+                'current_password' => 'password',
             ])
             ->assertForbidden();
     }

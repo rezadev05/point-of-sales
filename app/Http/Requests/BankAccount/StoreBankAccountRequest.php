@@ -2,10 +2,13 @@
 
 namespace App\Http\Requests\BankAccount;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreBankAccountRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         return true;
@@ -26,6 +29,12 @@ class StoreBankAccountRequest extends FormRequest
             'account_name' => ['required', 'string', 'max:100'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg', 'max:1024'],
             'is_active' => ['nullable', 'boolean'],
+            ...$this->currentPasswordRules(['settings.bank-accounts.store']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

@@ -3,7 +3,7 @@ import { router } from "@inertiajs/react";
 import toast from "react-hot-toast";
 import { formatCurrency } from "@/Utils/format";
 import { queueTransaction } from "@/Utils/offlineDb";
-import { quickCashAmounts as buildQuickCashAmounts } from "../posMath";
+import { normalizeQuickCashNominals } from "../posMath";
 
 const emptyTender = {
     method: "",
@@ -25,12 +25,15 @@ export default function usePosCheckout({
     setShippingInput,
     selectedVoucherId,
     setSelectedVoucherId,
+    fieldsPayload = [],
+    setFieldInputs,
     defaultPaymentGateway,
     paymentGateways,
     offlineScopeKey,
     refreshPendingCount,
     initialPricingPreview,
     setActivePricingPreview,
+    quickCashNominals: adminQuickCashNominals = [],
 }) {
     const [cashInput, setCashInput] = useState("");
     const [orderType, setOrderType] = useState("in_store");
@@ -75,16 +78,12 @@ export default function usePosCheckout({
         () => (isCashPayment ? Math.max(0, Number(cashInput) || 0) : payable),
         [cashInput, isCashPayment, payable]
     );
-    const quickCashAmounts = useMemo(
-        () => buildQuickCashAmounts(payable),
-        [payable]
+    // Nominal cepat hanya dari admin; tidak diturunkan dari total dan
+    // uang pas tidak terisi otomatis (hanya lewat tombol "Uang Pas").
+    const quickCashNominals = useMemo(
+        () => normalizeQuickCashNominals(adminQuickCashNominals),
+        [adminQuickCashNominals]
     );
-
-    useEffect(() => {
-        if (!isCashPayment && payable >= 0) {
-            setCashInput(String(payable));
-        }
-    }, [isCashPayment, payable]);
 
     const activeSplitTenders = useMemo(
         () => splitTenders.filter((t) => t.method && Number(t.amount) > 0),
@@ -205,6 +204,7 @@ export default function usePosCheckout({
                 redeem_points: Number(redeemPointsInput || 0),
                 customer_voucher_id: selectedVoucherId || null,
                 shipping_cost: shipping,
+                fields: fieldsPayload,
                 grand_total: payable,
                 cash: isCashPayment ? cash : payable,
                 payment_method: payLater
@@ -243,6 +243,7 @@ export default function usePosCheckout({
                 redeem_points: Number(redeemPointsInput || 0),
                 customer_voucher_id: selectedVoucherId || null,
                 shipping_cost: shipping,
+                fields: fieldsPayload,
                 grand_total: payable,
                 cash: isCashPayment ? cash : payable,
                 change: isCashPayment ? Math.max(cash - payable, 0) : 0,
@@ -285,6 +286,7 @@ export default function usePosCheckout({
                     setSelectedBankAccount(null);
                     resetSplitTenders();
                     setSelectedVoucherId("");
+                    setFieldInputs?.({});
                     setPaymentMethod(defaultPaymentGateway ?? "cash");
                     setPayLater(false);
                     setDueDate("");
@@ -317,6 +319,8 @@ export default function usePosCheckout({
         discount,
         redeemPointsInput,
         selectedVoucherId,
+        fieldsPayload,
+        setFieldInputs,
         shipping,
         offlineScopeKey,
         refreshPendingCount,
@@ -407,7 +411,7 @@ export default function usePosCheckout({
         isCashPayment,
         isDelivery,
         cash,
-        quickCashAmounts,
+        quickCashNominals,
         handleOrderTypeChange,
         handleSubmitTransaction,
         handleSendToTable,

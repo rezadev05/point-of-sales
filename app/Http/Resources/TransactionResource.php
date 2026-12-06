@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Timezone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -28,6 +29,8 @@ class TransactionResource extends JsonResource
             'subtotal' => (float) $this->subtotal,
             'discount' => (float) $this->discount,
             'shipping_cost' => (float) $this->shipping_cost,
+            'custom_reducing_total' => (float) ($this->custom_reducing_total ?? 0),
+            'custom_additive_total' => (float) ($this->custom_additive_total ?? 0),
             'tax_rate' => (float) $this->tax_rate,
             'tax_total' => (float) $this->tax_total,
             'loyalty_discount_total' => (float) $this->loyalty_discount_total,
@@ -41,8 +44,22 @@ class TransactionResource extends JsonResource
             'payment_url' => $this->payment_url,
             'qr_string' => $this->qr_string,
             'tenders' => $this->whenLoaded('tenders', fn () => TransactionTenderResource::collection($this->tenders)),
+            'adjustments' => $this->whenLoaded('adjustments', fn () => $this->adjustments->map(fn ($a) => [
+                'id' => $a->id,
+                'field_name' => $a->field_name,
+                'field_type' => $a->field_type,
+                'value_mode' => $a->value_mode,
+                'input_value' => (float) $a->input_value,
+                'amount' => (float) $a->amount,
+                'sort_order' => (int) $a->sort_order,
+                'legacy_key' => $a->legacy_key,
+            ])),
             'discount_approval_status' => $this->discount_approval_status,
             'created_at' => optional($this->created_at)->toISOString(),
+            // Waktu tampilan di zona terpilih admin; created_at ISO
+            // di atas tetap instant asli untuk klien API.
+            'timezone' => Timezone::current(),
+            'created_at_local' => Timezone::format($this->created_at, 'Y-m-d H:i:s'),
             'details' => $this->whenLoaded('details', fn () => $this->details->map(fn ($d) => [
                 'id' => $d->id,
                 'product_id' => $d->product_id,

@@ -1,6 +1,6 @@
 @php
     $formatPrice = fn($v) => 'Rp ' . number_format($v ?? 0, 0, ',', '.');
-    $formatDate = fn($v) => \Carbon\Carbon::parse($v)->format('d M Y');
+    $formatDate = fn($v) => \Carbon\Carbon::parse($v)->setTimezone($timezone ?? 'Asia/Jakarta')->format('d M Y');
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -168,9 +168,7 @@
                     <div class="text-small text-muted" style="margin-top: 3pt;font-size: 7pt;">{{ Str::limit($store['address'], 60) }}
                     </div>
                     <div class="text-small text-muted" style="margin-top: 2pt;letter-spacing: 0.7pt;">
-                        {{ $store['phone'] }}@if ($store['phone'] && $store['email'])
-                            |
-                        @endif{{ $store['email'] }}
+                        {{ collect([$store['phone'] ?: null, $store['email'] ?: null, $store['website'] ?? null])->filter()->implode(' | ') }}
                     </div>
                 </td>
                 <td width="180pt" style="text-align: right; vertical-align: top;">
@@ -241,7 +239,7 @@
                 <tr>
                     <td class="text-muted" style="vertical-align: bottom; padding-bottom: 2pt;line-height: 1.5;">
                         Admin: <strong>{{ $transaction->cashier->name ?? '-' }}</strong><br>
-                        Dicetak: {{ now()->format('d/m/Y H:i') }}
+                        Dicetak: {{ now($timezone ?? 'Asia/Jakarta')->format('d/m/Y H:i') }}
                     </td>
 
                     <td style="text-align: right; width: 150pt;">

@@ -6,7 +6,7 @@ import {
 } from "@tabler/icons-react";
 import { formatCurrency, formatDate } from "@/Utils/format";
 
-export default function ShippingLabel({ transaction, store = {} }) {
+export default function ShippingLabel({ transaction, store = {}, timezone = "Asia/Jakarta" }) {
     const SimpleBarcode = ({ value }) => {
         const bars = (value || "").split("").map((char, idx) => {
             const weight = (char.charCodeAt(0) + idx * 17) % 4;
@@ -88,16 +88,27 @@ export default function ShippingLabel({ transaction, store = {} }) {
                             </div>
                             <div className="min-w-0">
                                 <h2 className="text-xl font-bold text-slate-900 leading-tight truncate">{storeName}</h2>
-                                <p className="text-xs text-slate-500 flex items-center gap-1 mt-1">
-                                    <IconPhone size={14} /> {store.phone || "-"}
-                                </p>
+                                {store.address && (
+                                    <p className="text-xs text-slate-500 mt-1">{store.address}</p>
+                                )}
+                                {(store.phone || store.email || store.website) && (
+                                    <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1">
+                                        {store.phone && (
+                                            <span className="inline-flex items-center gap-1">
+                                                <IconPhone size={14} /> {store.phone}
+                                            </span>
+                                        )}
+                                        {store.email && <span>{store.email}</span>}
+                                        {store.website && <span>{store.website}</span>}
+                                    </p>
+                                )}
                             </div>
                         </div>
 
                         <div className="text-right border-l pl-4 border-slate-200">
                             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">No. Invoice</span>
                             <p className="text-xl font-black text-primary-600 tabular-nums">{transaction?.invoice}</p>
-                            <p className="text-xs text-slate-500 font-medium">{formatDate(transaction?.created_at)}</p>
+                            <p className="text-xs text-slate-500 font-medium">{formatDate(transaction?.created_at, { timeZone: timezone })}</p>
                         </div>
                     </div>
 
@@ -148,7 +159,7 @@ export default function ShippingLabel({ transaction, store = {} }) {
                 {/* Footer Barcode */}
                 <div className="flex justify-between items-end mt-4 pt-4 border-t-2 border-slate-100">
                     <div className="text-[10px] text-slate-400 font-medium italic">
-                        Dicetak pada: {new Date().toLocaleString('id-ID')}
+                        Dicetak pada: {new Date().toLocaleString('id-ID', { timeZone: timezone })}
                     </div>
                     <div className="flex flex-col items-end">
                         <SimpleBarcode value={transaction?.invoice} />

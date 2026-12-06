@@ -103,6 +103,7 @@ class DineBillController extends Controller
             tenderInput: $tenders,
             bankAccountId: $validated['bank_account_id'] ?? null,
             note: $validated['note'] ?? null,
+            fields: $validated['fields'] ?? null,
         );
 
         $result = $this->settlements->settle($dineBill, $context);

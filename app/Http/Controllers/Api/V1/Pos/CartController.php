@@ -53,6 +53,7 @@ class CartController extends Controller
             'manual_discount' => (int) $request->integer('discount', 0),
             'shipping_cost' => (int) $request->integer('shipping_cost', 0),
             'redeem_points' => (int) $request->integer('redeem_points', 0),
+            'fields' => is_array($request->input('fields')) ? $request->input('fields') : null,
         ], null, $outlet);
 
         return $this->ok([
@@ -64,6 +65,8 @@ class CartController extends Controller
                 'voucher_discount' => (float) data_get($checkout, 'summary.voucher_discount_total', 0),
                 'loyalty_discount' => (float) data_get($checkout, 'summary.loyalty_discount_total', 0),
                 'manual_discount' => (float) data_get($checkout, 'summary.manual_discount_total', 0),
+                'custom_reducing_total' => (float) data_get($checkout, 'summary.custom_reducing_total', 0),
+                'custom_additive_total' => (float) data_get($checkout, 'summary.custom_additive_total', 0),
                 'shipping_cost' => (float) $request->integer('shipping_cost', 0),
                 'tax_rate' => (float) data_get($checkout, 'summary.tax_rate', 0),
                 'tax_total' => (float) data_get($checkout, 'summary.tax_total', 0),
@@ -71,6 +74,8 @@ class CartController extends Controller
                 'points_earned' => (int) data_get($checkout, 'summary.points_earned', 0),
                 'available_points' => (int) data_get($checkout, 'customer.available_points', 0),
             ],
+            'transaction_fields' => data_get($checkout, 'transaction_fields', []),
+            'custom_fields' => data_get($checkout, 'custom_fields', []),
         ]);
     }
 

@@ -2,12 +2,15 @@
 
 namespace App\Http\Requests\BankAccount;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use App\Models\BankAccount;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
 
 class UpdateBankAccountRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         $bankAccount = $this->route('bankAccount') ?? $this->route('bank_account');
@@ -41,6 +44,12 @@ class UpdateBankAccountRequest extends FormRequest
             'account_name' => ['required', 'string', 'max:100'],
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg', 'max:1024'],
             'is_active' => ['nullable', 'boolean'],
+            ...$this->currentPasswordRules(['settings.bank-accounts.update']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

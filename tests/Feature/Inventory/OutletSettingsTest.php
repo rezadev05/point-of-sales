@@ -67,7 +67,7 @@ class OutletSettingsTest extends TestCase
 
         $text = app(ThermalPrintService::class)->generateReceiptText($transaction);
 
-        $this->assertStringContainsString('CAFE MALABAR', $text);
+        $this->assertStringContainsString('MALABAR', $text);
         $this->assertStringNotContainsString('CAFE PUSAT', $text);
     }
 

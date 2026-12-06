@@ -1,3 +1,5 @@
+import { usePage } from "@inertiajs/react";
+
 const MARK_SYMBOL =
     "M36 64A28 28 0 0 1 64 36H192A28 28 0 0 1 220 64V214L197 196L174 214L151 196L128 214L105 196L82 214L59 196L36 214ZM78.81 129.19L111.42 161.77L112.76 162.8L113.48 163.25L114.99 164L116.59 164.54L117.41 164.74L119.08 164.97L119.92 165L120.77 164.98L122.44 164.77L124.08 164.34L124.87 164.05L126.39 163.32L127.11 162.88L128.46 161.87L129.08 161.3L130.21 160.05L182.21 94.05L161.79 77.95L118.84 132.46L97.19 110.81L78.81 129.19Z";
 
@@ -47,8 +49,36 @@ const TONES = {
     },
 };
 
+/**
+ * Logo web custom dari Pengaturan Umum (shared props appSettings.webLogo,
+ * sudah fallback ke logo toko di backend). Null = logo bawaan Dikasir.
+ * Dipakai semua tempat BrandLogo/BrandMark: sidebar, header, login, POS.
+ */
+function useWebLogo() {
+    const { appSettings, storeProfile } = usePage().props;
+
+    return {
+        src: appSettings?.webLogo || null,
+        alt: storeProfile?.name || "Logo",
+    };
+}
+
 export function BrandMark({ size = 32, tone = "brand", className = "" }) {
     const colors = TONES[tone] ?? TONES.brand;
+    const webLogo = useWebLogo();
+
+    if (webLogo.src) {
+        return (
+            <img
+                src={webLogo.src}
+                alt={webLogo.alt}
+                width={size}
+                height={size}
+                className={`object-contain ${className}`}
+                style={{ width: size, height: size }}
+            />
+        );
+    }
 
     return (
         <svg
@@ -68,6 +98,19 @@ export function BrandMark({ size = 32, tone = "brand", className = "" }) {
 export function BrandLogo({ height = 44, tone = "brand", className = "" }) {
     const colors = TONES[tone] ?? TONES.brand;
     const width = Math.round((height * 664) / 256);
+    const webLogo = useWebLogo();
+
+    if (webLogo.src) {
+        return (
+            <img
+                src={webLogo.src}
+                alt={webLogo.alt}
+                height={height}
+                className={`object-contain ${className}`}
+                style={{ height, maxWidth: width * 1.5 }}
+            />
+        );
+    }
 
     return (
         <svg

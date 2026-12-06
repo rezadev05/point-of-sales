@@ -70,7 +70,7 @@ export default function PosPaymentSection({
                 cash={checkout.cash}
                 cashInput={checkout.cashInput}
                 setCashInput={checkout.setCashInput}
-                quickCashAmounts={checkout.quickCashAmounts}
+                quickCashNominals={checkout.quickCashNominals}
             />
 
             <PosPricingAdjustments
@@ -81,6 +81,9 @@ export default function PosPaymentSection({
                 setRedeemPointsInput={pricing.setRedeemPointsInput}
                 selectedVoucherId={pricing.selectedVoucherId}
                 setSelectedVoucherId={pricing.setSelectedVoucherId}
+                transactionFields={pricing.transactionFields}
+                fieldInputs={pricing.fieldInputs}
+                setFieldInput={pricing.setFieldInput}
             />
         </div>
     );

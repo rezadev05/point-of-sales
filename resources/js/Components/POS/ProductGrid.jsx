@@ -52,7 +52,7 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
                     onAddToCart(product, selectedUnit);
                 }}
                 disabled={!hasStock || isAdding}
-                className={`w-full rounded-none p-0 text-left hover:bg-transparent ${
+                className={`block h-auto w-full shrink-0 rounded-none p-0 text-left hover:bg-transparent ${
                     hasStock ? "cursor-pointer" : "cursor-not-allowed"
                 }`}
             >
@@ -61,7 +61,7 @@ function ProductCard({ product, onAddToCart, onSelectModifiers, isAdding }) {
                 <img
                     src={getProductImageUrl(product.image)}
                     alt={product.title}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="block h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     loading="lazy"
                     onError={(event) => {
                         event.currentTarget.onerror = null;

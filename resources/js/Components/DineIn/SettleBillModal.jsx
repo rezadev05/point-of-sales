@@ -18,6 +18,7 @@ export default function SettleBillModal({
     customers = [],
     paymentGateways = [],
     bankAccounts = [],
+    transactionFields = [],
     defaultPaymentGateway = "cash",
     onClose,
 }) {
@@ -35,6 +36,7 @@ export default function SettleBillModal({
         { method: "cash", amount: "", cash_received: "", bank_account_id: "" },
         { method: "bank_transfer", amount: "", cash_received: "", bank_account_id: "" },
     ]);
+    const [fieldInputs, setFieldInputs] = useState({});
     const [numpadOpen, setNumpadOpen] = useState(false);
     const [submitting, setSubmitting] = useState(false);
 
@@ -43,7 +45,44 @@ export default function SettleBillModal({
     const subtotal = Number(bill?.subtotal ?? 0);
     const manualDiscount = Math.max(0, Number(discount || 0));
     const pointsDiscount = Math.max(0, Number(redeemPoints || 0)) * 100;
-    const estimatedTotal = Math.max(0, subtotal - manualDiscount - pointsDiscount);
+    const setFieldInput = (fieldId, patch) =>
+        setFieldInputs((prev) => ({
+            ...prev,
+            [fieldId]: { mode: "nominal", value: "", ...(prev[fieldId] ?? {}), ...patch },
+        }));
+    const fieldsPayload = transactionFields
+        .map((field) => {
+            const input = fieldInputs[field.id] ?? {};
+            return {
+                id: field.id,
+                mode: input.mode ?? field.default_mode ?? "nominal",
+                value: Number(input.value) || 0,
+            };
+        })
+        .filter((field) => field.value > 0);
+    // Estimasi mengikuti urutan server: pengurang berurutan, lalu penambah
+    // (persen penambah dari sisa setelah pengurang). Pajak otomatis tidak
+    // masuk estimasi, sama seperti sebelumnya; total final dari server.
+    const afterExisting = Math.max(0, subtotal - manualDiscount - pointsDiscount);
+    let remaining = afterExisting;
+    for (const field of transactionFields.filter((f) => f.type === "subtract")) {
+        const entry = fieldsPayload.find((f) => f.id === field.id);
+        if (!entry) continue;
+        const amount = entry.mode === "percent"
+            ? Math.floor((remaining * entry.value) / 100)
+            : Math.floor(entry.value);
+        remaining -= Math.min(amount, remaining);
+    }
+    const additiveBase = remaining;
+    let additiveTotal = 0;
+    for (const field of transactionFields.filter((f) => f.type === "add")) {
+        const entry = fieldsPayload.find((f) => f.id === field.id);
+        if (!entry) continue;
+        additiveTotal += entry.mode === "percent"
+            ? Math.floor((additiveBase * entry.value) / 100)
+            : Math.floor(entry.value);
+    }
+    const estimatedTotal = Math.max(0, remaining + additiveTotal);
     const cashValue = Number(cash || 0);
     const change = Math.max(0, cashValue - estimatedTotal);
     const activeTenders = tenders.filter((tender) => tender.method && Number(tender.amount) > 0);
@@ -82,6 +121,7 @@ export default function SettleBillModal({
                 customer_id: customerId || null,
                 customer_voucher_id: voucherId || null,
                 discount: manualDiscount,
+                fields: fieldsPayload,
                 redeem_points: Number(redeemPoints || 0),
                 pay_later: payLater,
                 due_date: payLater ? dueDate : null,
@@ -184,6 +224,51 @@ export default function SettleBillModal({
                             onChange={(event) => setDiscount(event.target.value)}
                         />
                     </Field>
+
+                    {transactionFields.map((field) => {
+                        const input = fieldInputs[field.id] ?? {};
+                        const mode = input.mode ?? field.default_mode ?? "nominal";
+                        return (
+                            <Field
+                                key={field.id}
+                                label={`${field.name} (${field.type === "add" ? "+" : "-"})`}
+                            >
+                                <div className="flex gap-2">
+                                    <Input
+                                        type="text"
+                                        inputMode="decimal"
+                                        value={input.value ?? ""}
+                                        onChange={(event) =>
+                                            setFieldInput(field.id, {
+                                                mode,
+                                                value: event.target.value.replace(/[^\d.]/g, ""),
+                                            })
+                                        }
+                                        placeholder="0"
+                                    />
+                                    {field.value_mode === "both" ? (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            onClick={() =>
+                                                setFieldInput(field.id, {
+                                                    mode: mode === "nominal" ? "percent" : "nominal",
+                                                })
+                                            }
+                                            className="h-10 shrink-0 rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-sm font-semibold"
+                                            aria-label={`Mode ${field.name}`}
+                                        >
+                                            {mode === "nominal" ? "Rp" : "%"}
+                                        </Button>
+                                    ) : (
+                                        <span className="flex h-10 shrink-0 items-center rounded-xl border border-slate-200 dark:border-slate-700 px-3 text-sm font-semibold text-slate-500">
+                                            {field.value_mode === "percent" ? "%" : "Rp"}
+                                        </span>
+                                    )}
+                                </div>
+                            </Field>
+                        );
+                    })}
 
                     <label className="flex items-center gap-2 text-sm">
                         <Checkbox

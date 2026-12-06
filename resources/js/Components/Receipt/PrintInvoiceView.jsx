@@ -43,6 +43,7 @@ export default function PrintInvoiceView({
     paymentMethodLabel,
     paymentMethodKey,
     tenderLabels,
+    timezone = "Asia/Jakarta",
 }) {
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xl print:shadow-none print:border-slate-300">
@@ -105,7 +106,7 @@ export default function PrintInvoiceView({
                                 {transaction.invoice}
                             </p>
                             <p className="text-xs sm:text-sm opacity-80 print:opacity-100 mt-1">
-                                {`${formatDate(transaction.created_at)}, ${formatTime(transaction.created_at)}`}
+                                {`${formatDate(transaction.created_at, { timeZone: timezone })}, ${formatTime(transaction.created_at, { timeZone: timezone })}`}
                             </p>
                         </div>
                     </div>
@@ -343,6 +344,15 @@ export default function PrintInvoiceView({
                             {formatCurrency(transaction.discount)}
                         </span>
                     </div>
+                    {(transaction.adjustments ?? []).map((adjustment) => (
+                        <div key={adjustment.id} className="flex justify-between text-slate-600 dark:text-slate-400">
+                            <span>{adjustment.field_name}</span>
+                            <span>
+                                {adjustment.field_type === "subtract" ? "-" : "+"}{" "}
+                                {formatCurrency(adjustment.amount)}
+                            </span>
+                        </div>
+                    ))}
                     {transaction.shipping_cost > 0 && (
                         <div className="flex justify-between text-slate-600 dark:text-slate-400">
                             <span>Ongkos Kirim</span>

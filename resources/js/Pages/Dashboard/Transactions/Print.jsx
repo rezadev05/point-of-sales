@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Head, router, usePage } from "@inertiajs/react";
 import ThermalReceipt, {
     ThermalReceipt58mm,
@@ -8,7 +8,9 @@ import PrintToolbar from "@/Components/Receipt/PrintToolbar";
 import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
 import { useAuthorization } from "@/Utils/authorization";
-import { hasCachedPrinter, kickDrawer, printReceipt } from "@/Utils/escpos";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
+import { buildReceiptBytes, drawerKickBytes } from "@/Utils/escpos";
+import { printViaBluetooth } from "@/Utils/bluetoothPrinter";
 import toast from "react-hot-toast";
 import {
     formatCurrency,
@@ -16,8 +18,25 @@ import {
     formatTime,
 } from "@/Utils/format";
 
+// Auto print Bluetooth hanya untuk transaksi yang BARU selesai: halaman
+// invoice yang dibuka/dibuka kembali (dari riwayat, reload, dsb.) tidak
+// boleh mencari printer. Karena checkout tidak mengirim flag khusus,
+// kebaruan dinilai dari umur transaksi saat halaman pertama dibuka dan
+// ditandai sekali pakai di sessionStorage per transaksi, sehingga reload
+// tidak memicu lagi. Di luar itu Bluetooth hanya lewat klik tombol.
+const AUTO_PRINT_MAX_AGE_MS = 2 * 60 * 1000;
+const autoPrintStorageKey = (id) => `pos-auto-bluetooth-printed:${id}`;
+
+const TENDER_LABELS = {
+    cash: "Tunai",
+    bank_transfer: "Transfer Bank",
+    midtrans: "Midtrans",
+    xendit: "Xendit",
+    qris: "QRIS",
+};
+
 export default function Print({ transaction }) {
-    const { storeProfile, printerSettings } = usePage().props;
+    const { printerSettings, receiptSettings } = usePage().props;
     const { can } = useAuthorization();
     const [printMode, setPrintMode] = useState("invoice");
     const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -26,6 +45,11 @@ export default function Print({ transaction }) {
         transaction?.payment_status || "pending"
     );
     const canConfirmPayment = can("transactions-confirm-payment");
+    const canPrintBluetooth = can("transactions-print-bluetooth");
+    const [bluetoothPrinting, setBluetoothPrinting] = useState(false);
+    const autoPrintedForRef = useRef(null);
+    const autoPrintEligibleRef = useRef(null);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
 
     const showQris =
         Boolean(transaction?.qr_string) && liveStatus === "pending";
@@ -76,21 +100,30 @@ export default function Print({ transaction }) {
         (transaction?.discount || 0) -
         (transaction?.shipping_cost || 0) -
         (transaction?.tax_total || 0) +
+        Number(transaction?.custom_reducing_total || 0) -
+        Number(transaction?.custom_additive_total || 0) +
         promoDiscountTotal +
         loyaltyDiscountTotal +
         voucherDiscountTotal;
 
+    // Header invoice/resi/struk dari OUTLET (telepon satu, nomor outlet);
+    // hanya logo dari Profil Toko/logo web, sudah termasuk di payload ini.
+    const storeHeader = useMemo(
+        () => receiptSettings?.store || {},
+        [receiptSettings]
+    );
     const store = useMemo(
         () => ({
-            name: storeProfile?.name || "Dikasir",
-            logo: storeProfile?.logo || null,
-            address: storeProfile?.address || "",
-            phone: storeProfile?.phone || "",
-            email: storeProfile?.email || "",
-            website: storeProfile?.website || "",
+            name: storeHeader.name || "Dikasir",
+            logo: storeHeader.logo || null,
+            address: storeHeader.address || "",
+            phone: storeHeader.phone || "",
+            email: storeHeader.email || "",
+            website: storeHeader.website || "",
         }),
-        [storeProfile]
+        [storeHeader]
     );
+    const timezone = receiptSettings?.timezone || "Asia/Jakarta";
 
     const paymentLabels = {
         cash: "Tunai",
@@ -105,13 +138,6 @@ export default function Print({ transaction }) {
         transaction?.payment_method || "cash"
     ).toLowerCase();
     const paymentMethodLabel = paymentLabels[paymentMethodKey] ?? "Tunai";
-    const tenderLabels = {
-        cash: "Tunai",
-        bank_transfer: "Transfer Bank",
-        midtrans: "Midtrans",
-        xendit: "Xendit",
-        qris: "QRIS",
-    };
 
     const paymentStatuses = {
         paid: "Lunas",
@@ -157,11 +183,19 @@ export default function Print({ transaction }) {
             voucherDiscountTotal;
 
         return {
-            store_name: store.name,
-            store_address: store.address,
-            store_phone: store.phone,
+            store_name: storeHeader.name || "Dikasir",
+            store_address: storeHeader.address || "",
+            store_phone: storeHeader.phone || "",
+            store_email: storeHeader.email || "",
+            store_website: storeHeader.website || "",
+            show_store_name: receiptSettings?.showStoreName !== false,
+            show_store_address: receiptSettings?.showStoreAddress !== false,
+            show_store_phone: receiptSettings?.showStorePhone !== false,
+            show_store_email: receiptSettings?.showStoreEmail !== false,
+            show_store_website: receiptSettings?.showStoreWebsite !== false,
+            show_barcode: receiptSettings?.showBarcode !== false,
             invoice: transaction.invoice,
-            created_at: `${formatDate(transaction.created_at)}, ${formatTime(transaction.created_at)}`,
+            created_at: `${formatDate(transaction.created_at, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: timezone })}, ${formatTime(transaction.created_at, { timeZone: timezone })}`,
             cashier: transaction.cashier?.name,
             customer_name: transaction.customer?.name,
             order_type_label:
@@ -170,21 +204,45 @@ export default function Print({ transaction }) {
                 qty: Number(item.qty),
                 name: item.product?.title ?? item.product?.name ?? "Item",
                 price: Number(item.price),
+                unit_price: Number(item.unit_price || 0) || undefined,
+                base_unit_price: Number(item.base_unit_price || 0) || undefined,
+                discount_total: Number(item.discount_total || 0),
+                pricing_group_label: item.pricing_group_label,
+                pricing_rule_name: item.pricing_rule_name,
+                modifiers: item.modifiers ?? [],
+                note: item.note,
             })),
             money: formatCurrency,
             subtotal: baseSubtotal,
+            promo_discount_total: promoDiscountTotal,
+            manual_discount_total: Number(transaction.discount || 0),
+            voucher_discount_total: voucherDiscountTotal,
+            loyalty_discount_total: loyaltyDiscountTotal,
             discount_total: discountTotal,
+            adjustments: transaction.adjustments ?? [],
             tax_total: Number(transaction.tax_total || 0),
+            tax_rate: Number(transaction.tax_rate || 0) || undefined,
             shipping_cost: Number(transaction.shipping_cost || 0),
             grand_total: Number(transaction.grand_total || 0),
             payment_method_label: paymentMethodLabel,
+            tenders: (transaction.tenders ?? []).map((tender) => ({
+                method: tender.method,
+                label: TENDER_LABELS[tender.method] ?? tender.method,
+                amount: Number(tender.amount || 0),
+                change: Number(tender.change || 0),
+            })),
             cash_received: isNonCash ? null : Number(transaction.cash || 0),
             change: Number(transaction.change || 0),
             note: transaction.note,
-            footer: "Terima kasih!",
+            footer: receiptSettings?.footerText || "Terima kasih!",
+            qr_string: transaction.qr_string || transaction.tenders?.find((t) => t.method === "qris")?.qr_string || null,
         };
     }, [
-        store,
+        storeHeader.name,
+        storeHeader.address,
+        storeHeader.phone,
+        storeHeader.email,
+        storeHeader.website,
         transaction,
         items,
         baseSubtotal,
@@ -193,90 +251,129 @@ export default function Print({ transaction }) {
         voucherDiscountTotal,
         paymentMethodLabel,
         isNonCash,
+        receiptSettings,
+        timezone,
     ]);
 
-    const openThermalFallback = async (popup) => {
-        const target = popup || window.open("", "_blank", "width=400,height=600");
-        if (!target) {
-            throw new Error("Popup print diblokir. Izinkan popup untuk mencetak struk.");
-        }
+    // QRIS Dinamis (manual statis->dinamis): metode/tender qris ber-qr_string
+    // tanpa payment_url gateway. QR Midtrans/Xendit punya payment_url,
+    // jadi tombol unduh tidak ditampilkan untuk QR gateway lain.
+    const qrisTender = transaction?.tenders?.find(
+        (tender) => tender.method === "qris" && tender.qr_string
+    );
+    const canDownloadQris = Boolean(
+        (transaction?.qr_string || qrisTender?.qr_string) &&
+            (paymentMethodKey === "qris" || qrisTender) &&
+            !transaction?.payment_url &&
+            !qrisTender?.payment_url
+    );
 
+    const kickDrawerBluetooth = async () => {
+        if (isNonCash) return;
+        await printViaBluetooth(drawerKickBytes()).catch((error) => {
+            toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
+        });
+    };
+
+    // Cetak manual via Bluetooth (klik tombol): di mode struk memakai ukuran
+    // mode terpilih, di mode invoice memakai ukuran kertas setting printer.
+    const handleBluetoothPrint = async () => {
+        if (printMode === "shipping") return;
+        const paperSize =
+            printMode === "thermal58"
+                ? "58mm"
+                : printMode === "thermal80"
+                  ? "80mm"
+                  : printerSettings?.paperSize || "80mm";
+        setBluetoothPrinting(true);
         try {
-            const response = await fetch(
-                route("pdf.transactions.thermal", transaction.invoice)
+            const result = await printViaBluetooth(
+                buildReceiptBytes(receiptData, paperSize),
+                { onStatus: (message) => toast.loading(message, { id: "bluetooth-print" }) }
             );
-            if (!response.ok) throw new Error("Preview thermal tidak tersedia.");
-            target.document.open();
-            target.document.write(await response.text());
-            target.document.close();
-            target.focus();
-            window.setTimeout(() => target.print(), 150);
+            toast.success(`Struk terkirim ke ${result.deviceName}.`, { id: "bluetooth-print" });
+            await kickDrawerBluetooth();
         } catch (error) {
-            target.close();
-            throw error;
+            toast.error(error.message || "Gagal mencetak via Bluetooth.", { id: "bluetooth-print" });
+        } finally {
+            setBluetoothPrinting(false);
         }
     };
 
-    const handleThermalPrint = async () => {
-        const paperSize = printMode === "thermal58" ? "58mm" : "80mm";
-        const fallbackWindow = window.open("", "_blank", "width=400,height=600");
-
-        try {
-            await printReceipt(receiptData, paperSize);
-            fallbackWindow?.close();
-            toast.success("Struk tercetak langsung ke printer thermal.");
-            if (!isNonCash) {
-                await kickDrawer().catch((error) => {
-                    toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
-                });
-            }
-        } catch (error) {
-            toast.error(`${error.message} Membuka dialog print browser.`);
-            try {
-                await openThermalFallback(fallbackWindow);
-            } catch (fallbackError) {
-                toast.error(fallbackError.message || "Gagal membuka preview thermal.");
-            }
-        }
-    };
-
+    // Cetak otomatis HANYA transaksi baru berhasil + auto print aktif.
+    // Membuka/membuka kembali invoice transaksi lama tidak mencari Bluetooth.
     useEffect(() => {
         if (!printerSettings?.autoPrint) return;
-        if (!hasCachedPrinter()) return;
         if (!transaction?.details?.length) return;
+        if (autoPrintedForRef.current === transaction.id) return;
+
+        if (autoPrintEligibleRef.current === null) {
+            const createdAt = new Date(transaction.created_at).getTime();
+            const ageMs = Date.now() - createdAt;
+            const failedStatus = ["failed", "expired", "pending_approval"].includes(
+                paymentStatusKey
+            );
+            autoPrintEligibleRef.current =
+                Number.isFinite(createdAt) &&
+                ageMs >= -60 * 1000 &&
+                ageMs <= AUTO_PRINT_MAX_AGE_MS &&
+                !failedStatus;
+        }
+        if (!autoPrintEligibleRef.current) return;
+        // QRIS gateway masih menunggu: jangan konsumsi flag, cetak setelah lunas.
         if (showQris) return;
+
+        const storageKey = autoPrintStorageKey(transaction.id);
+        try {
+            if (window.sessionStorage.getItem(storageKey)) {
+                autoPrintedForRef.current = transaction.id;
+                return;
+            }
+            // Tandai SEBELUM mencoba: sekali pakai, reload tidak memicu lagi
+            // walau Bluetooth gagal (user bisa klik tombol Bluetooth manual).
+            window.sessionStorage.setItem(storageKey, "1");
+        } catch {
+            // sessionStorage tidak tersedia: ref di bawah tetap mencegah dobel
+            // selama halaman ini hidup.
+        }
+        autoPrintedForRef.current = transaction.id;
+        if (!canPrintBluetooth) {
+            toast.error("Cetak otomatis Bluetooth gagal: akun ini tidak punya permission cetak Bluetooth.");
+            return;
+        }
         (async () => {
             try {
-                await printReceipt(receiptData, printerSettings.paperSize);
-                toast.success("Struk tercetak otomatis.");
-                if (!isNonCash) {
-                    await kickDrawer().catch((error) => {
-                        toast.error(`Struk tercetak, tetapi laci gagal dibuka: ${error.message}`);
-                    });
-                }
+                await printViaBluetooth(
+                    buildReceiptBytes(receiptData, printerSettings.paperSize || "80mm")
+                );
+                toast.success("Struk tercetak otomatis via Bluetooth.");
+                await kickDrawerBluetooth();
             } catch (error) {
-                toast.error(`Cetak otomatis gagal: ${error.message}`);
+                toast.error(
+                    `Cetak otomatis via Bluetooth gagal: ${error.message || "printer Bluetooth belum terhubung."} Transaksi tetap tersimpan.`
+                );
             }
         })();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [transaction?.id, printerSettings?.autoPrint, receiptData]);
+    }, [transaction?.id, printerSettings?.autoPrint, receiptData, showQris]);
 
     const handleConfirmPayment = () => {
-        setIsConfirming(true);
-        router.patch(
-            route(
-                "transactions.confirm-payment",
-                transaction.id
-            ),
-            {},
+        setShowConfirmModal(false);
+        confirmWithPassword(
+            (password, makeCallbacks) => {
+                setIsConfirming(true);
+                router.patch(
+                    route("transactions.confirm-payment", transaction.id),
+                    { current_password: password },
+                    makeCallbacks({
+                        onFinish: () => setIsConfirming(false),
+                    })
+                );
+            },
             {
-                onSuccess: () => {
-                    setShowConfirmModal(false);
-                    setIsConfirming(false);
-                },
-                onError: () => {
-                    setIsConfirming(false);
-                },
+                description:
+                    "Masukkan password akun Anda untuk mengonfirmasi pembayaran transfer ini.",
+                confirmLabel: "Konfirmasi Pembayaran",
             }
         );
     };
@@ -291,13 +388,18 @@ export default function Print({ transaction }) {
                         transaction={transaction}
                         printMode={printMode}
                         setPrintMode={setPrintMode}
-                        onThermalPrint={handleThermalPrint}
+                        onBluetoothPrint={canPrintBluetooth ? handleBluetoothPrint : null}
+                        bluetoothPrinting={bluetoothPrinting}
                         showPaymentLink={showPaymentLink}
                         showQris={showQris}
+                        canDownloadQris={canDownloadQris}
+                        bluetoothPaperSize={printerSettings?.paperSize || "80mm"}
                         canConfirmPayment={canConfirmPayment}
                         paymentMethodKey={paymentMethodKey}
                         paymentStatusKey={paymentStatusKey}
                         onOpenConfirm={() => setShowConfirmModal(true)}
+                        storeName={receiptSettings?.showStoreName !== false ? storeHeader.name : ""}
+                        storeWebsite={receiptSettings?.showStoreWebsite !== false ? storeHeader.website : ""}
                     />
 
                     {(printMode === "thermal80" || printMode === "thermal58") && (
@@ -306,19 +408,24 @@ export default function Print({ transaction }) {
                                 {printMode === "thermal80" ? (
                                     <ThermalReceipt
                                         transaction={transaction}
-                                        storeName={store.name}
-                                        storeAddress={store.address}
-                                        storePhone={store.phone}
-                                        storeEmail={store.email}
-                                        storeWebsite={store.website}
+                                        storeName={storeHeader.name}
+                                        storeAddress={storeHeader.address}
+                                        storePhone={storeHeader.phone}
+                                        storeEmail={storeHeader.email}
+                                        storeWebsite={storeHeader.website}
+                                        storeLogo={storeHeader.logo}
+                                        receiptSettings={receiptSettings}
                                     />
                                 ) : (
                                     <ThermalReceipt58mm
                                         transaction={transaction}
-                                        storeName={store.name}
-                                        storePhone={store.phone}
-                                        storeEmail={store.email}
-                                        storeWebsite={store.website}
+                                        storeName={storeHeader.name}
+                                        storeAddress={storeHeader.address}
+                                        storePhone={storeHeader.phone}
+                                        storeEmail={storeHeader.email}
+                                        storeWebsite={storeHeader.website}
+                                        storeLogo={storeHeader.logo}
+                                        receiptSettings={receiptSettings}
                                     />
                                 )}
                             </div>
@@ -331,6 +438,7 @@ export default function Print({ transaction }) {
                                 <ShippingLabel
                                     transaction={transaction}
                                     store={store}
+                                    timezone={timezone}
                                 />
                             </div>
                         </div>
@@ -347,7 +455,8 @@ export default function Print({ transaction }) {
                             paymentStatusLabel={paymentStatusLabel}
                             paymentMethodLabel={paymentMethodLabel}
                             paymentMethodKey={paymentMethodKey}
-                            tenderLabels={tenderLabels}
+                            tenderLabels={TENDER_LABELS}
+                            timezone={timezone}
                         />
                     )}
                 </div>
@@ -362,6 +471,7 @@ export default function Print({ transaction }) {
                     onConfirm={handleConfirmPayment}
                 />
             )}
+            {passwordConfirmDialog}
         </>
     );
 }

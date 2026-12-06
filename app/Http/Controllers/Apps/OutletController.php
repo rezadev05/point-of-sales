@@ -9,7 +9,9 @@ use App\Http\Requests\Outlet\StoreOutletRequest;
 use App\Http\Requests\Outlet\UpdateOutletRequest;
 use App\Models\Outlet;
 use App\Queries\Outlets\OutletQuery;
+use App\Support\CurrentPasswordConfirmation;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -64,13 +66,15 @@ class OutletController extends Controller
         return back()->with('success', 'Outlet berhasil diperbarui.');
     }
 
-    public function destroy(Outlet $outlet): RedirectResponse
+    public function destroy(Request $request, Outlet $outlet): RedirectResponse
     {
         $this->outletQuery->ensureAccess(request()->user(), $outlet);
 
         if ($outlet->code === 'PUSAT' || $this->outletQuery->hasOperationalHistory($outlet)) {
             return back()->with('error', 'Outlet yang sudah digunakan tidak dapat dihapus. Nonaktifkan outlet sebagai gantinya.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
 
         $outlet->delete();
 

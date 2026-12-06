@@ -8,6 +8,7 @@ use App\Models\Outlet;
 use App\Models\Payable;
 use App\Models\Product;
 use App\Models\ProductBatch;
+use App\Models\QuickCashNominal;
 use App\Models\Receivable;
 use App\Models\Setting;
 use App\Models\Transaction;
@@ -15,8 +16,12 @@ use App\Models\User;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
 use App\Services\PayableAgingService;
+use App\Services\ReceiptDisplayService;
 use App\Services\ReceivableService;
+use App\Support\CurrentPasswordConfirmation;
 use App\Support\ProductionSecurityBaseline;
+use App\Support\Timezone;
+use App\Support\TransactionId;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -55,7 +60,10 @@ class SharedProps
             'receivableAgingSummary' => $user ? $this->receivableService->getAgingSummary($warehouseIds) : null,
             'activeCashierShift' => $this->activeCashierShift($activeShift),
             'storeProfile' => $this->storeProfile($storeOutlet),
+            'appSettings' => $this->appSettings($storeOutlet),
+            'quickCashNominals' => $this->quickCashNominals(),
             'printerSettings' => $this->printerSettings($storeOutlet),
+            'receiptSettings' => $this->receiptSettings($storeOutlet),
             'pendingApprovalCount' => $user ? $this->pendingApprovalCount($user, $warehouseIds, $includeLegacy) : 0,
             'pendingDineOrdersCount' => $user ? $this->pendingDineOrdersCount($user, $outletIds) : 0,
             'appVersion' => config('app.version'),
@@ -284,10 +292,7 @@ class SharedProps
             return $storeProfile;
         }
 
-        $logo = Setting::getForOutlet('store_logo', $outlet);
-        if ($logo && ! str_starts_with($logo, 'http') && ! str_starts_with($logo, '/storage')) {
-            $logo = asset('storage/'.ltrim($logo, '/'));
-        }
+        $logo = $this->assetUrl(Setting::getForOutlet('store_logo', $outlet));
 
         return [
             'name' => Setting::getForOutlet('store_name', $outlet, 'Dikasir'),
@@ -298,6 +303,69 @@ class SharedProps
             'website' => Setting::getForOutlet('store_website', $outlet, ''),
             'city' => Setting::getForOutlet('store_city', $outlet, ''),
         ];
+    }
+
+    /**
+     * Pengaturan umum global untuk semua halaman (termasuk login):
+     * title website (fallback "Dikasir"), logo web (fallback logo
+     * toko, lalu null = logo bawaan), favicon (null = favicon
+     * bawaan), zona waktu efektif, dan prefix ID transaksi efektif.
+     */
+    private function appSettings(?Outlet $outlet): array
+    {
+        // Satu query untuk semua key (shared props sensitif query);
+        // tabel settings belum ada (pra-migrasi) = nilai bawaan.
+        try {
+            $rows = DB::table('settings')
+                ->whereIn('key', ['website_title', 'web_logo', 'favicon', 'timezone', 'transaction_id_prefix', 'store_logo'])
+                ->where(function ($query) use ($outlet) {
+                    $query->whereNull('outlet_id');
+                    if ($outlet) {
+                        $query->orWhere('outlet_id', $outlet->id);
+                    }
+                })
+                ->get(['key', 'value', 'outlet_id']);
+        } catch (\Throwable) {
+            $rows = collect();
+        }
+
+        $global = $rows->whereNull('outlet_id')->pluck('value', 'key');
+        $storeLogo = $outlet
+            ? ($rows->firstWhere(fn ($row) => $row->key === 'store_logo' && (int) $row->outlet_id === $outlet->id)?->value
+                ?? $global->get('store_logo'))
+            : $global->get('store_logo');
+
+        return [
+            'websiteTitle' => trim((string) ($global->get('website_title') ?? '')) ?: 'Dikasir',
+            'webLogo' => $this->assetUrl($global->get('web_logo'))
+                ?? $this->assetUrl($storeLogo),
+            'favicon' => $this->assetUrl($global->get('favicon')),
+            'timezone' => Timezone::current($global->get('timezone') ?? ''),
+            'transactionIdPrefix' => TransactionId::prefix($global->get('transaction_id_prefix') ?? ''),
+        ];
+    }
+
+    /** Nominal cepat aktif terurut (array int) untuk tombol POS. */
+    private function quickCashNominals(): array
+    {
+        try {
+            return QuickCashNominal::activeAmounts();
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    private function assetUrl(mixed $path): ?string
+    {
+        if (! is_string($path) || $path === '') {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http') || str_starts_with($path, '/storage')) {
+            return $path;
+        }
+
+        return asset('storage/'.ltrim($path, '/'));
     }
 
     private function printerSettings(?Outlet $outlet): array
@@ -315,6 +383,11 @@ class SharedProps
         ];
     }
 
+    private function receiptSettings(?Outlet $outlet): array
+    {
+        return app(ReceiptDisplayService::class)->sharedForOutlet($outlet);
+    }
+
     private function security(Request $request): array
     {
         $securityWarnings = [];
@@ -323,12 +396,10 @@ class SharedProps
         if ($request->user()) {
             $securityWarnings = ProductionSecurityBaseline::issues();
 
-            $confirmedAt = (int) $request->session()->get('auth.password_confirmed_at', 0);
-            if ($confirmedAt > 0) {
-                $stepUpFreshUntil = now()
-                    ->setTimestamp($confirmedAt + (int) config('auth.password_timeout', 900))
-                    ->toISOString();
-            }
+            // Sesi konfirmasi password popup berlaku 30 menit; UI
+            // memakai nilai ini untuk tidak menampilkan popup selama
+            // sesi masih berlaku.
+            $stepUpFreshUntil = CurrentPasswordConfirmation::freshUntil($request);
         }
 
         return [

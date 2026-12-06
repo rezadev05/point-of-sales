@@ -78,6 +78,15 @@ export default function PosSummary({
                         </span>
                     </div>
                 )}
+                {(pricing.activePricingPreview?.custom_fields || []).map((field) => (
+                    <div key={field.id} className="flex justify-between items-center mb-2 text-sm">
+                        <span className="text-slate-500">{field.name}</span>
+                        <span className={field.type === "subtract" ? "text-danger-500" : "font-medium"}>
+                            {field.type === "subtract" ? "-" : "+"}
+                            {formatCurrency(field.amount)}
+                        </span>
+                    </div>
+                ))}
                 {pricing.shipping > 0 && (
                     <div className="flex justify-between items-center mb-2 text-sm">
                         <span className="text-slate-500">Ongkir</span>

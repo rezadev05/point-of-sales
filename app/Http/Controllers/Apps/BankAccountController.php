@@ -10,6 +10,9 @@ use App\Models\BankAccount;
 use App\Queries\BankAccounts\BankAccountQuery;
 use App\Services\AuditLogService;
 use App\Services\OutletAccessService;
+use App\Support\CurrentPasswordConfirmation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -31,6 +34,7 @@ class BankAccountController extends Controller
 
         return Inertia::render('Dashboard/Settings/BankAccounts', [
             'bankAccounts' => $bankAccounts,
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -42,6 +46,7 @@ class BankAccountController extends Controller
         return Inertia::render('Dashboard/Settings/BankAccountForm', [
             'bankAccount' => null,
             'outlet' => $this->outletAccessService->activeOutlet(request()),
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -54,6 +59,7 @@ class BankAccountController extends Controller
 
         return Inertia::render('Dashboard/Settings/BankAccountForm', [
             'bankAccount' => $bankAccount,
+            'flash' => $this->flash(),
         ]);
     }
 
@@ -126,7 +132,7 @@ class BankAccountController extends Controller
     /**
      * Delete bank account
      */
-    public function destroy(BankAccount $bankAccount)
+    public function destroy(Request $request, BankAccount $bankAccount)
     {
         $this->bankAccountQuery->ensureVisible(request()->user(), $bankAccount);
         $before = $this->bankAccountQuery->payload($bankAccount);
@@ -137,6 +143,8 @@ class BankAccountController extends Controller
                 ->route('settings.bank-accounts.index')
                 ->with('error', 'Rekening bank tidak bisa dihapus karena sudah digunakan di transaksi.');
         }
+
+        CurrentPasswordConfirmation::validate($request);
 
         // Delete logo
         if ($bankAccount->logo) {
@@ -161,9 +169,11 @@ class BankAccountController extends Controller
     /**
      * Toggle active status
      */
-    public function toggleActive(BankAccount $bankAccount)
+    public function toggleActive(Request $request, BankAccount $bankAccount)
     {
         $this->bankAccountQuery->ensureVisible(request()->user(), $bankAccount);
+        CurrentPasswordConfirmation::validate($request);
+
         $before = $this->bankAccountQuery->payload($bankAccount);
 
         $bankAccount->update([
@@ -203,9 +213,11 @@ class BankAccountController extends Controller
             ])
             ->all();
 
-        foreach ($validated['order'] as $index => $id) {
-            BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
-        }
+        DB::transaction(function () use ($outlet, $validated) {
+            foreach ($validated['order'] as $index => $id) {
+                BankAccount::forOutlet($outlet)->where('id', $id)->update(['sort_order' => $index]);
+            }
+        });
 
         $afterOrder = BankAccount::forOutlet($outlet)->ordered()
             ->get(['id', 'bank_name', 'sort_order'])
@@ -225,6 +237,19 @@ class BankAccountController extends Controller
             after: ['order' => $afterOrder]
         );
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'message' => 'Urutan rekening bank berhasil disimpan.']);
+    }
+
+    /**
+     * Flash sukses/gagal untuk toast di halaman rekening bank.
+     * Dikirim eksplisit per halaman agar info tambah/edit/hapus/
+     * toggle selalu sampai ke UI.
+     */
+    private function flash(): array
+    {
+        return [
+            'success' => session('success'),
+            'error' => session('error'),
+        ];
     }
 }

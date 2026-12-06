@@ -181,7 +181,7 @@
                         <div style="font-size:12px;color:#475569; margin-top:2px;">{{ $store['address'] }}</div>
                     @endif
                     <div style="font-size:12px;color:#475569; margin-top:2px;">
-                        {{ $store['phone'] ? 'Telp: ' . $store['phone'] . ' • ' : '' }}{{ $store['email'] }}
+                        {{ collect([$store['phone'] ? 'Telp: ' . $store['phone'] : null, $store['email'] ?: null, $store['website'] ?? null])->filter()->implode(' • ') }}
                     </div>
                 </div>
             </div>
@@ -190,7 +190,7 @@
             <div class="badge">INVOICE</div>
             <div style="font-size:25px;font-weight:700; margin-top:8px;">{{ $transaction->invoice }}</div>
             <div style="font-size:12px;color:#475569; margin-top:6px;">
-                {{ \Carbon\Carbon::parse($transaction->created_at)->format('d M Y H:i') }}
+                {{ \Carbon\Carbon::parse($transaction->created_at)->setTimezone($timezone ?? 'Asia/Jakarta')->format('d M Y H:i') }}
             </div>
         </td>
     </table>
@@ -284,7 +284,7 @@
         $loyaltyDiscount = $transaction->loyalty_discount_total ?? 0;
         $shipping = $transaction->shipping_cost ?? 0;
         $grandTotal = $transaction->grand_total ?? 0;
-        $subtotal = $grandTotal + $discount - $shipping + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
+        $subtotal = $grandTotal + $discount - $shipping + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
     @endphp
 
     <table style="width:100%; margin-top:8px;">
@@ -326,6 +326,15 @@
                             </td>
                         </tr>
                     @endif
+                    @foreach ($transaction->adjustments ?? [] as $adjustment)
+                        <tr>
+                            <td style="color:#475569;">{{ $adjustment->field_name }}</td>
+                            <td class="right" style="font-weight:600;">
+                                {{ $adjustment->field_type === 'subtract' ? '-' : '+' }}
+                                {{ number_format($adjustment->amount, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    @endforeach
                     <tr>
                         <td style="color:#475569;">Ongkir</td>
                         <td class="right" style="font-weight:600;">

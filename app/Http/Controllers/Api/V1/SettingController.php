@@ -10,11 +10,15 @@ use App\Http\Requests\Settings\UpdateSalesTargetRequest;
 use App\Http\Requests\Settings\UpdateStoreProfileRequest;
 use App\Http\Requests\Settings\UpdateWhatsappSettingsRequest;
 use App\Http\Traits\ApiResponder;
+use App\Models\QuickCashNominal;
 use App\Models\Setting;
 use App\Services\AuditLogService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
+use App\Services\ReceiptDisplayService;
 use App\Services\WhatsAppService;
+use App\Support\Timezone;
+use App\Support\TransactionId;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -28,7 +32,38 @@ class SettingController extends Controller
         private readonly LoyaltyService $loyaltyService,
         private readonly WhatsAppService $whatsAppService,
         private readonly OutletAccessService $outletAccessService,
+        private readonly ReceiptDisplayService $receiptDisplayService,
     ) {}
+
+    /**
+     * GET /api/v1/settings/general
+     *
+     * Pengaturan umum global (sama dengan shared props web):
+     * logo web, favicon, zona waktu, prefix ID transaksi,
+     * dan nominal cepat aktif.
+     */
+    public function general(): JsonResponse
+    {
+        $outlet = $this->outletAccessService->activeOutlet(request());
+        $webLogo = Setting::get('web_logo') ?: Setting::getForOutlet('store_logo', $outlet);
+        $favicon = Setting::get('favicon');
+
+        $url = fn ($path) => $path
+            ? (str_starts_with($path, 'http') || str_starts_with($path, '/storage')
+                ? $path
+                : asset('storage/'.ltrim($path, '/')))
+            : null;
+
+        return $this->ok([
+            'appSettings' => [
+                'webLogo' => $url($webLogo),
+                'favicon' => $url($favicon),
+                'timezone' => Timezone::current(),
+                'transactionIdPrefix' => TransactionId::prefix(),
+            ],
+            'quickCashNominals' => QuickCashNominal::activeAmounts(),
+        ]);
+    }
 
     /**
      * GET /api/v1/settings/target
@@ -159,6 +194,7 @@ class SettingController extends Controller
             'settings' => [
                 'printer_auto_print' => Setting::getBoolForOutlet('printer_auto_print', $outlet, false),
                 'printer_paper_size' => Setting::getForOutlet('printer_paper_size', $outlet, '80mm'),
+                ...$this->receiptDisplayService->settingsForOutlet($outlet),
             ],
         ]);
     }
@@ -171,12 +207,23 @@ class SettingController extends Controller
         $outlet = $this->outletAccessService->activeOutlet($request);
         $validated = $request->validated();
 
-        Setting::setForOutlet('printer_auto_print', $validated['printer_auto_print'] ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
+        // Tampilan struk (sama untuk 58mm/80mm) hanya diubah pemegang receipt-update.
+        $hasReceiptFields = ReceiptDisplayService::hasReceiptFields($validated);
+        if ($hasReceiptFields) {
+            abort_unless($request->user()->can('receipt-update'), 403, 'Perubahan tampilan struk memerlukan permission receipt-update.');
+        }
+
+        Setting::setForOutlet('printer_auto_print', ($validated['printer_auto_print'] ?? false) ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
         Setting::setForOutlet('printer_paper_size', $validated['printer_paper_size'], $outlet, 'Ukuran kertas printer thermal');
 
+        if ($hasReceiptFields) {
+            $this->receiptDisplayService->saveSettings($validated, $outlet);
+        }
+
         return $this->ok(['settings' => [
-            'printer_auto_print' => (bool) $validated['printer_auto_print'],
+            'printer_auto_print' => (bool) ($validated['printer_auto_print'] ?? false),
             'printer_paper_size' => $validated['printer_paper_size'],
+            ...$this->receiptDisplayService->settingsForOutlet($outlet),
         ]]);
     }
 

@@ -3,6 +3,7 @@
 namespace App\Services\Payments;
 
 use App\Exceptions\PaymentGatewayException;
+use App\Exceptions\QrisException;
 use App\Models\PaymentSetting;
 use App\Models\Transaction;
 use App\Models\TransactionTender;
@@ -11,7 +12,8 @@ class PaymentGatewayManager
 {
     public function __construct(
         private MidtransGateway $midtransGateway,
-        private XenditGateway $xenditGateway
+        private XenditGateway $xenditGateway,
+        private QrisGateway $qrisGateway
     ) {}
 
     public function createPayment(Transaction $transaction, string $gateway, PaymentSetting $setting, ?int $amount = null, ?string $orderId = null): array
@@ -29,6 +31,16 @@ class PaymentGatewayManager
      */
     public function createQrisPayment(Transaction $transaction, PaymentSetting $setting, ?int $amount = null, ?string $orderId = null): array
     {
+        // QRIS Dinamis manual (statis -> dinamis, kayak kode lama) didahulukan
+        // kalau admin mengaktifkannya di pengaturan payment gateway.
+        if ($setting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)) {
+            try {
+                return $this->qrisGateway->createPayment($transaction, $setting, $amount, $orderId);
+            } catch (QrisException $e) {
+                throw new PaymentGatewayException($e->getMessage(), previous: $e);
+            }
+        }
+
         if ($setting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)) {
             return $this->midtransGateway->createQrisCharge($transaction, $setting->midtransConfig(), $amount, $orderId);
         }
@@ -37,7 +49,7 @@ class PaymentGatewayManager
             return $this->xenditGateway->createQrisInvoice($transaction, $setting->xenditConfig(), $amount, $orderId);
         }
 
-        throw new PaymentGatewayException('Tidak ada gateway aktif untuk QRIS. Aktifkan Midtrans atau Xendit di pengaturan pembayaran.');
+        throw new PaymentGatewayException('Tidak ada gateway aktif untuk QRIS. Aktifkan QRIS Dinamis, Midtrans, atau Xendit di pengaturan pembayaran.');
     }
 
     /**

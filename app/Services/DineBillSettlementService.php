@@ -15,8 +15,8 @@ use App\Models\TransactionTender;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Support\Dine\DineSettlementContext;
 use App\Support\Dine\DineSettlementResult;
+use App\Support\TransactionId;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class DineBillSettlementService
@@ -85,8 +85,11 @@ class DineBillSettlementService
             $discountTotal = (int) data_get($preview, 'summary.voucher_discount_total', 0)
                 + (int) data_get($preview, 'summary.loyalty_discount_total', 0)
                 + (int) data_get($preview, 'summary.manual_discount_total', 0);
+            $customReducingTotal = (int) data_get($preview, 'summary.custom_reducing_total', 0);
+            $customAdditiveTotal = (int) data_get($preview, 'summary.custom_additive_total', 0);
             $tax = $this->calculateTax($items);
-            $grandTotal = max(0, $subtotal - $discountTotal) + $tax['exclusive_total'];
+            $grandTotal = max(0, $subtotal - $discountTotal - $customReducingTotal)
+                + $tax['exclusive_total'] + $customAdditiveTotal;
 
             $tenders = $context->useTenders
                 ? $this->tenderService->normalize($context->tenderInput, $grandTotal, allowEmpty: false, outlet: $outlet)
@@ -115,7 +118,7 @@ class DineBillSettlementService
                 'cashier_shift_id' => $shift->id,
                 'warehouse_id' => $shift->warehouse_id,
                 'customer_id' => $context->customer?->id,
-                'invoice' => 'TRX-'.strtoupper(Str::random(10)),
+                'invoice' => TransactionId::generate(),
                 'cash' => $context->useTenders ? $tenderCash : ($context->isCashPayment ? $context->cashAmount : 0),
                 'change' => $context->useTenders ? $tenderChange : max(0, $context->cashAmount - $grandTotal),
                 'discount' => (int) data_get($preview, 'summary.manual_discount_total', 0),
@@ -124,6 +127,8 @@ class DineBillSettlementService
                 'customer_voucher_discount' => (int) data_get($preview, 'summary.voucher_discount_total', 0),
                 'customer_voucher_code' => data_get($preview, 'voucher.code'),
                 'customer_voucher_name' => data_get($preview, 'voucher.name'),
+                'custom_reducing_total' => $customReducingTotal,
+                'custom_additive_total' => $customAdditiveTotal,
                 'grand_total' => $grandTotal,
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentStatus,
@@ -136,6 +141,11 @@ class DineBillSettlementService
 
             if ($context->useTenders) {
                 $transaction->tenders()->createMany($tenders);
+            }
+
+            $snapshots = data_get($preview, 'custom_field_snapshots', []);
+            if ($snapshots) {
+                $transaction->adjustments()->createMany($snapshots);
             }
 
             $this->createDetails($transaction, $items);
@@ -185,7 +195,7 @@ class DineBillSettlementService
                 'transaction_id' => $transaction->id,
                 'customer_id' => $context->customer?->id,
                 'subtotal' => $subtotal,
-                'discount_total' => $discountTotal,
+                'discount_total' => $discountTotal + $customReducingTotal,
                 'tax_total' => $tax['total'],
                 'grand_total' => $grandTotal,
             ]);
@@ -218,15 +228,19 @@ class DineBillSettlementService
             && ! $context->voucher
             && $context->manualDiscount === 0
             && $context->requestedRedeemPoints === 0
+            && empty($context->fields)
         ) {
             return [
                 'summary' => [
                     'voucher_discount_total' => 0,
                     'loyalty_discount_total' => 0,
                     'manual_discount_total' => 0,
+                    'custom_reducing_total' => 0,
+                    'custom_additive_total' => 0,
                     'applied_redeem_points' => 0,
                 ],
                 'voucher' => null,
+                'custom_field_snapshots' => [],
             ];
         }
 
@@ -253,6 +267,7 @@ class DineBillSettlementService
                 'shipping_cost' => 0,
                 'redeem_points' => $context->requestedRedeemPoints,
                 'voucher' => $context->voucher,
+                'fields' => $context->fields,
             ],
             null,
             $outlet,
@@ -342,7 +357,8 @@ class DineBillSettlementService
                         TransactionTender::METHOD_XENDIT,
                         TransactionTender::METHOD_QRIS,
                     ])
-                    ->where('payment_status', TransactionTender::STATUS_PENDING)
+                    ->where(fn ($q) => $q->where('payment_status', TransactionTender::STATUS_PENDING)
+                        ->orWhere(fn ($q2) => $q2->where('method', TransactionTender::METHOD_QRIS)->whereNull('qr_string')))
                     ->get();
 
                 foreach ($gatewayTenders as $tender) {
@@ -379,7 +395,8 @@ class DineBillSettlementService
             }
 
             $ready = $context->paymentGateway === 'qris'
-                ? $setting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
+                ? $setting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
+                    || $setting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
                     || $setting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
                 : $setting->isGatewayReady($context->paymentGateway);
 

@@ -32,7 +32,11 @@ export default function ProductBasicInfo({
                         error={errors.category_id}
                     />
                 </div>
-                <Field label="Barcode" error={errors.barcode}>
+                <Field
+                    label="Barcode"
+                    error={errors.barcode}
+                    hint="Opsional untuk menu F&B yang tidak memakai barcode."
+                >
                     <Input
                         type="text"
                         value={data.barcode}
@@ -42,9 +46,6 @@ export default function ProductBasicInfo({
                         }
                     />
                 </Field>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Opsional untuk menu F&B yang tidak memakai barcode.
-                </p>
                 <Field label="SKU" error={errors.sku}>
                     <Input
                         type="text"

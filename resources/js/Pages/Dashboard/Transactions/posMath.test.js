@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     countCartItems,
-    quickCashAmounts,
+    normalizeQuickCashNominals,
     pricingSignature,
     summarizePricing,
 } from './posMath';
@@ -29,9 +29,23 @@ describe('posMath', () => {
         expect(summarizePricing(null, 75000).payable).toBe(0);
     });
 
-    it('builds quick cash amounts around the payable total', () => {
-        expect(quickCashAmounts(0)).toEqual([]);
-        expect(quickCashAmounts(55000)).toEqual([55000, 60000, 100000]);
+    it('keeps quick cash nominals only from the admin list, sorted', () => {
+        // Total tagihan (mis. 55000) tidak pernah ditambahkan otomatis;
+        // yang tampil persis nominal aktif dari admin.
+        expect(normalizeQuickCashNominals([100000, 20000, 50000])).toEqual([
+            20000, 50000, 100000,
+        ]);
+        expect(normalizeQuickCashNominals([55000])).toEqual([55000]);
+    });
+
+    it('normalizes admin nominals and drops invalid values', () => {
+        expect(normalizeQuickCashNominals([])).toEqual([]);
+        expect(normalizeQuickCashNominals(undefined)).toEqual([]);
+        expect(normalizeQuickCashNominals(null)).toEqual([]);
+        expect(normalizeQuickCashNominals('50000')).toEqual([]);
+        expect(
+            normalizeQuickCashNominals([50000, 50000, 0, -10000, 'abc', null, 20000.9])
+        ).toEqual([20000, 50000]);
     });
 
     it('counts cart quantities and builds a pricing signature', () => {

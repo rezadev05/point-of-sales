@@ -15,9 +15,12 @@ class SecureHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->headers->set('X-Frame-Options', 'DENY');
+        // usb/bluetooth/serial are allowed for this origin only: direct
+        // receipt printing uses WebUSB (test print) and Web Bluetooth /
+        // Web Serial (Cetak Bluetooth). Everything else stays disabled.
         $response->headers->set(
             'Permissions-Policy',
-            'camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=()'
+            'camera=(), microphone=(), geolocation=(), payment=(), usb=(self), bluetooth=(self), serial=(self), accelerometer=(), gyroscope=()'
         );
 
         // HSTS only over HTTPS in production to avoid locking out plain-HTTP dev.

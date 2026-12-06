@@ -41,6 +41,8 @@ class Transaction extends Model
         'customer_voucher_code',
         'customer_voucher_name',
         'shipping_cost',
+        'custom_reducing_total',
+        'custom_additive_total',
         'grand_total',
         'payment_method',
         'payment_status',
@@ -74,6 +76,8 @@ class Transaction extends Model
         'loyalty_discount_total' => 'integer',
         'customer_voucher_discount' => 'integer',
         'shipping_cost' => 'integer',
+        'custom_reducing_total' => 'integer',
+        'custom_additive_total' => 'integer',
         'grand_total' => 'integer',
         'bank_account_id' => 'integer',
         'tax_rate' => 'decimal:2',
@@ -86,6 +90,13 @@ class Transaction extends Model
     public function details()
     {
         return $this->hasMany(TransactionDetail::class);
+    }
+
+    /** Snapshot kolom transaksi custom, urutan admin saat checkout. */
+    public function adjustments()
+    {
+        return $this->hasMany(TransactionAdjustment::class)
+            ->orderBy('sort_order')->orderBy('id');
     }
 
     /**

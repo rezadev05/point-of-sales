@@ -51,7 +51,8 @@ trait HandlesPosCheckout
         if ($paymentGateway) {
             $paymentSetting = PaymentSetting::forOutlet($outlet);
             $gatewayReady = $paymentSetting && ($paymentGateway === 'qris'
-                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
+                ? $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_QRIS)
+                    || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_MIDTRANS)
                     || $paymentSetting->isGatewayReady(PaymentSetting::GATEWAY_XENDIT)
                 : $paymentSetting->isGatewayReady($paymentGateway));
 
@@ -88,6 +89,7 @@ trait HandlesPosCheckout
             clientUuid: $validated['client_uuid'] ?? null,
             syncFingerprint: $validated['sync_fingerprint'] ?? null,
             onlyCartIds: array_map('intval', (array) $request->input('only_cart_ids', [])) ?: null,
+            fields: $validated['fields'] ?? null,
         );
 
         try {
@@ -117,7 +119,7 @@ trait HandlesPosCheckout
             ]);
 
             return $this->ok(
-                new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'tenders')),
+                new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'tenders', 'adjustments')),
                 'Transaksi menunggu approval supervisor.',
                 202
             );
@@ -126,7 +128,8 @@ trait HandlesPosCheckout
         if ($useTenders) {
             $gatewayTenders = $transaction->tenders()
                 ->whereIn('method', [TransactionTender::METHOD_MIDTRANS, TransactionTender::METHOD_XENDIT, TransactionTender::METHOD_QRIS])
-                ->where('payment_status', TransactionTender::STATUS_PENDING)
+                ->where(fn ($q) => $q->where('payment_status', TransactionTender::STATUS_PENDING)
+                    ->orWhere(fn ($q2) => $q2->where('method', TransactionTender::METHOD_QRIS)->whereNull('qr_string')))
                 ->get();
 
             try {
@@ -165,7 +168,7 @@ trait HandlesPosCheckout
             }
         }
 
-        $resource = new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'warehouse', 'tenders'));
+        $resource = new TransactionResource($transaction->load('details.product', 'customer', 'cashier', 'warehouse', 'tenders', 'adjustments'));
 
         if ($paymentGateway === 'qris') {
             $data = $resource->toArray(request());

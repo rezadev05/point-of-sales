@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\PriceList;
 
+use App\Http\Requests\Concerns\ConfirmsCurrentPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StorePriceListRequest extends FormRequest
 {
+    use ConfirmsCurrentPassword;
+
     public function authorize(): bool
     {
         return true;
@@ -21,6 +24,12 @@ class StorePriceListRequest extends FormRequest
             'customer_segment_id' => ['nullable', 'exists:customer_segments,id'],
             'priority' => ['integer', 'min:0'],
             'notes' => ['nullable', 'string', 'max:500'],
+            ...$this->currentPasswordRules(['price-lists.store']),
         ];
+    }
+
+    public function messages(): array
+    {
+        return $this->currentPasswordMessages();
     }
 }

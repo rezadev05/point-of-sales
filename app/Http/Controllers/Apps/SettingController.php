@@ -3,18 +3,27 @@
 namespace App\Http\Controllers\Apps;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\SaveQuickCashNominalRequest;
 use App\Http\Requests\Settings\SendWhatsappTestRequest;
+use App\Http\Requests\Settings\UpdateBrandingSettingsRequest;
 use App\Http\Requests\Settings\UpdateLoyaltySettingsRequest;
 use App\Http\Requests\Settings\UpdatePrinterSettingsRequest;
 use App\Http\Requests\Settings\UpdateSalesTargetRequest;
 use App\Http\Requests\Settings\UpdateStoreProfileRequest;
+use App\Http\Requests\Settings\UpdateTimezoneSettingsRequest;
+use App\Http\Requests\Settings\UpdateTransactionIdSettingsRequest;
 use App\Http\Requests\Settings\UpdateWhatsappSettingsRequest;
+use App\Models\QuickCashNominal;
 use App\Models\Setting;
 use App\Services\AuditLogService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
+use App\Services\ReceiptDisplayService;
 use App\Services\WhatsAppService;
+use App\Support\Timezone;
+use App\Support\TransactionId;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -24,7 +33,8 @@ class SettingController extends Controller
         protected readonly AuditLogService $auditLogService,
         protected readonly LoyaltyService $loyaltyService,
         protected readonly WhatsAppService $whatsAppService,
-        protected readonly OutletAccessService $outletAccessService
+        protected readonly OutletAccessService $outletAccessService,
+        protected readonly ReceiptDisplayService $receiptDisplayService
     ) {}
 
     /**
@@ -145,6 +155,195 @@ class SettingController extends Controller
         return back()->with('success', 'Profil toko berhasil diperbarui');
     }
 
+    /**
+     * Halaman Pengaturan Umum: title website, logo web, favicon,
+     * nominal cepat, prefix ID transaksi, dan zona waktu. Tiap bagian
+     * digating permission access/update-nya sendiri di route + UI.
+     * Title website adalah identitas branding yang sama dengan
+     * logo/favicon, jadi memakai permission settings-branding-* yang
+     * sudah ada, bukan permission baru.
+     */
+    public function general(Request $request)
+    {
+        $user = $request->user();
+
+        return Inertia::render('Dashboard/Settings/General', [
+            'settings' => [
+                'website_title' => Setting::get('website_title') ?: '',
+                'web_logo' => $this->brandingUrl(Setting::get('web_logo')),
+                'favicon' => $this->brandingUrl(Setting::get('favicon')),
+                'transaction_id_prefix' => Setting::get('transaction_id_prefix') ?: '',
+                'timezone' => Timezone::current(),
+            ],
+            'quickCashNominals' => QuickCashNominal::ordered()->get()
+                ->map(fn (QuickCashNominal $nominal) => [
+                    'id' => $nominal->id,
+                    'amount' => (int) $nominal->amount,
+                    'sort_order' => (int) $nominal->sort_order,
+                    'is_active' => (bool) $nominal->is_active,
+                ])
+                ->values(),
+            'timezoneOptions' => Timezone::choices(),
+            'can' => [
+                'brandingAccess' => $user->can('settings-branding-access'),
+                'brandingUpdate' => $user->can('settings-branding-update'),
+                'quickNominalsAccess' => $user->can('settings-quick-nominals-access'),
+                'quickNominalsCreate' => $user->can('settings-quick-nominals-create'),
+                'quickNominalsUpdate' => $user->can('settings-quick-nominals-update'),
+                'quickNominalsDelete' => $user->can('settings-quick-nominals-delete'),
+                'quickNominalsReorder' => $user->can('settings-quick-nominals-reorder'),
+                'transactionIdAccess' => $user->can('settings-transaction-id-access'),
+                'transactionIdUpdate' => $user->can('settings-transaction-id-update'),
+                'timezoneAccess' => $user->can('settings-timezone-access'),
+                'timezoneUpdate' => $user->can('settings-timezone-update'),
+            ],
+        ]);
+    }
+
+    public function updateBranding(UpdateBrandingSettingsRequest $request)
+    {
+        // Hanya ubah title bila field-nya dikirim: submit logo/favicon
+        // saja (tanpa website_title) tidak boleh mengosongkan title.
+        // Field terkirim kosong = reset ke fallback "Dikasir".
+        if ($request->has('website_title')) {
+            Setting::set('website_title', $request->validated('website_title'), 'Title website (tab browser)');
+        }
+
+        $this->replaceBrandingFile($request, 'web_logo', 'remove_web_logo', 'Logo web');
+        $this->replaceBrandingFile($request, 'favicon', 'remove_favicon', 'Favicon');
+
+        $this->auditLogService->log(
+            event: 'branding.setting.updated',
+            module: 'general_settings',
+            auditable: ['target_label' => 'Branding'],
+            description: 'Title website / logo web / favicon diperbarui.',
+            before: [],
+            after: [
+                'website_title' => $request->has('website_title') ? $request->validated('website_title') : Setting::get('website_title'),
+                'web_logo_changed' => $request->hasFile('web_logo') || $request->boolean('remove_web_logo'),
+                'favicon_changed' => $request->hasFile('favicon') || $request->boolean('remove_favicon'),
+            ],
+        );
+
+        return back()->with('success', 'Branding berhasil diperbarui');
+    }
+
+    public function updateTransactionId(UpdateTransactionIdSettingsRequest $request)
+    {
+        $prefix = $request->validated('transaction_id_prefix');
+
+        Setting::set('transaction_id_prefix', $prefix, 'Prefix ID transaksi');
+
+        return back()->with('success', 'Prefix ID transaksi disimpan. Berlaku untuk transaksi baru: '.TransactionId::prefix().'-XXXXXXXXXX');
+    }
+
+    public function updateTimezone(UpdateTimezoneSettingsRequest $request)
+    {
+        Setting::set('timezone', $request->validated('timezone'), 'Zona waktu tampilan');
+
+        return back()->with('success', 'Zona waktu disimpan: '.Timezone::current());
+    }
+
+    public function storeQuickCashNominal(SaveQuickCashNominalRequest $request)
+    {
+        $validated = $request->validated();
+
+        QuickCashNominal::create([
+            'amount' => (int) $validated['amount'],
+            'is_active' => $request->boolean('is_active', true),
+            'sort_order' => (int) QuickCashNominal::max('sort_order') + 1,
+        ]);
+
+        return back()->with('success', 'Nominal cepat ditambahkan');
+    }
+
+    public function updateQuickCashNominal(SaveQuickCashNominalRequest $request, QuickCashNominal $quickCashNominal)
+    {
+        $validated = $request->validated();
+
+        $quickCashNominal->update([
+            'amount' => (int) $validated['amount'],
+            'is_active' => $request->boolean('is_active', (bool) $quickCashNominal->is_active),
+        ]);
+
+        return back()->with('success', 'Nominal cepat diperbarui');
+    }
+
+    public function destroyQuickCashNominal(QuickCashNominal $quickCashNominal)
+    {
+        $quickCashNominal->delete();
+
+        return back()->with('success', 'Nominal cepat dihapus');
+    }
+
+    public function reorderQuickCashNominal(Request $request, QuickCashNominal $quickCashNominal)
+    {
+        $validated = $request->validate([
+            'direction' => 'required|in:up,down',
+        ]);
+
+        DB::transaction(function () use ($quickCashNominal, $validated) {
+            $nominals = QuickCashNominal::ordered()->lockForUpdate()->get();
+
+            foreach ($nominals as $index => $nominal) {
+                if ((int) $nominal->sort_order !== $index + 1) {
+                    $nominal->forceFill(['sort_order' => $index + 1])->save();
+                }
+            }
+
+            $position = $nominals->search(fn ($nominal) => $nominal->id === $quickCashNominal->id);
+            $neighbourPosition = $validated['direction'] === 'up' ? $position - 1 : $position + 1;
+
+            if ($position === false || ! isset($nominals[$neighbourPosition])) {
+                return;
+            }
+
+            $current = $nominals[$position];
+            $neighbour = $nominals[$neighbourPosition];
+            $currentOrder = $current->sort_order;
+            $current->forceFill(['sort_order' => $neighbour->sort_order])->save();
+            $neighbour->forceFill(['sort_order' => $currentOrder])->save();
+        });
+
+        return back()->with('success', 'Urutan nominal cepat diubah');
+    }
+
+    private function replaceBrandingFile(Request $request, string $key, string $removeKey, string $description): void
+    {
+        $current = Setting::get($key);
+
+        if ($request->hasFile($key)) {
+            $path = $request->file($key)->store('branding', 'public');
+            Setting::set($key, $path, $description);
+            $this->deleteBrandingFile(is_string($current) ? $current : null);
+
+            return;
+        }
+
+        if ($request->boolean($removeKey)) {
+            Setting::set($key, null, $description);
+            $this->deleteBrandingFile(is_string($current) ? $current : null);
+        }
+    }
+
+    private function deleteBrandingFile(?string $path): void
+    {
+        if ($path && ! str_starts_with($path, 'http')) {
+            Storage::disk('public')->delete(ltrim($path, '/'));
+        }
+    }
+
+    private function brandingUrl(mixed $path): ?string
+    {
+        if (! is_string($path) || $path === '') {
+            return null;
+        }
+
+        return str_starts_with($path, 'http') || str_starts_with($path, '/storage')
+            ? $path
+            : asset('storage/'.ltrim($path, '/'));
+    }
+
     public function printer()
     {
         $outlet = $this->outletAccessService->activeOutlet(request());
@@ -153,6 +352,7 @@ class SettingController extends Controller
             'settings' => [
                 'printer_auto_print' => Setting::getBoolForOutlet('printer_auto_print', $outlet, false),
                 'printer_paper_size' => Setting::getForOutlet('printer_paper_size', $outlet, '80mm'),
+                ...$this->receiptDisplayService->settingsForOutlet($outlet),
             ],
         ]);
     }
@@ -162,8 +362,18 @@ class SettingController extends Controller
         $outlet = $this->outletAccessService->activeOutlet($request);
         $validated = $request->validated();
 
-        Setting::setForOutlet('printer_auto_print', $validated['printer_auto_print'] ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
+        // Tampilan struk (sama untuk 58mm/80mm) hanya diubah pemegang receipt-update.
+        $hasReceiptFields = ReceiptDisplayService::hasReceiptFields($validated);
+        if ($hasReceiptFields) {
+            abort_unless($request->user()->can('receipt-update'), 403, 'Perubahan tampilan struk memerlukan permission receipt-update.');
+        }
+
+        Setting::setForOutlet('printer_auto_print', ($validated['printer_auto_print'] ?? false) ? '1' : '0', $outlet, 'Auto-print receipt setelah transaksi');
         Setting::setForOutlet('printer_paper_size', $validated['printer_paper_size'], $outlet, 'Ukuran kertas printer thermal');
+
+        if ($hasReceiptFields) {
+            $this->receiptDisplayService->saveSettings($validated, $outlet);
+        }
 
         return back()->with('success', 'Pengaturan printer disimpan.');
     }

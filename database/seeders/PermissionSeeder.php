@@ -94,6 +94,34 @@ class PermissionSeeder extends Seeder
         // payment settings
         $create('payment-settings-access');
         $create('payment-settings-update');
+        $create('settings-qris-access');
+        $create('settings-qris-update');
+
+        // receipt display settings (58mm/80mm)
+        $create('receipt-access');
+        $create('receipt-update');
+        $create('transactions-print-bluetooth');
+
+        // general settings: branding (logo web/favicon), nominal cepat,
+        // prefix ID transaksi, zona waktu
+        $create('settings-branding-access');
+        $create('settings-branding-update');
+        $create('settings-quick-nominals-access');
+        $create('settings-quick-nominals-create');
+        $create('settings-quick-nominals-update');
+        $create('settings-quick-nominals-delete');
+        $create('settings-quick-nominals-reorder');
+        $create('settings-transaction-id-access');
+        $create('settings-transaction-id-update');
+        $create('settings-timezone-access');
+        $create('settings-timezone-update');
+
+        // custom transaction fields (kolom transaksi)
+        $create('transaction-fields-access');
+        $create('transaction-fields-create');
+        $create('transaction-fields-update');
+        $create('transaction-fields-delete');
+        $create('transaction-fields-reorder');
 
         // stock opnames
         $create('stock-opnames-access');

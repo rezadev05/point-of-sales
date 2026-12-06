@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Head, useForm, usePage } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import Button, { IconButton } from "@/Components/UI/Button";
 import ConfirmDialog from "@/Components/UI/ConfirmDialog";
 import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
+import Modal from "@/Components/UI/Modal";
 import Textarea from "@/Components/UI/Textarea";
 import PageHeader from "@/Components/UI/PageHeader";
 import EmptyState from "@/Components/UI/EmptyState";
@@ -13,10 +14,16 @@ import toast from "react-hot-toast";
 import { useAuthorization } from "@/Utils/authorization";
 import { useTranslation } from "react-i18next";
 
+const firstErrorMessage = (errors, fallback) => {
+    const first = errors ? Object.values(errors).flat()[0] : null;
+    return first || fallback;
+};
+
 export default function SuppliersIndex({ suppliers = [] }) {
     const { flash } = usePage().props;
     const { can } = useAuthorization();
     const { t } = useTranslation();
+    const [dialogOpen, setDialogOpen] = useState(false);
     const [editing, setEditing] = useState(null);
     const [confirming, setConfirming] = useState(null);
     const canManageSuppliers = can("suppliers-access");
@@ -25,9 +32,10 @@ export default function SuppliersIndex({ suppliers = [] }) {
         setData,
         post,
         put,
-        delete: destroy,
         processing,
+        errors,
         reset,
+        clearErrors,
     } = useForm({
         name: "",
         phone: "",
@@ -40,7 +48,14 @@ export default function SuppliersIndex({ suppliers = [] }) {
         if (flash?.error) toast.error(flash.error);
     }, [flash]);
 
-    const startEdit = (supplier) => {
+    const openCreate = () => {
+        setEditing(null);
+        reset();
+        clearErrors();
+        setDialogOpen(true);
+    };
+
+    const openEdit = (supplier) => {
         setEditing(supplier.id);
         setData({
             name: supplier.name || "",
@@ -48,28 +63,56 @@ export default function SuppliersIndex({ suppliers = [] }) {
             email: supplier.email || "",
             address: supplier.address || "",
         });
+        clearErrors();
+        setDialogOpen(true);
     };
 
-    const cancel = () => {
+    const closeDialog = () => {
+        if (processing) return;
+        setDialogOpen(false);
         setEditing(null);
         reset();
+        clearErrors();
     };
 
     const submit = (e) => {
         e.preventDefault();
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                setDialogOpen(false);
+                setEditing(null);
+                reset();
+                clearErrors();
+            },
+            // Dialog tetap terbuka: error per-field tampil di form dan
+            // toast memastikan kegagalan tambah/edit terlihat. Info
+            // berhasil datang dari flash controller.
+            onError: (formErrors) =>
+                toast.error(
+                    firstErrorMessage(
+                        formErrors,
+                        editing
+                            ? "Gagal memperbarui supplier."
+                            : "Gagal menambahkan supplier."
+                    )
+                ),
+        };
         if (editing) {
-            put(route("suppliers.update", editing), {
-                onSuccess: () => cancel(),
-            });
+            put(route("suppliers.update", editing), options);
         } else {
-            post(route("suppliers.store"), {
-                onSuccess: () => reset(),
-            });
+            post(route("suppliers.store"), options);
         }
     };
 
     const remove = () => {
-        destroy(route("suppliers.destroy", confirming.id));
+        router.delete(route("suppliers.destroy", confirming.id), {
+            preserveScroll: true,
+            onError: (formErrors) =>
+                toast.error(
+                    firstErrorMessage(formErrors, "Gagal menghapus supplier.")
+                ),
+        });
         setConfirming(null);
     };
 
@@ -82,66 +125,13 @@ export default function SuppliersIndex({ suppliers = [] }) {
                     description="Data pemasok untuk pencatatan hutang."
                     actions={
                         canManageSuppliers && (
-                            <Button onClick={cancel}>
+                            <Button onClick={openCreate}>
                                 <IconPlus size={16} />
                                 Tambah Supplier
                             </Button>
                         )
                     }
                 />
-
-                {canManageSuppliers && (
-                    <form
-                        onSubmit={submit}
-                        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 md:grid-cols-4 gap-3"
-                    >
-                        <Field label="Nama" className="md:col-span-1">
-                            <Input
-                                value={data.name}
-                                onChange={(e) =>
-                                    setData("name", e.target.value)
-                                }
-                                required
-                            />
-                        </Field>
-                        <Field label="Telepon">
-                            <Input
-                                value={data.phone}
-                                onChange={(e) =>
-                                    setData("phone", e.target.value)
-                                }
-                            />
-                        </Field>
-                        <Field label="Email">
-                            <Input
-                                type="email"
-                                value={data.email}
-                                onChange={(e) =>
-                                    setData("email", e.target.value)
-                                }
-                            />
-                        </Field>
-                        <Field label="Alamat" className="md:col-span-1">
-                            <Textarea
-                                rows={1}
-                                value={data.address}
-                                onChange={(e) =>
-                                    setData("address", e.target.value)
-                                }
-                            />
-                        </Field>
-                        <div className="md:col-span-4 flex gap-2">
-                            <Button type="submit" disabled={processing}>
-                                {editing ? "Update" : t("common.buttons.save")}
-                            </Button>
-                            {editing && (
-                                <Button variant="secondary" onClick={cancel}>
-                                    {t("common.buttons.cancel")}
-                                </Button>
-                            )}
-                        </div>
-                    </form>
-                )}
 
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800">
                     {suppliers.length ? (
@@ -169,7 +159,7 @@ export default function SuppliersIndex({ suppliers = [] }) {
                                             <IconButton
                                                 label={`Edit ${sup.name}`}
                                                 variant="ghost"
-                                                onClick={() => startEdit(sup)}
+                                                onClick={() => openEdit(sup)}
                                             >
                                                 <IconPencil size={16} />
                                             </IconButton>
@@ -195,6 +185,71 @@ export default function SuppliersIndex({ suppliers = [] }) {
                         />
                     )}
                 </div>
+
+                {canManageSuppliers && (
+                    <Modal
+                        open={dialogOpen}
+                        onClose={closeDialog}
+                        title={editing ? "Edit Supplier" : "Tambah Supplier"}
+                    >
+                        <form onSubmit={submit} className="space-y-4">
+                            <Field label="Nama" error={errors.name} required>
+                                <Input
+                                    value={data.name}
+                                    onChange={(e) =>
+                                        setData("name", e.target.value)
+                                    }
+                                    required
+                                />
+                            </Field>
+                            <Field label="Telepon" error={errors.phone}>
+                                <Input
+                                    value={data.phone}
+                                    onChange={(e) =>
+                                        setData("phone", e.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field label="Email" error={errors.email}>
+                                <Input
+                                    type="email"
+                                    value={data.email}
+                                    onChange={(e) =>
+                                        setData("email", e.target.value)
+                                    }
+                                />
+                            </Field>
+                            <Field label="Alamat" error={errors.address}>
+                                <Textarea
+                                    rows={3}
+                                    value={data.address}
+                                    onChange={(e) =>
+                                        setData("address", e.target.value)
+                                    }
+                                />
+                            </Field>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={closeDialog}
+                                    disabled={processing}
+                                >
+                                    {t("common.buttons.cancel")}
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    disabled={processing}
+                                    loading={processing}
+                                >
+                                    {editing
+                                        ? "Update"
+                                        : t("common.buttons.save")}
+                                </Button>
+                            </div>
+                        </form>
+                    </Modal>
+                )}
 
                 <ConfirmDialog
                     open={Boolean(confirming)}

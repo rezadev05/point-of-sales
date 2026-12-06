@@ -26,6 +26,15 @@ class CheckoutFingerprint
             'order_type' => $payload['order_type'] ?? null,
             'note' => isset($payload['note']) ? trim($payload['note']) ?: null : null,
             'cash' => isset($payload['cash']) ? round((float) $payload['cash'], 2) : null,
+            'fields' => collect($payload['fields'] ?? [])
+                ->map(fn ($field) => [
+                    'id' => (int) ($field['id'] ?? 0),
+                    'mode' => $field['mode'] ?? null,
+                    'value' => round((float) ($field['value'] ?? 0), 2),
+                ])
+                ->sortBy('id')
+                ->values()
+                ->all(),
         ];
 
         return hash('sha256', json_encode($normalized));

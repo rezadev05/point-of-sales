@@ -48,6 +48,7 @@ use App\Http\Controllers\Apps\System\OutletContextController;
 use App\Http\Controllers\Apps\System\ProfileController;
 use App\Http\Controllers\Apps\System\TourController;
 use App\Http\Controllers\Apps\TransactionController;
+use App\Http\Controllers\Apps\TransactionFieldController;
 use App\Http\Controllers\Apps\UnitController;
 use App\Http\Controllers\Apps\WarehouseController;
 use App\Http\Controllers\Public\DineMenuController;
@@ -120,18 +121,18 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::resource('/roles', RoleController::class)
         ->except(['create', 'edit', 'show'])
         ->middlewareFor('index', 'permission:roles-access')
-        ->middlewareFor('store', ['permission:roles-create', 'step_up'])
-        ->middlewareFor('update', ['permission:roles-update', 'step_up'])
-        ->middlewareFor('destroy', ['permission:roles-delete', 'step_up']);
+        ->middlewareFor('store', 'permission:roles-create')
+        ->middlewareFor('update', 'permission:roles-update')
+        ->middlewareFor('destroy', 'permission:roles-delete');
     // users route
     Route::resource('/users', UserController::class)
         ->except('show')
         ->middlewareFor('index', 'permission:users-access')
         ->middlewareFor(['create', 'store'], 'permission:users-create')
-        ->middlewareFor('store', ['permission:users-create', 'step_up'])
+        ->middlewareFor('store', 'permission:users-create')
         ->middlewareFor(['edit', 'update'], 'permission:users-update')
-        ->middlewareFor('update', ['permission:users-update', 'step_up'])
-        ->middlewareFor('destroy', ['permission:users-delete', 'step_up']);
+        ->middlewareFor('update', 'permission:users-update')
+        ->middlewareFor('destroy', 'permission:users-delete');
     Route::post('/notifications/low-stock/read', [NotificationController::class, 'markLowStockRead'])->name('notifications.stock.read');
     Route::post('/notifications/low-stock/read-all', [NotificationController::class, 'markAllLowStockRead'])->name('notifications.stock.readAll');
     Route::get('/regions/regencies', [RegionController::class, 'regencies'])->name('regions.regencies');
@@ -334,8 +335,28 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('/documents/receivables/{receivable}/pdf', [DocumentController::class, 'receivable'])->middleware('permission:receivables-access')->name('pdf.receivables.show');
     Route::get('/documents/payables/{payable}/pdf', [DocumentController::class, 'payable'])->middleware('permission:payables-access')->name('pdf.payables.show');
 
+    // settings kolom transaksi custom
+    Route::get('/settings/transaction-fields', [TransactionFieldController::class, 'index'])->middleware('permission:transaction-fields-access')->name('settings.transaction-fields.index');
+    Route::post('/settings/transaction-fields', [TransactionFieldController::class, 'store'])->middleware('permission:transaction-fields-create')->name('settings.transaction-fields.store');
+    Route::put('/settings/transaction-fields/{transactionField}', [TransactionFieldController::class, 'update'])->middleware('permission:transaction-fields-update')->name('settings.transaction-fields.update');
+    Route::delete('/settings/transaction-fields/{transactionField}', [TransactionFieldController::class, 'destroy'])->middleware('permission:transaction-fields-delete')->name('settings.transaction-fields.destroy');
+    Route::post('/settings/transaction-fields/{transactionField}/reorder', [TransactionFieldController::class, 'reorder'])->middleware('permission:transaction-fields-reorder')->name('settings.transaction-fields.reorder');
+
+    // settings umum: branding (logo web/favicon), nominal cepat,
+    // prefix ID transaksi, zona waktu — tiap bagian permission sendiri
+    Route::get('/settings/general', [SettingController::class, 'general'])->middleware('permission:settings-branding-access|settings-quick-nominals-access|settings-transaction-id-access|settings-timezone-access')->name('settings.general');
+    Route::post('/settings/general/branding', [SettingController::class, 'updateBranding'])->middleware('permission:settings-branding-update')->name('settings.general.branding.update');
+    Route::post('/settings/general/transaction-id', [SettingController::class, 'updateTransactionId'])->middleware('permission:settings-transaction-id-update')->name('settings.general.transaction-id.update');
+    Route::post('/settings/general/timezone', [SettingController::class, 'updateTimezone'])->middleware('permission:settings-timezone-update')->name('settings.general.timezone.update');
+    Route::post('/settings/quick-cash-nominals', [SettingController::class, 'storeQuickCashNominal'])->middleware('permission:settings-quick-nominals-create')->name('settings.quick-cash-nominals.store');
+    Route::put('/settings/quick-cash-nominals/{quickCashNominal}', [SettingController::class, 'updateQuickCashNominal'])->middleware('permission:settings-quick-nominals-update')->name('settings.quick-cash-nominals.update');
+    Route::delete('/settings/quick-cash-nominals/{quickCashNominal}', [SettingController::class, 'destroyQuickCashNominal'])->middleware('permission:settings-quick-nominals-delete')->name('settings.quick-cash-nominals.destroy');
+    Route::post('/settings/quick-cash-nominals/{quickCashNominal}/reorder', [SettingController::class, 'reorderQuickCashNominal'])->middleware('permission:settings-quick-nominals-reorder')->name('settings.quick-cash-nominals.reorder');
+
     Route::get('/settings/payments', [PaymentSettingController::class, 'edit'])->middleware('permission:payment-settings-access')->name('settings.payments.edit');
-    Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.payments.update');
+    // Konfirmasi password lewat popup dialog di halaman payments,
+    // divalidasi sebagai current_password pada request yang sama.
+    Route::put('/settings/payments', [PaymentSettingController::class, 'update'])->middleware('permission:payment-settings-update')->name('settings.payments.update');
 
     // settings target penjualan
     Route::get('/settings/target', [SettingController::class, 'target'])->middleware('permission:dashboard-access')->name('settings.target');
@@ -358,22 +379,24 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     // settings bank accounts
     Route::get('/settings/bank-accounts', [BankAccountController::class, 'index'])->middleware('permission:payment-settings-access')->name('settings.bank-accounts.index');
     Route::get('/settings/bank-accounts/create', [BankAccountController::class, 'create'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.create');
-    Route::post('/settings/bank-accounts', [BankAccountController::class, 'store'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.store');
+    Route::post('/settings/bank-accounts', [BankAccountController::class, 'store'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.store');
     Route::get('/settings/bank-accounts/{bankAccount}/edit', [BankAccountController::class, 'edit'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.edit');
-    Route::put('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'update'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.update');
-    Route::delete('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'destroy'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.destroy');
-    Route::patch('/settings/bank-accounts/{bankAccount}/toggle', [BankAccountController::class, 'toggleActive'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.toggle');
-    Route::post('/settings/bank-accounts/order', [BankAccountController::class, 'updateOrder'])->middleware(['permission:payment-settings-update', 'step_up'])->name('settings.bank-accounts.order');
+    Route::put('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'update'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.update');
+    Route::delete('/settings/bank-accounts/{bankAccount}', [BankAccountController::class, 'destroy'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.destroy');
+    Route::patch('/settings/bank-accounts/{bankAccount}/toggle', [BankAccountController::class, 'toggleActive'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.toggle');
+    // Konfirmasi password lewat popup dialog di halaman rekening bank,
+    // divalidasi sebagai current_password dalam request yang sama.
+    Route::post('/settings/bank-accounts/order', [BankAccountController::class, 'updateOrder'])->middleware('permission:payment-settings-update')->name('settings.bank-accounts.order');
 
     // settings price lists
     Route::resource('/settings/price-lists', PriceListController::class)
         ->except(['create', 'edit'])
         ->middlewareFor('index', 'permission:price-lists-access')
-        ->middlewareFor('store', ['permission:price-lists-create', 'step_up'])
-        ->middlewareFor('update', ['permission:price-lists-update', 'step_up'])
-        ->middlewareFor('destroy', ['permission:price-lists-delete', 'step_up']);
-    Route::post('/settings/price-lists/{priceList}/items', [PriceListController::class, 'updateItem'])->middleware(['permission:price-lists-update', 'step_up'])->name('price-lists.items.update');
-    Route::delete('/settings/price-lists/{priceList}/items/{productId}', [PriceListController::class, 'destroyItem'])->middleware(['permission:price-lists-update', 'step_up'])->name('price-lists.items.destroy');
+        ->middlewareFor('store', 'permission:price-lists-create')
+        ->middlewareFor('update', 'permission:price-lists-update')
+        ->middlewareFor('destroy', 'permission:price-lists-delete');
+    Route::post('/settings/price-lists/{priceList}/items', [PriceListController::class, 'updateItem'])->middleware('permission:price-lists-update')->name('price-lists.items.update');
+    Route::delete('/settings/price-lists/{priceList}/items/{productId}', [PriceListController::class, 'destroyItem'])->middleware('permission:price-lists-update')->name('price-lists.items.destroy');
 
     // settings warehouses
     Route::resource('/settings/warehouses', WarehouseController::class)
@@ -388,13 +411,13 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         ->middleware('permission:outlets-access')
         ->name('settings.outlets.index');
     Route::post('/settings/outlets', [OutletController::class, 'store'])
-        ->middleware(['permission:outlets-create', 'step_up'])
+        ->middleware('permission:outlets-create')
         ->name('settings.outlets.store');
     Route::put('/settings/outlets/{outlet}', [OutletController::class, 'update'])
-        ->middleware(['permission:outlets-update', 'step_up'])
+        ->middleware('permission:outlets-update')
         ->name('settings.outlets.update');
     Route::delete('/settings/outlets/{outlet}', [OutletController::class, 'destroy'])
-        ->middleware(['permission:outlets-delete', 'step_up'])
+        ->middleware('permission:outlets-delete')
         ->name('settings.outlets.destroy');
 
     // settings units
@@ -407,7 +430,7 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         ->middlewareFor('destroy', 'permission:units-delete');
 
     // confirm payment for bank transfer
-    Route::patch('/transactions/{transaction}/confirm-payment', [TransactionController::class, 'confirmPayment'])->middleware(['permission:transactions-confirm-payment', 'step_up'])->name('transactions.confirm-payment');
+    Route::patch('/transactions/{transaction}/confirm-payment', [TransactionController::class, 'confirmPayment'])->middleware('permission:transactions-confirm-payment')->name('transactions.confirm-payment');
 
     // discount approval
     Route::get('/discount-approvals', [DiscountApprovalController::class, 'pending'])->middleware('permission:discounts-approve')->name('discount-approvals.pending');

@@ -1,5 +1,3 @@
-export const roundUpToNearest = (value, step) => Math.ceil(value / step) * step;
-
 export function summarizePricing(preview, fallbackSubtotal = 0) {
     const summary = preview?.summary ?? {};
 
@@ -14,19 +12,22 @@ export function summarizePricing(preview, fallbackSubtotal = 0) {
     };
 }
 
-export function quickCashAmounts(payable) {
-    if (payable <= 0) return [];
+/**
+ * Nominal cepat hanya berasal dari pengaturan admin (SharedProps
+ * `quickCashNominals`). Fungsi ini hanya menormalkan daftar tersebut:
+ * tidak pernah menambahkan total tagihan atau nominal turunan total.
+ * Uang pas hanya terisi lewat tombol "Uang Pas".
+ */
+export function normalizeQuickCashNominals(nominals) {
+    if (!Array.isArray(nominals)) return [];
 
     return [
-        ...new Set([
-            payable,
-            roundUpToNearest(payable, 10000),
-            roundUpToNearest(payable, 50000),
-            roundUpToNearest(payable, 100000),
-        ]),
-    ]
-        .filter((amount) => amount >= payable)
-        .slice(0, 4);
+        ...new Set(
+            nominals
+                .map((amount) => Math.trunc(Number(amount)))
+                .filter((amount) => Number.isFinite(amount) && amount > 0)
+        ),
+    ].sort((a, b) => a - b);
 }
 
 export function countCartItems(carts = []) {

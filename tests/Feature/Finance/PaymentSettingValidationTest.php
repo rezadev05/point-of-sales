@@ -36,28 +36,27 @@ class PaymentSettingValidationTest extends TestCase
 
     public function test_web_payment_setting_requires_default_gateway(): void
     {
-        $this->withSession($this->recentlyConfirmedSession())
-            ->actingAs($this->admin)
-            ->put(route('settings.payments.update'), [])
+        $this->actingAs($this->admin)
+            ->put(route('settings.payments.update'), ['current_password' => 'password'])
             ->assertSessionHasErrors('default_gateway');
     }
 
     public function test_web_payment_setting_rejects_unknown_gateway(): void
     {
-        $this->withSession($this->recentlyConfirmedSession())
-            ->actingAs($this->admin)
+        $this->actingAs($this->admin)
             ->put(route('settings.payments.update'), [
                 'default_gateway' => 'paypal',
+                'current_password' => 'password',
             ])
             ->assertSessionHasErrors('default_gateway');
     }
 
     public function test_web_payment_setting_requires_midtrans_keys_when_enabled(): void
     {
-        $this->withSession($this->recentlyConfirmedSession())
-            ->actingAs($this->admin)
+        $this->actingAs($this->admin)
             ->put(route('settings.payments.update'), [
                 'default_gateway' => 'midtrans',
+                'current_password' => 'password',
                 'midtrans_enabled' => true,
                 'midtrans_server_key' => null,
                 'midtrans_client_key' => null,
@@ -71,10 +70,10 @@ class PaymentSettingValidationTest extends TestCase
 
     public function test_web_payment_setting_requires_xendit_secret_when_enabled(): void
     {
-        $this->withSession($this->recentlyConfirmedSession())
-            ->actingAs($this->admin)
+        $this->actingAs($this->admin)
             ->put(route('settings.payments.update'), [
                 'default_gateway' => 'xendit',
+                'current_password' => 'password',
                 'midtrans_enabled' => false,
                 'midtrans_server_key' => null,
                 'midtrans_client_key' => null,
@@ -88,10 +87,10 @@ class PaymentSettingValidationTest extends TestCase
 
     public function test_web_payment_setting_default_gateway_must_be_active(): void
     {
-        $this->withSession($this->recentlyConfirmedSession())
-            ->actingAs($this->admin)
+        $this->actingAs($this->admin)
             ->put(route('settings.payments.update'), [
                 'default_gateway' => 'midtrans',
+                'current_password' => 'password',
                 'midtrans_enabled' => false,
                 'midtrans_server_key' => null,
                 'midtrans_client_key' => null,
@@ -101,6 +100,93 @@ class PaymentSettingValidationTest extends TestCase
                 'xendit_callback_token' => null,
             ])
             ->assertSessionHasErrors('default_gateway');
+    }
+
+    public function test_web_payment_setting_saved_in_single_submit_with_current_password(): void
+    {
+        // Tanpa sesi password-confirmation sebelumnya: konfigurasi + password
+        // dialog dikirim sekali dan langsung tersimpan (regresi bug simpan
+        // dua kali karena redirect step_up membuang payload form).
+        $this->actingAs($this->admin)
+            ->put(route('settings.payments.update'), [
+                'default_gateway' => 'qris',
+                'current_password' => 'password',
+                'bank_transfer_enabled' => true,
+                'qris_enabled' => true,
+                'qris_string' => '00020101021126610014ID.CO.QRIS.WWW0118936009153000000000020967801234567890303UMI5204541453033605802ID5912TOKO CONTOH6007JAKARTA61051011062070703A0163041234',
+                'midtrans_enabled' => false,
+                'xendit_enabled' => false,
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Konfigurasi payment gateway berhasil disimpan.')
+            ->assertRedirect(route('settings.payments.edit'));
+
+        $setting = PaymentSetting::firstOrFail();
+        $this->assertSame('qris', $setting->default_gateway);
+        $this->assertTrue((bool) $setting->bank_transfer_enabled);
+        $this->assertTrue((bool) $setting->qris_enabled);
+        $this->assertNotEmpty($setting->qris_string);
+    }
+
+    public function test_web_payment_setting_page_receives_save_flash_for_toast(): void
+    {
+        $this->actingAs($this->admin)
+            ->withSession(['success' => 'Konfigurasi payment gateway berhasil disimpan.'])
+            ->get(route('settings.payments.edit'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Dashboard/Settings/Payment')
+                ->where('flash.success', 'Konfigurasi payment gateway berhasil disimpan.')
+                ->where('flash.error', null));
+    }
+
+    public function test_web_payment_setting_rejects_wrong_or_missing_current_password(): void
+    {
+        PaymentSetting::create([
+            'default_gateway' => 'cash',
+            'bank_transfer_enabled' => false,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->put(route('settings.payments.update'), [
+                'default_gateway' => 'cash',
+                'current_password' => 'password-salah',
+                'bank_transfer_enabled' => true,
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertNull(session('_old_input.current_password'));
+        $this->assertFalse((bool) PaymentSetting::firstOrFail()->bank_transfer_enabled);
+
+        $this->actingAs($this->admin)
+            ->put(route('settings.payments.update'), [
+                'default_gateway' => 'cash',
+                'bank_transfer_enabled' => true,
+            ])
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertFalse((bool) PaymentSetting::firstOrFail()->bank_transfer_enabled);
+    }
+
+    public function test_web_payment_setting_update_requires_permission_even_with_current_password(): void
+    {
+        PaymentSetting::create([
+            'default_gateway' => 'cash',
+            'bank_transfer_enabled' => false,
+        ]);
+
+        $user = User::factory()->create();
+        $user->markEmailAsVerified();
+
+        $this->actingAs($user)
+            ->put(route('settings.payments.update'), [
+                'default_gateway' => 'cash',
+                'current_password' => 'password',
+                'bank_transfer_enabled' => true,
+            ])
+            ->assertForbidden();
+
+        $this->assertFalse((bool) PaymentSetting::firstOrFail()->bank_transfer_enabled);
     }
 
     public function test_api_payment_setting_requires_default_gateway(): void

@@ -10,6 +10,8 @@ use App\Models\PriceList;
 use App\Models\Product;
 use App\Queries\PriceLists\PriceListQuery;
 use App\Services\OutletAccessService;
+use App\Support\CurrentPasswordConfirmation;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 
 class PriceListController extends Controller
@@ -63,9 +65,11 @@ class PriceListController extends Controller
         return back()->with('success', 'Price list diperbarui.');
     }
 
-    public function destroy(PriceList $priceList)
+    public function destroy(Request $request, PriceList $priceList)
     {
         abort_unless($this->priceListQuery->canUse(request()->user(), $priceList), 404);
+        CurrentPasswordConfirmation::validate($request);
+
         $priceList->delete();
 
         return back()->with('success', 'Price list dihapus.');
@@ -84,9 +88,11 @@ class PriceListController extends Controller
         return back()->with('success', 'Harga produk diperbarui.');
     }
 
-    public function destroyItem(PriceList $priceList, $productId)
+    public function destroyItem(Request $request, PriceList $priceList, $productId)
     {
         abort_unless($this->priceListQuery->canUse(request()->user(), $priceList), 404);
+        CurrentPasswordConfirmation::validate($request);
+
         $priceList->items()->where('product_id', $productId)->delete();
 
         return back()->with('success', 'Item dihapus dari price list.');

@@ -84,17 +84,6 @@ export default function NumpadModal({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [isOpen, value, handleDigit, handleBackspace, handleConfirm, handleClear, onClose]);
 
-    const handleQuickAmount = useCallback(
-        (amount) => {
-            const current = parseInt(value, 10) || 0;
-            const newValue = current + amount;
-            if (newValue <= maxValue) {
-                setValue(String(newValue));
-            }
-        },
-        [value, maxValue]
-    );
-
     const formatDisplay = (val) => {
         const num = parseInt(val, 10) || 0;
         if (isCurrency) {
@@ -123,21 +112,8 @@ export default function NumpadModal({
                     </div>
                 </div>
 
-                {isCurrency && (
-                    <div className="grid grid-cols-4 gap-2">
-                        {[10000, 20000, 50000, 100000].map((amount) => (
-                            <Button
-                                key={amount}
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleQuickAmount(amount)}
-                                className="bg-primary-50 text-primary-700 hover:bg-primary-100 dark:bg-primary-900/30 dark:text-primary-400"
-                            >
-                                +{amount / 1000}rb
-                            </Button>
-                        ))}
-                    </div>
-                )}
+                {/* Nominal cepat pembayaran hanya dari pengaturan admin
+                    (PosCashPayment); numpad hanya untuk input manual. */}
 
                 <div className="grid grid-cols-3 gap-3">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => (

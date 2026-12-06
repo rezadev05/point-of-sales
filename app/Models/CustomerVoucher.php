@@ -13,8 +13,19 @@ class CustomerVoucher extends Model
 
     public const TYPE_PERCENTAGE = 'percentage';
 
+    /** Terkunci untuk satu member (customer_id wajib). */
+    public const SCOPE_SPECIFIC_MEMBER = 'specific_member';
+
+    /** Bisa digunakan member siapapun (customer_id null, sekali pakai global). */
+    public const SCOPE_ANY_MEMBER = 'any_member';
+
+    protected $attributes = [
+        'member_scope' => self::SCOPE_SPECIFIC_MEMBER,
+    ];
+
     protected $fillable = [
         'customer_id',
+        'member_scope',
         'outlet_id',
         'code',
         'name',
@@ -58,6 +69,39 @@ class CustomerVoucher extends Model
     public function creator()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function isSpecificMember(): bool
+    {
+        return $this->member_scope !== self::SCOPE_ANY_MEMBER;
+    }
+
+    public function isAnyMember(): bool
+    {
+        return $this->member_scope === self::SCOPE_ANY_MEMBER;
+    }
+
+    /**
+     * Voucher yang terlihat/berhak untuk customer ini: voucher terkunci
+     * miliknya, ditambah voucher any_member hanya bila ia member loyalty.
+     * Voucher terkunci milik customer non-member tetap terlihat
+     * (perilaku lama dipertahankan).
+     */
+    public function scopeVisibleToCustomer($query, Customer $customer)
+    {
+        return $query->where(function ($builder) use ($customer) {
+            $builder->where(function ($specific) use ($customer) {
+                $specific->where('customer_id', $customer->id)
+                    ->where(function ($scope) {
+                        $scope->where('member_scope', self::SCOPE_SPECIFIC_MEMBER)
+                            ->orWhereNull('member_scope');
+                    });
+            });
+
+            if ($customer->is_loyalty_member) {
+                $builder->orWhere('member_scope', self::SCOPE_ANY_MEMBER);
+            }
+        });
     }
 
     public function currentStatusLabel(): string

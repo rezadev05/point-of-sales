@@ -203,7 +203,19 @@ class LoyaltyService
 
         $afterLoyalty = max(0, $afterVoucher - $pointsDiscount);
         $manualDiscountApplied = min($manualDiscountRequested, $afterLoyalty);
-        $baseGrandTotal = max(0, $afterLoyalty - $manualDiscountApplied + $shippingCost);
+        $afterManual = max(0, $afterLoyalty - $manualDiscountApplied);
+
+        // Kolom transaksi custom: subtotal -> voucher/loyalty/manual
+        // -> kolom pengurang -> pajak otomatis -> kolom penambah.
+        // Server menolak kolom tersembunyi/tidak dikenal/mode terlarang.
+        $fieldService = app(TransactionFieldService::class);
+        $customCalculation = $fieldService->calculate(
+            $fieldService->validateInput($options['fields'] ?? null),
+            $afterManual
+        );
+        $customReducingTotal = $customCalculation['reducing_total'];
+        $customAdditiveTotal = $customCalculation['additive_total'];
+        $baseGrandTotal = max(0, $customCalculation['after_reducing'] + $shippingCost);
 
         // Calculate tax
         $taxService = app(TaxService::class);
@@ -238,7 +250,7 @@ class LoyaltyService
             $taxTotal += $shippingTax;
         }
 
-        $grandTotal = $baseGrandTotal + $taxTotal;
+        $grandTotal = $baseGrandTotal + $taxTotal + $customAdditiveTotal;
         $pointsEarnedPreview = $this->calculateEarnPoints(
             $customer,
             max(0, $grandTotal - $shippingCost),
@@ -257,6 +269,8 @@ class LoyaltyService
                 'voucher_discount_total' => $voucherDiscount,
                 'loyalty_discount_total' => $pointsDiscount,
                 'manual_discount_total' => $manualDiscountApplied,
+                'custom_reducing_total' => $customReducingTotal,
+                'custom_additive_total' => $customAdditiveTotal,
                 'shipping_cost' => $shippingCost,
                 'tax_total' => $taxTotal,
                 'tax_rate' => $effectiveRate ?: null,
@@ -281,6 +295,21 @@ class LoyaltyService
                      ->values()
                      ->all()
                 : [],
+            'transaction_fields' => $fieldService->serializeVisibleFields(),
+            'custom_fields' => collect($customCalculation['entries'])
+                ->map(fn (array $entry) => [
+                    'id' => $entry['field']->id,
+                    'name' => $entry['field']->name,
+                    'type' => $entry['field']->type,
+                    'mode' => $entry['mode'],
+                    'value' => $entry['value'],
+                    'amount' => (int) ($entry['amount'] ?? 0),
+                    'sort_order' => (int) $entry['field']->sort_order,
+                ])
+                ->values()
+                ->all(),
+            // Snapshot rows for transaction_adjustments (checkout only).
+            'custom_field_snapshots' => $fieldService->snapshotRows($customCalculation['entries']),
             'settings' => $this->settingsPayload(),
         ];
     }
@@ -293,7 +322,10 @@ class LoyaltyService
     ): Collection {
         $at = $at ?? now();
 
-        return $customer->vouchers()
+        // Terkunci milik customer ini + any_member hanya untuk member
+        // loyalty; non-member tidak pernah melihat voucher any_member.
+        return CustomerVoucher::query()
+            ->visibleToCustomer($customer)
             ->where('is_active', true)
             ->where('is_used', false)
             ->where(function ($query) use ($outlet) {
@@ -331,10 +363,13 @@ class LoyaltyService
         }
 
         $voucherCode = (string) ($transaction->customer_voucher_code ?? '');
+        // Cari by code dengan kondisi cakupan: terkunci hanya pemiliknya,
+        // any_member hanya member loyalty. Klaim atomik di bawah membuat
+        // voucher any_member sekali pakai global (member lain gagal).
         $voucher = $voucherCode !== ''
             ? CustomerVoucher::query()
-                ->where('customer_id', $customer->id)
                 ->where('code', $voucherCode)
+                ->visibleToCustomer($customer)
                 ->first()
             : null;
 
@@ -422,7 +457,13 @@ class LoyaltyService
             return null;
         }
 
-        if ((int) $voucher->customer_id !== (int) $customer->id) {
+        if ($voucher->isAnyMember()) {
+            if (! $customer->is_loyalty_member) {
+                return null;
+            }
+        } elseif ((int) $voucher->customer_id !== (int) $customer->id) {
+            // Terkunci satu member: hanya pemiliknya (perilaku lama,
+            // termasuk pemilik non-member).
             return null;
         }
 
@@ -464,6 +505,8 @@ class LoyaltyService
     {
         return [
             'id' => $voucher->id,
+            'customer_id' => $voucher->customer_id ? (int) $voucher->customer_id : null,
+            'member_scope' => $voucher->member_scope ?: CustomerVoucher::SCOPE_SPECIFIC_MEMBER,
             'code' => $voucher->code,
             'name' => $voucher->name,
             'discount_type' => $voucher->discount_type,

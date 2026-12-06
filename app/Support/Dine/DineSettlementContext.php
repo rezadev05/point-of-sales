@@ -22,5 +22,6 @@ class DineSettlementContext
         public readonly array $tenderInput = [],
         public readonly ?int $bankAccountId = null,
         public readonly ?string $note = null,
+        public readonly ?array $fields = null,
     ) {}
 }

@@ -12,6 +12,7 @@ import ConfirmDialog from "@/Components/UI/ConfirmDialog";
 import Pagination from "@/Components/App/Pagination";
 import PageHeader from "@/Components/UI/PageHeader";
 import { useAuthorization } from "@/Utils/authorization";
+import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import {
     IconDatabaseOff,
     IconCirclePlus,
@@ -108,6 +109,7 @@ export default function Index() {
     const canUpdateRoles = can("roles-update");
     const canDeleteRoles = can("roles-delete");
     const [confirmingRole, setConfirmingRole] = useState(null);
+    const { confirmWithPassword, passwordConfirmDialog } = usePasswordConfirm();
     const [search, setSearch] = useState("");
 
     const submitSearch = (event) => {
@@ -115,13 +117,7 @@ export default function Index() {
         router.get(route("roles.index"), { search });
     };
 
-    const {
-        data,
-        setData,
-        transform,
-        post,
-        delete: destroy,
-    } = useForm({
+    const { data, setData } = useForm({
         id: "",
         name: "",
         selectedPermission: [],
@@ -132,34 +128,66 @@ export default function Index() {
     const setSelectedPermission = (value) =>
         setData("selectedPermission", value);
 
-    transform((data) => ({
-        ...data,
-        selectedPermission: data.selectedPermission.map(
-            (permission) => permission.id
-        ),
-        _method: data.isUpdate === true ? "put" : "post",
-    }));
-
-    const saveRole = async (e) => {
+    const saveRole = (e) => {
         e.preventDefault();
-        post(route("roles.store"), {
-            onSuccess: () =>
-                setData({ selectedPermission: [], name: "", isOpen: false }),
-        });
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.post(
+                    route("roles.store"),
+                    {
+                        name: data.name,
+                        selectedPermission: data.selectedPermission.map(
+                            (permission) => permission.id
+                        ),
+                        current_password: password,
+                    },
+                    makeCallbacks({
+                        onSuccess: () =>
+                            setData({
+                                selectedPermission: [],
+                                name: "",
+                                isOpen: false,
+                            }),
+                    })
+                ),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan akses group.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
-    const updateRole = async (e) => {
+    const updateRole = (e) => {
         e.preventDefault();
-        post(route("roles.update", data.id), {
-            onSuccess: () =>
-                setData({
-                    id: "",
-                    name: "",
-                    selectedPermission: [],
-                    isUpdate: false,
-                    isOpen: false,
-                }),
-        });
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.put(
+                    route("roles.update", data.id),
+                    {
+                        name: data.name,
+                        selectedPermission: data.selectedPermission.map(
+                            (permission) => permission.id
+                        ),
+                        current_password: password,
+                    },
+                    makeCallbacks({
+                        onSuccess: () =>
+                            setData({
+                                id: "",
+                                name: "",
+                                selectedPermission: [],
+                                isUpdate: false,
+                                isOpen: false,
+                            }),
+                    })
+                ),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menyimpan akses group.",
+                confirmLabel: "Konfirmasi & Simpan",
+            }
+        );
     };
 
     const handleEdit = (role) => {
@@ -178,9 +206,20 @@ export default function Index() {
 
     const confirmDeleteRole = () => {
         if (!confirmingRole) return;
-        destroy(route("roles.destroy", confirmingRole), {
-            onFinish: () => setConfirmingRole(null),
-        });
+        const roleId = confirmingRole;
+        setConfirmingRole(null);
+        confirmWithPassword(
+            (password, makeCallbacks) =>
+                router.delete(route("roles.destroy", roleId), {
+                    data: { current_password: password },
+                    ...makeCallbacks(),
+                }),
+            {
+                description:
+                    "Masukkan password akun Anda untuk menghapus akses group ini.",
+                confirmLabel: "Konfirmasi & Hapus",
+            }
+        );
     };
 
     return (
@@ -320,6 +359,7 @@ export default function Index() {
             )}
 
             {roles.last_page !== 1 && <Pagination links={roles.links} />}
+            {passwordConfirmDialog}
         </>
     );
 }

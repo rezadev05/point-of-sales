@@ -206,21 +206,27 @@ class OutletPricingContextTest extends TestCase
         $this->assertSame(11.0, $service->getDefaultRate(null));
     }
 
-    public function test_document_store_profile_resolves_per_outlet(): void
+    public function test_document_header_resolves_from_store_profile(): void
     {
+        // Header dokumen dari Profil Toko per outlet, bukan data outlet.
         Setting::set('store_name', 'Toko Global');
         Setting::set('store_address', 'Alamat Global');
-        Setting::setForOutlet('store_name', 'Toko Outlet PB', $this->outlet);
+        Setting::setForOutlet('store_name', 'Toko Outlet Phase B', $this->outlet);
+        Setting::setForOutlet('store_address', 'Alamat Toko Phase B', $this->outlet);
+        Setting::setForOutlet('store_phone', '0812999999', $this->outlet);
+        $this->outlet->update(['address' => 'Alamat Outlet PB', 'phone' => '0812000000']);
 
         $controller = app(DocumentController::class);
-        $method = new \ReflectionMethod($controller, 'storeProfile');
+        $method = new \ReflectionMethod($controller, 'storeHeader');
         $method->setAccessible(true);
 
-        $outletProfile = $method->invoke($controller, $this->outlet);
+        $storeProfile = $method->invoke($controller, $this->outlet);
         $globalProfile = $method->invoke($controller, null);
 
-        $this->assertSame('Toko Outlet PB', $outletProfile['name']);
-        $this->assertSame('Alamat Global', $outletProfile['address']);
+        $this->assertSame('Toko Outlet Phase B', $storeProfile['name']);
+        $this->assertSame('Alamat Toko Phase B', $storeProfile['address']);
+        $this->assertSame('0812999999', $storeProfile['phone']);
         $this->assertSame('Toko Global', $globalProfile['name']);
+        $this->assertSame('Alamat Global', $globalProfile['address']);
     }
 }

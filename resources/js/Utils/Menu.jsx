@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import {
+    IconAdjustments,
     IconBox,
     IconChartArrowsVertical,
     IconChartBar,
@@ -9,6 +10,7 @@ import {
     IconClockHour6,
     IconClipboardCheck,
     IconCreditCard,
+    IconPrinter,
     IconCrown,
     IconFileCertificate,
     IconFileDescription,
@@ -73,6 +75,12 @@ export default function Menu() {
                     href: route("products.index"),
                     icon: <IconBox size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["products-access"]),
+                },
+                {
+                    title: t("sidebar.items.modifiers"),
+                    href: route("modifiers.index"),
+                    icon: <IconAdjustments size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["modifiers-access"]),
                 },
                 {
                     title: t("sidebar.items.customers"),
@@ -357,6 +365,29 @@ export default function Menu() {
                     href: route("settings.store"),
                     icon: <IconBuildingStore size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["dashboard-access"]),
+                },
+                {
+                    title: t("sidebar.items.generalSettings"),
+                    href: route("settings.general"),
+                    icon: <IconSettings size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission([
+                        "settings-branding-access",
+                        "settings-quick-nominals-access",
+                        "settings-transaction-id-access",
+                        "settings-timezone-access",
+                    ]),
+                },
+                {
+                    title: t("sidebar.items.receiptPrinter"),
+                    href: route("settings.printer"),
+                    icon: <IconPrinter size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["receipt-access"]),
+                },
+                {
+                    title: t("sidebar.items.transactionFields"),
+                    href: route("settings.transaction-fields.index"),
+                    icon: <IconListDetails size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["transaction-fields-access"]),
                 },
                 {
                     title: t("sidebar.items.bankAccounts"),

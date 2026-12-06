@@ -91,9 +91,13 @@ class AuthenticationTest extends TestCase
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $response->assertHeader('X-Frame-Options', 'DENY');
+        // usb/bluetooth/serial must stay allowed for this origin so direct
+        // receipt printing (WebUSB test print, Web Bluetooth/Web Serial
+        // Cetak Bluetooth) is not blocked by permissions policy, while
+        // camera/microphone/geolocation/payment remain disabled.
         $response->assertHeader(
             'Permissions-Policy',
-            'camera=(), microphone=(), geolocation=(), payment=(), usb=(), accelerometer=(), gyroscope=()'
+            'camera=(), microphone=(), geolocation=(), payment=(), usb=(self), bluetooth=(self), serial=(self), accelerometer=(), gyroscope=()'
         );
     }
 

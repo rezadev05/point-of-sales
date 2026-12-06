@@ -125,7 +125,8 @@ class MemberQuery
                 'created_at' => optional($history->created_at)?->format('d M Y H:i'),
             ]);
 
-        $vouchers = $member->vouchers()
+        $vouchers = CustomerVoucher::query()
+            ->visibleToCustomer($member)
             ->latest()
             ->limit(10)
             ->get()

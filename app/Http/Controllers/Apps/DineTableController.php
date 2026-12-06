@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\DineTable\SaveDineTableRequest;
 use App\Models\BankAccount;
 use App\Models\Customer;
+use App\Models\CustomerVoucher;
 use App\Models\DineArea;
 use App\Models\DineSession;
 use App\Models\DiningTable;
 use App\Models\PaymentSetting;
 use App\Queries\Dine\DineTableQuery;
 use App\Services\DineSessionService;
+use App\Services\TransactionFieldService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -74,16 +76,38 @@ class DineTableController extends Controller
 
         $paymentSetting = PaymentSetting::forOutlet($outlet);
 
+        $customers = Customer::with([
+            'vouchers' => fn ($query) => $query->where('is_active', true)->where('is_used', false),
+        ])->orderBy('name')->get();
+
+        // Voucher any_member tidak punya customer_id, jadi tidak ikut
+        // eager load relasi: tempelkan hanya ke customer member loyalty,
+        // non-member tidak melihatnya di dropdown settlement.
+        $anyMemberVouchers = CustomerVoucher::query()
+            ->where('member_scope', CustomerVoucher::SCOPE_ANY_MEMBER)
+            ->where('is_active', true)
+            ->where('is_used', false)
+            ->get();
+        if ($anyMemberVouchers->isNotEmpty()) {
+            $customers->each(function (Customer $customer) use ($anyMemberVouchers) {
+                if ($customer->is_loyalty_member) {
+                    $customer->setRelation(
+                        'vouchers',
+                        $customer->vouchers->concat($anyMemberVouchers)->values()
+                    );
+                }
+            });
+        }
+
         return Inertia::render('Dashboard/DineIn/Tables/Index', [
             'tables' => $tables,
             'areas' => $areas,
             'sessions' => $sessions,
-            'customers' => Customer::with([
-                'vouchers' => fn ($query) => $query->where('is_active', true)->where('is_used', false),
-            ])->orderBy('name')->get(),
+            'customers' => $customers,
             'paymentGateways' => $paymentSetting?->enabledGateways($outlet) ?? [],
             'defaultPaymentGateway' => $paymentSetting?->default_gateway ?? 'cash',
             'bankAccounts' => BankAccount::active()->forOutlet($outlet)->ordered()->get(),
+            'transactionFields' => app(TransactionFieldService::class)->serializeVisibleFields(),
             'filters' => [
                 'area_id' => $request->area_id,
                 'is_active' => $request->input('is_active', 'all'),
