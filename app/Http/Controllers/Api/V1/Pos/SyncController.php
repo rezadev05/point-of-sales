@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Pos\SyncTransactionsRequest;
 use App\Http\Traits\ApiResponder;
 use App\Models\Cart;
+use App\Models\Customer;
 use App\Models\CustomerVoucher;
 use App\Models\Product;
 use App\Models\Transaction;
@@ -86,8 +87,17 @@ class SyncController extends Controller
             if (! empty($payload['customer_voucher_id'])) {
                 $voucher = CustomerVoucher::find($payload['customer_voucher_id']);
 
+                // Cakupan member: terkunci hanya pemiliknya; any_member
+                // hanya customer member loyalty (customer_id voucher null).
+                $scopeValid = $voucher && ($voucher->isAnyMember()
+                    ? (bool) Customer::query()
+                        ->whereKey($payload['customer_id'] ?? null)
+                        ->where('is_loyalty_member', true)
+                        ->exists()
+                    : (! $payload['customer_id'] || (int) $voucher->customer_id === (int) $payload['customer_id']));
+
                 $voucherValid = $voucher
-                    && (! $payload['customer_id'] || (int) $voucher->customer_id === (int) $payload['customer_id'])
+                    && $scopeValid
                     && $voucher->is_active
                     && ! $voucher->is_used
                     && (! $voucher->starts_at || $voucher->starts_at->lte(now()))

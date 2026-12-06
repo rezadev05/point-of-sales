@@ -32,8 +32,21 @@ class SaveCustomerVoucherRequest extends FormRequest
     {
         $voucher = $this->route('customerVoucher') ?? $this->route('customer_voucher');
 
+        // Kompatibilitas API lama: member_scope tidak dikirim = terkunci
+        // satu member (specific_member), persis perilaku sebelumnya.
+        $memberScope = $this->input('member_scope') ?: CustomerVoucher::SCOPE_SPECIFIC_MEMBER;
+        $isAnyMember = $memberScope === CustomerVoucher::SCOPE_ANY_MEMBER;
+
         return [
-            'customer_id' => ['required', 'integer', 'exists:customers,id'],
+            'member_scope' => ['nullable', Rule::in([
+                CustomerVoucher::SCOPE_SPECIFIC_MEMBER,
+                CustomerVoucher::SCOPE_ANY_MEMBER,
+            ])],
+            // Terkunci: pelanggan wajib. Semua member: pelanggan harus
+            // kosong agar tidak ambigu siapa pemilik vouchernya.
+            'customer_id' => $isAnyMember
+                ? ['nullable', 'prohibited']
+                : ['required', 'integer', 'exists:customers,id'],
             'code' => [
                 'nullable',
                 'string',
@@ -51,6 +64,16 @@ class SaveCustomerVoucherRequest extends FormRequest
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'notes' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'member_scope.in' => 'Cakupan member voucher tidak valid.',
+            'customer_id.required' => 'Pelanggan wajib dipilih untuk voucher yang terkunci satu member.',
+            'customer_id.exists' => 'Pelanggan yang dipilih tidak ditemukan.',
+            'customer_id.prohibited' => 'Pelanggan harus dikosongkan untuk voucher yang bisa digunakan member siapapun.',
         ];
     }
 
@@ -76,6 +99,11 @@ class SaveCustomerVoucherRequest extends FormRequest
             return $validated;
         }
 
+        $validated['member_scope'] = ($validated['member_scope'] ?? null)
+            ?: CustomerVoucher::SCOPE_SPECIFIC_MEMBER;
+        $validated['customer_id'] = $validated['member_scope'] === CustomerVoucher::SCOPE_ANY_MEMBER
+            ? null
+            : (int) $validated['customer_id'];
         $validated['is_active'] = (bool) ($validated['is_active'] ?? false);
         $validated['minimum_order'] = max(0, (int) ($validated['minimum_order'] ?? 0));
 

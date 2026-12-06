@@ -3,6 +3,7 @@ import FormButton, { buttonStyles } from "@/Components/UI/Button";
 import Checkbox from "@/Components/UI/Checkbox";
 import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
+import Radio from "@/Components/UI/Radio";
 import DateTimeInput from "@/Components/UI/DateTimeInput";
 import Select from "@/Components/UI/Select";
 import Textarea from "@/Components/UI/Textarea";
@@ -18,6 +19,8 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
     const { t } = useTranslation();
     const isEdit = mode === "edit";
     const { data, setData, post, put, processing, errors } = useForm({
+        // Voucher lama tanpa member_scope tampil terkunci pada membernya.
+        member_scope: voucher?.member_scope ?? "specific_member",
         customer_id: voucher?.customer_id ? String(voucher.customer_id) : "",
         code: voucher?.code ?? "",
         name: voucher?.name ?? "",
@@ -49,6 +52,19 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
         post(route("customer-vouchers.store"));
     };
 
+    const isAnyMember = data.member_scope === "any_member";
+
+    const changeMemberScope = (memberScope) => {
+        // Beralih ke semua member: pelanggan dikosongkan (wajib kosong
+        // di server agar tidak ambigu).
+        setData((previous) => ({
+            ...previous,
+            member_scope: memberScope,
+            customer_id:
+                memberScope === "any_member" ? "" : previous.customer_id,
+        }));
+    };
+
     return (
         <>
             <Head
@@ -75,7 +91,7 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                                 ? "Edit Voucher Customer"
                                 : "Buat Voucher Customer"
                         }
-                        description="Distribusikan voucher promosi untuk pelanggan tertentu."
+                        description="Distribusikan voucher promosi terkunci satu member atau untuk member siapapun."
                     />
                 </div>
 
@@ -90,12 +106,53 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                                     Informasi Voucher
                                 </h2>
                                 <p className="text-sm text-slate-500 dark:text-slate-400">
-                                    Tentukan pelanggan, kode, dan identitas voucher personal.
+                                    Tentukan cakupan member, kode, dan identitas voucher.
                                 </p>
                             </div>
                         </div>
 
                         <div className="grid gap-4 md:grid-cols-2">
+                            <Field
+                                label="Cakupan Member"
+                                error={errors.member_scope}
+                                className="md:col-span-2"
+                            >
+                                <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
+                                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                        <Radio
+                                            name="member_scope"
+                                            value="specific_member"
+                                            checked={!isAnyMember}
+                                            onChange={() =>
+                                                changeMemberScope(
+                                                    "specific_member"
+                                                )
+                                            }
+                                        />
+                                        Terkunci satu member
+                                    </label>
+                                    <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                        <Radio
+                                            name="member_scope"
+                                            value="any_member"
+                                            checked={isAnyMember}
+                                            onChange={() =>
+                                                changeMemberScope("any_member")
+                                            }
+                                        />
+                                        Bisa digunakan member siapapun
+                                    </label>
+                                </div>
+                                {isAnyMember && (
+                                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                                        Voucher ini bisa dipakai member loyalty
+                                        siapapun, sekali pakai untuk yang
+                                        pertama menggunakannya.
+                                    </p>
+                                )}
+                            </Field>
+
+                            {!isAnyMember && (
                             <Field
                                 label="Pelanggan"
                                 error={errors.customer_id}
@@ -103,6 +160,7 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                             >
                                 <Select
                                     value={data.customer_id}
+                                    required
                                     onChange={(event) =>
                                         setData("customer_id", event.target.value)
                                     }
@@ -118,6 +176,7 @@ export default function Form({ mode = "create", voucher = null, customers = [] }
                                     ))}
                                 </Select>
                             </Field>
+                            )}
 
                             <Field label="Kode Voucher" error={errors.code}>
                                 <Input

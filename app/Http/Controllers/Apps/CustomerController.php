@@ -241,7 +241,8 @@ class CustomerController extends Controller
                 'notes' => $history->notes,
                 'created_at' => optional($history->created_at)?->format('d M Y H:i'),
             ]);
-        $vouchers = $customer->vouchers()
+        $vouchers = CustomerVoucher::query()
+            ->visibleToCustomer($customer)
             ->latest()
             ->limit(10)
             ->get()
@@ -318,7 +319,8 @@ class CustomerController extends Controller
                 'created_at' => optional($history->created_at)?->format('d M Y H:i'),
                 'notes' => $history->notes,
             ]);
-        $eligibleVouchers = $customer->vouchers()
+        $eligibleVouchers = CustomerVoucher::query()
+            ->visibleToCustomer($customer)
             ->where('is_active', true)
             ->where('is_used', false)
             ->latest()

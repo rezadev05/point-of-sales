@@ -322,7 +322,10 @@ class LoyaltyService
     ): Collection {
         $at = $at ?? now();
 
-        return $customer->vouchers()
+        // Terkunci milik customer ini + any_member hanya untuk member
+        // loyalty; non-member tidak pernah melihat voucher any_member.
+        return CustomerVoucher::query()
+            ->visibleToCustomer($customer)
             ->where('is_active', true)
             ->where('is_used', false)
             ->where(function ($query) use ($outlet) {
@@ -360,10 +363,13 @@ class LoyaltyService
         }
 
         $voucherCode = (string) ($transaction->customer_voucher_code ?? '');
+        // Cari by code dengan kondisi cakupan: terkunci hanya pemiliknya,
+        // any_member hanya member loyalty. Klaim atomik di bawah membuat
+        // voucher any_member sekali pakai global (member lain gagal).
         $voucher = $voucherCode !== ''
             ? CustomerVoucher::query()
-                ->where('customer_id', $customer->id)
                 ->where('code', $voucherCode)
+                ->visibleToCustomer($customer)
                 ->first()
             : null;
 
@@ -451,7 +457,13 @@ class LoyaltyService
             return null;
         }
 
-        if ((int) $voucher->customer_id !== (int) $customer->id) {
+        if ($voucher->isAnyMember()) {
+            if (! $customer->is_loyalty_member) {
+                return null;
+            }
+        } elseif ((int) $voucher->customer_id !== (int) $customer->id) {
+            // Terkunci satu member: hanya pemiliknya (perilaku lama,
+            // termasuk pemilik non-member).
             return null;
         }
 
@@ -493,6 +505,8 @@ class LoyaltyService
     {
         return [
             'id' => $voucher->id,
+            'customer_id' => $voucher->customer_id ? (int) $voucher->customer_id : null,
+            'member_scope' => $voucher->member_scope ?: CustomerVoucher::SCOPE_SPECIFIC_MEMBER,
             'code' => $voucher->code,
             'name' => $voucher->name,
             'discount_type' => $voucher->discount_type,

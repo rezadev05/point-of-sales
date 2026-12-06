@@ -51,6 +51,10 @@ class CustomerVoucherController extends Controller
             'customers' => Customer::orderBy('name')->get([
                 'id', 'name', 'no_telp', 'is_loyalty_member', 'loyalty_tier', 'loyalty_points',
             ]),
+            'member_scopes' => [
+                ['value' => CustomerVoucher::SCOPE_SPECIFIC_MEMBER, 'label' => 'Terkunci satu member'],
+                ['value' => CustomerVoucher::SCOPE_ANY_MEMBER, 'label' => 'Bisa digunakan member siapapun'],
+            ],
             'discount_types' => [
                 ['value' => CustomerVoucher::TYPE_FIXED_AMOUNT, 'label' => 'Nominal'],
                 ['value' => CustomerVoucher::TYPE_PERCENTAGE, 'label' => 'Persentase'],

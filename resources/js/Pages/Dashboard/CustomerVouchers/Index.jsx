@@ -49,7 +49,7 @@ export default function Index({ vouchers, filters = {} }) {
                 <PageHeader
                     className="mb-6"
                     title="Voucher Customer"
-                    description="Voucher personal untuk promosi retensi dan reward pelanggan."
+                    description="Voucher terkunci satu member atau untuk member siapapun, untuk promosi retensi dan reward pelanggan."
                     actions={
                         can("customer-vouchers-create") && (
                             <Link
@@ -134,11 +134,33 @@ export default function Index({ vouchers, filters = {} }) {
                                         <Table.Td>
                                             <div>
                                                 <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                                                    {voucher.customer?.name}
+                                                    {voucher.member_scope ===
+                                                    "any_member"
+                                                        ? "Semua member"
+                                                        : voucher.customer
+                                                              ?.name || "-"}
                                                 </p>
                                                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                                                    {voucher.customer?.no_telp || "-"}
+                                                    {voucher.member_scope ===
+                                                    "any_member"
+                                                        ? "Member loyalty siapapun"
+                                                        : voucher.customer
+                                                              ?.no_telp || "-"}
                                                 </p>
+                                                <Badge
+                                                    tone={
+                                                        voucher.member_scope ===
+                                                        "any_member"
+                                                            ? "primary"
+                                                            : "slate"
+                                                    }
+                                                    className="mt-1"
+                                                >
+                                                    {voucher.member_scope ===
+                                                    "any_member"
+                                                        ? "Semua member"
+                                                        : "Terkunci satu member"}
+                                                </Badge>
                                             </div>
                                         </Table.Td>
                                         <Table.Td>

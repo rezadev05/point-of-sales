@@ -48,6 +48,7 @@ class CustomerVoucherQuery
     {
         return [
             'customer_id' => $voucher->customer_id,
+            'member_scope' => $voucher->member_scope ?: CustomerVoucher::SCOPE_SPECIFIC_MEMBER,
             'code' => $voucher->code,
             'name' => $voucher->name,
             'discount_type' => $voucher->discount_type,
