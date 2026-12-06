@@ -7,7 +7,7 @@ vi.mock('@inertiajs/react', async () => {
     const React = await import('react');
     return {
         Head: () => null,
-        usePage: () => ({ props: { receiptSettings: { outlet: { name: 'Outlet Bogor', phone: '080000000001', website: '@outlet' }, timezone: 'Asia/Jakarta' } } }),
+        usePage: () => ({ props: { receiptSettings: { store: { name: 'Dcelup Pamarican', phone: '081234567890', website: '@dcc.kth' }, timezone: 'Asia/Jakarta' } } }),
         useForm: (initial) => {
             const [data, setDataState] = React.useState(initial);
             return {
@@ -85,9 +85,9 @@ describe('Pengaturan Printer', () => {
         await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
         expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
             expect.objectContaining({
-                store_name: 'Outlet Bogor',
-                store_phone: '080000000001',
-                store_website: '@outlet',
+                store_name: 'Dcelup Pamarican',
+                store_phone: '081234567890',
+                store_website: '@dcc.kth',
                 invoice: 'TRX-CONTOH',
                 payment_method_label: 'TUNAI',
             }),
@@ -102,9 +102,9 @@ describe('Pengaturan Printer', () => {
             form.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         expect(screen.getByText('Preview 58mm')).toBeInTheDocument();
-        // Preview struk menampilkan sosmed outlet.
-        expect(screen.getByText('Struk 80 @outlet')).toBeInTheDocument();
-        expect(screen.getByText('Struk 58 @outlet')).toBeInTheDocument();
+        // Preview struk menampilkan sosmed Profil Toko.
+        expect(screen.getByText('Struk 80 @dcc.kth')).toBeInTheDocument();
+        expect(screen.getByText('Struk 58 @dcc.kth')).toBeInTheDocument();
     });
 
     it('toggle cetak otomatis berdampingan dropdown kertas, footer textarea multiline', () => {

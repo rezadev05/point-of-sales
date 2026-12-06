@@ -92,7 +92,7 @@ export default function ThermalReceipt({
             style={{ width: `${widthMm}mm`, padding: is58 ? "2mm" : "4mm" }}
         >
             {/* Store Header */}
-            {/* Header OUTLET (logo dari Profil Toko), tiap elemen bisa disembunyikan */}
+            {/* Header Profil Toko, tiap elemen bisa disembunyikan */}
             <div className="text-center mb-2">
                 {receiptSettings?.showLogo !== false && storeLogo && (
                     <img src={storeLogo} alt="Logo" className="mx-auto mb-1 max-h-12 object-contain grayscale" />

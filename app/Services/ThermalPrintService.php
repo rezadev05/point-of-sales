@@ -12,9 +12,9 @@ class ThermalPrintService
     public function generateReceiptText(Transaction $transaction, string $paperSize = '80mm'): string
     {
         $outlet = $transaction->warehouse?->outlet;
-        // Header dari OUTLET (telepon satu, nomor outlet); logo tidak dicetak di teks thermal.
+        // Header dari Profil Toko per outlet (telepon satu, nomor toko); logo tidak dicetak di teks thermal.
         $display = app(ReceiptDisplayService::class);
-        $header = $display->outletHeaderForOutlet($outlet);
+        $header = $display->storeHeaderForOutlet($outlet);
         $timezone = ReceiptDisplayService::timezone();
         $toggles = $display->togglesForOutlet($outlet);
         $maxWidth = $paperSize === '58mm' ? 32 : 48;
@@ -189,7 +189,7 @@ class ThermalPrintService
     public function generateShiftReportText(CashierShift $shift, string $paperSize = '80mm', string $reportType = 'X'): string
     {
         $outlet = $shift->warehouse?->outlet;
-        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
+        $header = app(ReceiptDisplayService::class)->storeHeaderForOutlet($outlet);
         $storeName = $header['name'];
         $storeAddress = $header['address'];
         $timezone = ReceiptDisplayService::timezone();

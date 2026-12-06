@@ -20,13 +20,13 @@ class PublicPortalController extends Controller
             ->with(['details.product', 'customer', 'receivable', 'cashier:id,name', 'warehouse.outlet'])
             ->firstOrFail();
 
-        // Header halaman Share sama seperti invoice/struk: data outlet
-        // (sosmed fallback Profil Toko), mengikuti toggle tampil/sembunyi.
+        // Header halaman Share sama seperti invoice/struk: Profil Toko
+        // per outlet, mengikuti toggle tampil/sembunyi.
         $display = app(ReceiptDisplayService::class);
         $outlet = $transaction->warehouse?->outlet;
 
         return Inertia::render('Public/TransactionDetail', [
-            'store' => $display->outletHeaderForOutlet($outlet),
+            'store' => $display->storeHeaderForOutlet($outlet),
             'receiptToggles' => $display->togglesForOutlet($outlet),
             'transaction' => [
                 'invoice' => $transaction->invoice,

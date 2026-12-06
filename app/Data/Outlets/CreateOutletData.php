@@ -16,7 +16,6 @@ final readonly class CreateOutletData
         public ?string $address = null,
         public ?string $phone = null,
         public ?string $email = null,
-        public ?string $website = null,
     ) {}
 
     public static function fromArray(array $validated): self
@@ -30,7 +29,6 @@ final readonly class CreateOutletData
             address: $validated['address'] ?? null,
             phone: $validated['phone'] ?? null,
             email: $validated['email'] ?? null,
-            website: $validated['website'] ?? null,
         );
     }
 }

@@ -109,7 +109,7 @@ export default function Print({ transaction }) {
     // Header invoice/resi/struk dari OUTLET (telepon satu, nomor outlet);
     // hanya logo dari Profil Toko/logo web, sudah termasuk di payload ini.
     const storeHeader = useMemo(
-        () => receiptSettings?.outlet || receiptSettings?.store || {},
+        () => receiptSettings?.store || {},
         [receiptSettings]
     );
     const store = useMemo(

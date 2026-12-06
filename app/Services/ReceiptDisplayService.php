@@ -10,25 +10,23 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Sumber kebenaran tampilan struk thermal (58mm/80mm sama, beda ukuran).
  *
- * Header (nama, alamat, telepon, email, website/sosmed) dari OUTLET
- * transaksi/aktif — bukan teks header bebas — supaya nomor telepon hanya
- * satu: nomor outlet. Pengecualian hanya logo dari identitas toko /
- * logo web (Profil Toko); website/sosmed HANYA dari field
- * Website/Sosmed outlet, tanpa fallback Profil Toko. Field outlet
- * yang kosong dibiarkan kosong agar tidak tampil dobel/menyesatkan; nama selalu ada
- * karena nama outlet wajib. Di dashboard/settings/printer hanya ada teks
- * footer + toggle tampil/sembunyi per elemen header dan barcode.
+ * Semua konten header (logo, nama, alamat, telepon, email,
+ * website/sosmed) berasal dari Profil Toko/identitas toko per outlet
+ * transaksi/aktif — bukan data operasional outlet dan bukan teks header
+ * bebas — supaya nomor telepon hanya satu: nomor toko. Di
+ * dashboard/settings/printer hanya ada teks footer + toggle
+ * tampil/sembunyi per elemen header dan barcode.
  */
 class ReceiptDisplayService
 {
     /** Toggle tampil/sembunyi: field form => key setting per outlet. */
     public const TOGGLES = [
         'receipt_show_logo' => 'Tampilkan logo toko di struk',
-        'receipt_show_store_name' => 'Tampilkan nama outlet di struk',
-        'receipt_show_store_address' => 'Tampilkan alamat outlet di struk',
-        'receipt_show_store_phone' => 'Tampilkan telepon outlet di struk',
-        'receipt_show_store_email' => 'Tampilkan email outlet di struk',
-        'receipt_show_store_website' => 'Tampilkan website/sosmed outlet di struk',
+        'receipt_show_store_name' => 'Tampilkan nama toko di struk',
+        'receipt_show_store_address' => 'Tampilkan alamat toko di struk',
+        'receipt_show_store_phone' => 'Tampilkan telepon toko di struk',
+        'receipt_show_store_email' => 'Tampilkan email toko di struk',
+        'receipt_show_store_website' => 'Tampilkan website/sosmed toko di struk',
         'receipt_show_barcode' => 'Tampilkan barcode di struk',
     ];
 
@@ -48,30 +46,17 @@ class ReceiptDisplayService
     }
 
     /**
-     * Data header dari outlet; hanya logo dari Profil Toko/logo web.
-     * Website/sosmed hanya dari field Website/Sosmed outlet.
-     * Tanpa outlet sama sekali, nama jatuh ke Profil Toko/'Dikasir' supaya
-     * header tidak kosong, field lain tetap kosong (bukan data toko).
+     * Data header dari Profil Toko/identitas toko per outlet.
+     * Outlet hanya menentukan profil toko mana yang dipakai; nama,
+     * alamat, telepon, email, website/sosmed, dan logo tidak diambil
+     * dari data operasional outlet.
      */
-    public function outletHeaderForOutlet(?Outlet $outlet): array
+    public function storeHeaderForOutlet(?Outlet $outlet): array
     {
-        $logo = null;
-        if (Schema::hasTable('settings')) {
-            // Logo identitas toko; fallback logo web bila logo toko kosong.
-            $logo = Setting::getForOutlet('store_logo', $outlet) ?: Setting::get('web_logo');
-            if ($logo && ! str_starts_with($logo, 'http') && ! str_starts_with($logo, '/storage')) {
-                $logo = asset('storage/'.ltrim($logo, '/'));
-            }
-        }
-
-        if (! $outlet) {
-            $name = Schema::hasTable('settings')
-                ? (Setting::get('store_name', 'Dikasir') ?: 'Dikasir')
-                : 'Dikasir';
-
+        if (! Schema::hasTable('settings')) {
             return [
-                'name' => $name,
-                'logo' => $logo,
+                'name' => 'Dikasir',
+                'logo' => null,
                 'address' => '',
                 'phone' => '',
                 'email' => '',
@@ -79,23 +64,19 @@ class ReceiptDisplayService
             ];
         }
 
-        // Sosmed hanya dari outlet; Profil Toko tidak dipakai sebagai fallback.
-        $website = trim((string) ($outlet->website ?? ''));
+        $logo = Setting::getForOutlet('store_logo', $outlet) ?: Setting::get('web_logo');
+        if ($logo && ! str_starts_with($logo, 'http') && ! str_starts_with($logo, '/storage')) {
+            $logo = asset('storage/'.ltrim($logo, '/'));
+        }
 
         return [
-            'name' => trim((string) $outlet->name) ?: 'Dikasir',
+            'name' => trim((string) Setting::getForOutlet('store_name', $outlet, 'Dikasir')) ?: 'Dikasir',
             'logo' => $logo,
-            'address' => trim((string) ($outlet->address ?? '')),
-            'phone' => trim((string) ($outlet->phone ?? '')),
-            'email' => trim((string) ($outlet->email ?? '')),
-            'website' => $website,
+            'address' => trim((string) Setting::getForOutlet('store_address', $outlet, '')),
+            'phone' => trim((string) Setting::getForOutlet('store_phone', $outlet, '')),
+            'email' => trim((string) Setting::getForOutlet('store_email', $outlet, '')),
+            'website' => trim((string) Setting::getForOutlet('store_website', $outlet, '')),
         ];
-    }
-
-    /** @deprecated Pakai outletHeaderForOutlet(); dipertahankan untuk pemanggil lama. */
-    public function storeHeaderForOutlet(?Outlet $outlet): array
-    {
-        return $this->outletHeaderForOutlet($outlet);
     }
 
     /** Nilai toggle per outlet, default semua tampil. */
@@ -108,13 +89,7 @@ class ReceiptDisplayService
 
                 continue;
             }
-            // Fallback kunci lama receipt_show_outlet_* agar toggle yang
-            // sudah diatur dengan kunci lama tetap berlaku.
-            $legacyKey = str_replace('receipt_show_store_', 'receipt_show_outlet_', $key);
-            $default = $legacyKey !== $key
-                ? Setting::getBoolForOutlet($legacyKey, $outlet, true)
-                : true;
-            $toggles[$key] = Setting::getBoolForOutlet($key, $outlet, $default);
+            $toggles[$key] = Setting::getBoolForOutlet($key, $outlet, true);
         }
 
         return $toggles;
@@ -151,9 +126,7 @@ class ReceiptDisplayService
             'showStoreWebsite' => $toggles['receipt_show_store_website'],
             'showBarcode' => $toggles['receipt_show_barcode'],
             'timezone' => self::timezone(),
-            // 'store' dipertahankan sebagai alias payload lama; isinya header outlet.
-            'store' => $this->outletHeaderForOutlet($outlet),
-            'outlet' => $this->outletHeaderForOutlet($outlet),
+            'store' => $this->storeHeaderForOutlet($outlet),
         ];
     }
 

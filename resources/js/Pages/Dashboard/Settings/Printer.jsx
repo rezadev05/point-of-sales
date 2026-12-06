@@ -22,7 +22,7 @@ export default function Printer({ settings }) {
     const { t } = useTranslation();
     const { receiptSettings } = usePage().props;
     // Header preview/test print dari OUTLET; logo dari Profil Toko.
-    const store = receiptSettings?.outlet || receiptSettings?.store || {};
+    const store = receiptSettings?.store || {};
     const { can } = useAuthorization();
     const canUpdateReceipt = can("receipt-update");
     const { data, setData, post, processing, errors } = useForm({
@@ -187,7 +187,7 @@ export default function Printer({ settings }) {
                             Tampilan Struk (58mm &amp; 80mm sama, beda ukuran)
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Header struk (nama, alamat, telepon, email, website/sosmed) diambil dari data outlet; hanya logo dari Profil Toko. Atur tampilannya di bawah ini, datanya di menu Outlet.
+                            Header struk (logo, nama, alamat, telepon, email, website/sosmed) diambil dari Profil Toko. Atur tampilannya di bawah ini, datanya di menu Profil Toko.
                         </p>
                         <Field label="Teks Footer Struk" error={errors.receipt_footer_text}>
                             <Textarea
@@ -201,11 +201,11 @@ export default function Printer({ settings }) {
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {[
                                 ["receipt_show_logo", "Tampilkan logo toko"],
-                                ["receipt_show_store_name", "Tampilkan nama outlet"],
-                                ["receipt_show_store_address", "Tampilkan alamat outlet"],
-                                ["receipt_show_store_phone", "Tampilkan nomor telepon outlet"],
-                                ["receipt_show_store_email", "Tampilkan email outlet"],
-                                ["receipt_show_store_website", "Tampilkan website/sosmed outlet"],
+                                ["receipt_show_store_name", "Tampilkan nama toko"],
+                                ["receipt_show_store_address", "Tampilkan alamat toko"],
+                                ["receipt_show_store_phone", "Tampilkan nomor telepon toko"],
+                                ["receipt_show_store_email", "Tampilkan email toko"],
+                                ["receipt_show_store_website", "Tampilkan website/sosmed toko"],
                                 ["receipt_show_barcode", "Tampilkan barcode di bagian bawah"],
                             ].map(([key, label]) => (
                                 <Switch

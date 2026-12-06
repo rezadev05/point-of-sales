@@ -18,7 +18,7 @@ function buildReceiptBytes(data, paperSize = "80mm") {
 
     const pushText = (text) => bytes.push(...textBytes(text + "\n"));
     const center = (text) => {
-        // Bungkus teks panjang (alamat outlet) seperti PDF, bukan dipotong.
+        // Bungkus teks panjang (alamat toko) seperti PDF, bukan dipotong.
         const words = String(text ?? "").split(/\s+/).filter(Boolean);
         const lines = [];
         let current = "";
@@ -55,8 +55,8 @@ function buildReceiptBytes(data, paperSize = "80mm") {
     };
     const money = data.money || ((v) => `Rp${Number(v || 0).toLocaleString("id-ID")}`);
 
-    // Header OUTLET (nama/alamat/telepon/email/website-sosmed); logo tidak
-    // dicetak ESC/POS. Telepon hanya satu: nomor outlet.
+    // Header Profil Toko (nama/alamat/telepon/email/website-sosmed); logo
+    // tidak dicetak ESC/POS. Telepon hanya satu: nomor toko.
     if (data.show_store_name !== false) {
         emphasize(true);
         center(data.store_name || "Dikasir");

@@ -30,7 +30,7 @@ function decode(bytes) {
 
 describe('buildReceiptBytes', () => {
     it.each(['58mm', '80mm'])(
-        'header outlet, urutan QRIS -> footer -> barcode tanpa TRX dekat barcode (%s)',
+        'header Profil Toko, urutan QRIS -> footer -> barcode tanpa TRX dekat barcode (%s)',
         (paperSize) => {
             const bytes = buildReceiptBytes(baseData, paperSize);
             const text = decode(bytes);

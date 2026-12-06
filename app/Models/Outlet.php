@@ -19,7 +19,6 @@ class Outlet extends Model
         'address',
         'phone',
         'email',
-        'website',
         'logo',
     ];
 

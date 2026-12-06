@@ -71,7 +71,6 @@ class OutletController extends Controller
             'address' => $data['address'] ?? null,
             'phone' => $data['phone'] ?? null,
             'email' => $data['email'] ?? null,
-            'website' => $data['website'] ?? null,
             'is_active' => $isActive,
             'is_sales_enabled' => $isSalesEnabled,
         ]);

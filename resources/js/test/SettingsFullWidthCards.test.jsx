@@ -76,7 +76,7 @@ describe('Settings cards full width (poin 8, 9, 10)', () => {
         expectFullWidthCardWrapper(container);
     });
 
-    it('poin 9: card Outlet full width dan Website selebar Alamat', () => {
+    it('poin 9: card Outlet full width tanpa field Website/Sosmed', () => {
         const { container } = render(
             <Outlets
                 outlets={[
@@ -99,14 +99,9 @@ describe('Settings cards full width (poin 8, 9, 10)', () => {
             screen.getByRole('button', { name: /tambah outlet/i }),
         );
 
-        const websiteField = screen.getByLabelText('Website / Sosmed')
-            .parentElement;
+        // Website/sosmed bukan lagi field outlet; sumbernya Profil Toko.
+        expect(screen.queryByLabelText('Website / Sosmed')).not.toBeInTheDocument();
         const addressField = screen.getByLabelText('Alamat').parentElement;
-
-        // Website membentang dua kolom grid form, sama lebarnya dengan
-        // Alamat yang berada di luar grid (lebar penuh form).
-        expect(websiteField).toHaveClass('sm:col-span-2');
-        expect(websiteField.parentElement).toHaveClass('sm:grid-cols-2');
         expect(addressField.parentElement.tagName).toBe('FORM');
     });
 

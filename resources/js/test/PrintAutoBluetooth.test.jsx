@@ -15,7 +15,7 @@ vi.mock('@inertiajs/react', () => ({
     usePage: () => ({
         props: {
             printerSettings: { autoPrint: true, paperSize: '58mm' },
-            receiptSettings: { outlet: { name: 'Outlet' }, footerText: 'Terima kasih', timezone: 'Asia/Jakarta' },
+            receiptSettings: { store: { name: 'Dcelup' }, footerText: 'Terima kasih', timezone: 'Asia/Jakarta' },
         },
     }),
 }));

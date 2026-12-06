@@ -1,8 +1,8 @@
 {{--
     Struk PDF 58/80mm meniru tampilan POS lama (ThermalReceipt.jsx):
-    font monospace, logo + nama outlet di tengah, garis pemisah karakter,
+    font monospace, logo + nama toko di tengah, garis pemisah karakter,
     item "qtyx @ Rp", total, Bayar/Kembali, footer, lalu QRIS.
-    Data tetap dari sistem baru: header OUTLET (logo dari Profil Toko), toggle
+    Data tetap dari sistem baru: header Profil Toko, toggle
     settings printer, footer text, kolom tambahan snapshot, voucher,
     QRIS Dinamis. Urutan footer dipertahankan: QRIS -> footer -> barcode
     paling bawah tanpa kode TRX di dekat barcode.
@@ -73,7 +73,7 @@
     @if($receipt['receipt_show_store_name'] ?? true)
         <div class="center" style="margin-bottom:6px;"><span class="store-name">{{ $store['name'] }}</span></div>
     @endif
-    {{-- Header outlet (pengganti header_text POS lama); telepon satu, nomor outlet --}}
+    {{-- Header Profil Toko (pengganti header_text POS lama); telepon satu, nomor toko --}}
     <div class="center">
         @if(($receipt['receipt_show_store_address'] ?? true) && $store['address'])<div>{{ $store['address'] }}</div>@endif
         @if(($receipt['receipt_show_store_phone'] ?? true) && $store['phone'])<div>Telp: {{ $store['phone'] }}</div>@endif

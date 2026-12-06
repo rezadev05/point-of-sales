@@ -36,13 +36,12 @@ class DocumentController extends Controller
     }
 
     /**
-     * Header dokumen (invoice/struk/resi): nama/alamat/telepon/email/
-     * website-sosmed dari OUTLET, hanya logo dari Profil Toko/logo web.
-     * Field outlet kosong dibiarkan kosong agar nomor tidak dobel.
+     * Header dokumen (invoice/struk/resi): semua konten dari Profil
+     * Toko/identitas toko per outlet, termasuk logo dan website/sosmed.
      */
-    private function outletHeader(?Outlet $outlet = null): array
+    private function storeHeader(?Outlet $outlet = null): array
     {
-        $header = app(ReceiptDisplayService::class)->outletHeaderForOutlet($outlet);
+        $header = app(ReceiptDisplayService::class)->storeHeaderForOutlet($outlet);
         $header['logo_data'] = $this->logoData($header['logo'] ?? null);
 
         return $header;
@@ -85,7 +84,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.invoice', [
             'transaction' => $transaction,
-            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'store' => $this->storeHeader($transaction->warehouse?->outlet),
             'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ])->setPaper('a4');
@@ -107,7 +106,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.invoice', [
             'transaction' => $transaction,
-            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'store' => $this->storeHeader($transaction->warehouse?->outlet),
             'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ])->setPaper('a4');
@@ -130,7 +129,7 @@ class DocumentController extends Controller
         $width = $size === '58' ? 164.4 : 226.8; // points (mm*2.8346)
         $outlet = $transaction->warehouse?->outlet;
         $display = app(ReceiptDisplayService::class);
-        $header = $display->outletHeaderForOutlet($outlet);
+        $header = $display->storeHeaderForOutlet($outlet);
         $header['logo_data'] = $this->logoData($header['logo'] ?? null);
         $qrString = $transaction->qr_string
             ?: $transaction->tenders()->where('method', 'qris')->value('qr_string');
@@ -140,7 +139,7 @@ class DocumentController extends Controller
         ];
         $pdf = Pdf::loadView($template, [
             'transaction' => $transaction,
-            // Header struk dari outlet saja (telepon satu, nomor outlet); logo dari Profil Toko.
+            // Header struk dari Profil Toko per outlet (telepon satu, nomor toko).
             'store' => $header,
             'receipt' => $receiptSettings,
             'timezone' => ReceiptDisplayService::timezone(),
@@ -221,7 +220,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.shipping_label', [
             'transaction' => $transaction,
-            'store' => $this->outletHeader($transaction->warehouse?->outlet),
+            'store' => $this->storeHeader($transaction->warehouse?->outlet),
             'timezone' => ReceiptDisplayService::timezone(),
             'barcode' => $this->barcode($transaction->invoice),
         ]);
@@ -255,7 +254,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.receivable', [
             'receivable' => $receivable,
-            'store' => $this->outletHeader($receivable->transaction?->warehouse?->outlet),
+            'store' => $this->storeHeader($receivable->transaction?->warehouse?->outlet),
             'barcode' => $this->barcode($receivable->invoice),
         ])->setPaper('a5', 'portrait');
 
@@ -271,7 +270,7 @@ class DocumentController extends Controller
 
         $pdf = Pdf::loadView('pdf.payable', [
             'payable' => $payable,
-            'store' => $this->outletHeader($payable->purchaseOrder?->warehouse?->outlet),
+            'store' => $this->storeHeader($payable->purchaseOrder?->warehouse?->outlet),
             'barcode' => $this->barcode($payable->document_number),
         ])->setPaper('a5', 'portrait');
 
