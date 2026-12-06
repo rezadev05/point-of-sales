@@ -398,6 +398,8 @@ export default function Print({ transaction }) {
                         paymentMethodKey={paymentMethodKey}
                         paymentStatusKey={paymentStatusKey}
                         onOpenConfirm={() => setShowConfirmModal(true)}
+                        storeName={receiptSettings?.showStoreName !== false ? storeHeader.name : ""}
+                        storeWebsite={receiptSettings?.showStoreWebsite !== false ? storeHeader.website : ""}
                     />
 
                     {(printMode === "thermal80" || printMode === "thermal58") && (

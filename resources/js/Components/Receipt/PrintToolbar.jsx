@@ -28,6 +28,8 @@ export default function PrintToolbar({
     paymentMethodKey,
     paymentStatusKey,
     onOpenConfirm,
+    storeName = "",
+    storeWebsite = "",
 }) {
     return (
         <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -204,7 +206,13 @@ export default function PrintToolbar({
                     variant="secondary"
                     onClick={() => {
                         const url = route("portal.transaction", [transaction.invoice, { token: transaction.access_token }]);
-                        navigator.clipboard?.writeText(window.location.origin + "/" + url.replace(/^\/+/, ""));
+                        const link = window.location.origin + "/" + url.replace(/^\/+/, "");
+                        const text = [
+                            storeName ? `${storeName} — Invoice ${transaction.invoice}` : `Invoice ${transaction.invoice}`,
+                            storeWebsite || null,
+                            link,
+                        ].filter(Boolean).join("\n");
+                        navigator.clipboard?.writeText(text);
                         toast.success("Link invoice disalin");
                     }}
                     className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"

@@ -30,8 +30,8 @@ vi.mock('@/Layouts/DashboardLayout', () => ({
 }));
 
 vi.mock('@/Components/Receipt/ThermalReceipt', () => ({
-    default: () => <div>Struk 80</div>,
-    ThermalReceipt58mm: () => <div>Struk 58</div>,
+    default: ({ storeWebsite }) => <div>Struk 80 {storeWebsite}</div>,
+    ThermalReceipt58mm: ({ storeWebsite }) => <div>Struk 58 {storeWebsite}</div>,
 }));
 
 vi.mock('@/Utils/authorization', () => ({
@@ -102,5 +102,33 @@ describe('Pengaturan Printer', () => {
             form.compareDocumentPosition(preview) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         expect(screen.getByText('Preview 58mm')).toBeInTheDocument();
+        // Preview struk menampilkan sosmed outlet.
+        expect(screen.getByText('Struk 80 @outlet')).toBeInTheDocument();
+        expect(screen.getByText('Struk 58 @outlet')).toBeInTheDocument();
+    });
+
+    it('toggle cetak otomatis berdampingan dropdown kertas, footer textarea multiline', () => {
+        render(
+            <Printer
+                settings={{
+                    printer_auto_print: true,
+                    printer_paper_size: '58mm',
+                    receipt_footer_text: 'Baris satu\nBaris dua',
+                }}
+            />,
+        );
+
+        const paper = screen.getByLabelText('Ukuran Kertas');
+        const autoPrint = screen.getByLabelText('Cetak otomatis via Bluetooth setelah transaksi');
+        // Satu baris grid dua kolom yang sama.
+        const row = paper.closest('div').parentElement;
+        expect(row.className).toContain('sm:grid-cols-2');
+        expect(row.contains(autoPrint)).toBe(true);
+
+        const footer = screen.getByLabelText('Teks Footer Struk');
+        expect(footer.tagName).toBe('TEXTAREA');
+        expect(footer.value).toBe('Baris satu\nBaris dua');
+        fireEvent.change(footer, { target: { value: 'Satu\nDua\nTiga' } });
+        expect(footer.value).toBe('Satu\nDua\nTiga');
     });
 });

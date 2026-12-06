@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import PrintToolbar from '../Components/Receipt/PrintToolbar';
 
@@ -49,5 +49,29 @@ describe('PrintToolbar', () => {
 
         rerender(<PrintToolbar {...baseProps} printMode="invoice" canDownloadQris={false} />);
         expect(screen.queryByRole('link', { name: /Unduh QR QRIS/ })).not.toBeInTheDocument();
+    });
+
+    it('teks Share memuat nama outlet, sosmed, dan link invoice', () => {
+        const writeText = vi.fn();
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText },
+            configurable: true,
+        });
+
+        render(
+            <PrintToolbar
+                {...baseProps}
+                printMode="invoice"
+                storeName="Outlet Bogor Tengah"
+                storeWebsite="@dcc.kth"
+            />,
+        );
+        fireEvent.click(screen.getByRole('button', { name: /Share/ }));
+
+        expect(writeText).toHaveBeenCalledTimes(1);
+        const text = writeText.mock.calls[0][0];
+        expect(text).toContain('Outlet Bogor Tengah — Invoice TRX-1');
+        expect(text).toContain('@dcc.kth');
+        expect(text).toContain('/portal.transaction/');
     });
 });

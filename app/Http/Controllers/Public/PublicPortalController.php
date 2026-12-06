@@ -7,6 +7,7 @@ use App\Models\PaymentSetting;
 use App\Models\Receivable;
 use App\Models\Transaction;
 use App\Services\Payments\PaymentGatewayManager;
+use App\Services\ReceiptDisplayService;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -16,10 +17,17 @@ class PublicPortalController extends Controller
     {
         $transaction = Transaction::where('invoice', $invoice)
             ->where('access_token', $request->token)
-            ->with(['details.product', 'customer', 'receivable', 'cashier:id,name'])
+            ->with(['details.product', 'customer', 'receivable', 'cashier:id,name', 'warehouse.outlet'])
             ->firstOrFail();
 
+        // Header halaman Share sama seperti invoice/struk: data outlet
+        // (sosmed fallback Profil Toko), mengikuti toggle tampil/sembunyi.
+        $display = app(ReceiptDisplayService::class);
+        $outlet = $transaction->warehouse?->outlet;
+
         return Inertia::render('Public/TransactionDetail', [
+            'store' => $display->outletHeaderForOutlet($outlet),
+            'receiptToggles' => $display->togglesForOutlet($outlet),
             'transaction' => [
                 'invoice' => $transaction->invoice,
                 'created_at' => $transaction->created_at?->toISOString(),

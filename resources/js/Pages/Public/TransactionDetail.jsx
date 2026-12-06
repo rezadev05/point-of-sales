@@ -4,8 +4,14 @@ import Badge from "@/Components/UI/Badge";
 import { formatCurrency, formatDateTime } from "@/Utils/format";
 import { paymentStatus, statusMeta } from "@/Utils/status";
 
-export default function TransactionDetail({ transaction, token }) {
+export default function TransactionDetail({ transaction, token, store = {}, receiptToggles = {} }) {
     const payment = statusMeta(paymentStatus, transaction.payment_status);
+    const show = (key) => receiptToggles[key] !== false;
+    const contactLine = [
+        show("receipt_show_store_phone") && store.phone ? `Telp: ${store.phone}` : null,
+        show("receipt_show_store_email") && store.email ? store.email : null,
+        show("receipt_show_store_website") && store.website ? store.website : null,
+    ].filter(Boolean).join(" • ");
     return (
         <>
             <Head title={`Invoice ${transaction.invoice}`} />
@@ -18,6 +24,18 @@ export default function TransactionDetail({ transaction, token }) {
                     </div>
 
                     <div className="p-6 space-y-4">
+                        {(store.name || store.address || contactLine) && (
+                            <div className="text-center space-y-0.5">
+                                {show("receipt_show_store_name") && store.name && (
+                                    <p className="font-bold text-slate-800">{store.name}</p>
+                                )}
+                                {show("receipt_show_store_address") && store.address && (
+                                    <p className="text-sm text-slate-500">{store.address}</p>
+                                )}
+                                {contactLine && <p className="text-sm text-slate-500">{contactLine}</p>}
+                            </div>
+                        )}
+
                         <div className="flex justify-between items-center">
                             <span className="text-slate-500">Status</span>
                             <Badge tone={payment.tone}>{payment.label}</Badge>
