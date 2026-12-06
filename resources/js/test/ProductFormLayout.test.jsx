@@ -89,12 +89,12 @@ const product = {
     ],
 };
 
-function renderEditForm() {
+function renderEditForm(productOverrides = {}) {
     return render(
         <ProductForm
             mode="edit"
             categories={[{ id: 1, name: 'Makanan' }]}
-            product={product}
+            product={{ ...product, ...productOverrides }}
             products={[]}
             units={[
                 { id: 1, code: 'PCS', symbol: 'pcs' },
@@ -145,13 +145,71 @@ describe('Product form layout (poin 11)', () => {
 
         const unitDropdown = screen.getByLabelText('Satuan 1');
         let wrapper = unitDropdown.parentElement;
-        while (wrapper && !wrapper.className.includes('min-w-60')) {
+        while (wrapper && !wrapper.className.includes('xl:col-span-1')) {
             wrapper = wrapper.parentElement;
         }
 
         expect(wrapper).not.toBeNull();
-        expect(wrapper.className).toContain('flex-[2_1_15rem]');
+        // Dropdown memenuhi barisnya di layar sempit dan menjadi kolom
+        // terlebar (min 13rem) pada grid card Satuan di layar lebar.
+        expect(wrapper.className).toContain('sm:col-span-2');
+        expect(wrapper.parentElement.className).toContain(
+            'xl:grid-cols-[minmax(13rem,1.5fr)',
+        );
         expect(unitDropdown.className).toContain('py-2.5');
     });
 
+    it('keeps the Satuan card neat with visible labels and aligned fields', () => {
+        renderEditForm({
+            units: [
+                ...product.units,
+                {
+                    id: 2,
+                    pivot: {
+                        is_base: false,
+                        conversion_factor: 12,
+                        sell_price: 150000,
+                        barcode: '',
+                    },
+                },
+            ],
+        });
+
+        // Setiap field satuan punya label terlihat yang terhubung.
+        for (const label of [
+            'Satuan 1',
+            'Satuan 2',
+            'Konversi',
+            'Harga Satuan',
+            'Barcode Satuan',
+        ]) {
+            expect(screen.getAllByLabelText(label).length).toBeGreaterThan(0);
+        }
+        expect(screen.getAllByLabelText('Konversi')).toHaveLength(2);
+        expect(screen.getAllByLabelText('Harga Satuan')).toHaveLength(2);
+        expect(screen.getAllByLabelText('Barcode Satuan')).toHaveLength(2);
+
+        // Tinggi semua field seragam dengan dropdown satuan.
+        for (const field of [
+            ...screen.getAllByLabelText('Konversi'),
+            ...screen.getAllByLabelText('Harga Satuan'),
+            ...screen.getAllByLabelText('Barcode Satuan'),
+        ]) {
+            expect(field.className).toContain('py-2.5');
+        }
+
+        // Tiap baris satuan adalah sub-card berbingkai dengan padding
+        // konsisten; checkbox Dasar dan tombol hapus sejajar di baris
+        // yang sama dengan barcode.
+        const firstRow = screen
+            .getByLabelText('Satuan 1')
+            .closest('.rounded-xl');
+        expect(firstRow.className).toContain('border');
+        expect(firstRow.className).toContain('p-4');
+        const dasar = screen.getAllByLabelText('Dasar')[0];
+        const hapus = screen.getByLabelText('Hapus satuan 1');
+        expect(hapus.parentElement).toBe(dasar.closest('label').parentElement);
+        expect(hapus.parentElement.className).toContain('h-[42px]');
+        expect(hapus.parentElement.className).toContain('items-center');
+    });
 });
