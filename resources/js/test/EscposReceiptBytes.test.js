@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { buildReceiptBytes } from '../Utils/escpos';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildReceiptBytes, disconnectPrinter, mapUsbPrinterError, requestPrinter } from '../Utils/escpos';
 
 const baseData = {
     store_name: 'Dcelup Pamarican',
@@ -69,5 +69,66 @@ describe('buildReceiptBytes', () => {
         expect(text).not.toContain('081234567890');
         expect(text).not.toContain('halo@dcelup.id');
         expect(text).not.toContain('{BTRX');
+    });
+});
+
+describe('error printer USB', () => {
+    afterEach(async () => {
+        await disconnectPrinter();
+        vi.unstubAllGlobals();
+    });
+
+    it('memetakan Access denied menjadi pesan Indonesia yang bisa ditindaklanjuti', () => {
+        const mapped = mapUsbPrinterError(
+            new Error("Failed to execute 'open' on 'USBDevice': Access denied."),
+        );
+
+        expect(mapped.message).toContain('diklaim driver Windows');
+        expect(mapped.message).toContain('Cetak Bluetooth');
+        expect(mapped.message).toContain('WinUSB');
+        expect(mapped.message).not.toContain('Failed to execute');
+    });
+
+    it('requestPrinter tidak menampilkan pesan mentah saat open ditolak', async () => {
+        const device = {
+            opened: false,
+            open: vi.fn(async () => {
+                throw new Error("Failed to execute 'open' on 'USBDevice': Access denied.");
+            }),
+            close: vi.fn(async () => {}),
+        };
+        vi.stubGlobal('navigator', {
+            usb: { requestDevice: vi.fn(async () => device) },
+        });
+
+        await expect(requestPrinter()).rejects.toThrow(/diklaim driver Windows/);
+        await expect(requestPrinter()).rejects.not.toThrow(/Failed to execute/);
+    });
+
+    it('device yang sudah opened dan claimed tidak di-open/claim dua kali', async () => {
+        const device = {
+            opened: true,
+            configuration: {
+                interfaces: [{
+                    interfaceNumber: 0,
+                    claimed: true,
+                    alternates: [{
+                        interfaceClass: 7,
+                        endpoints: [{ direction: 'out', endpointNumber: 1 }],
+                    }],
+                }],
+            },
+            open: vi.fn(async () => {}),
+            claimInterface: vi.fn(async () => {}),
+            close: vi.fn(async () => { device.opened = false; }),
+        };
+        vi.stubGlobal('navigator', {
+            usb: { requestDevice: vi.fn(async () => device) },
+        });
+
+        await expect(requestPrinter()).resolves.toBe(device);
+        expect(device.open).not.toHaveBeenCalled();
+        expect(device.claimInterface).not.toHaveBeenCalled();
+        expect(device._endpoint).toBe(1);
     });
 });

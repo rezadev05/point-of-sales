@@ -137,7 +137,7 @@ export default function Printer({ settings }) {
                     description="Atur printer thermal untuk cetak struk otomatis"
                 />
 
-                <form onSubmit={submit} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 max-w-lg">
+                <form onSubmit={submit} className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6">
                     <Field label="Ukuran Kertas" error={errors.printer_paper_size}>
                         <Select
                             value={data.printer_paper_size}
@@ -164,23 +164,26 @@ export default function Printer({ settings }) {
                                 disabled={!canUpdateReceipt}
                             />
                         </Field>
-                        {[
-                            ["receipt_show_logo", "Tampilkan logo toko"],
-                            ["receipt_show_store_name", "Tampilkan nama toko"],
-                            ["receipt_show_store_address", "Tampilkan alamat toko"],
-                            ["receipt_show_store_phone", "Tampilkan nomor telepon toko"],
-                            ["receipt_show_store_email", "Tampilkan email toko"],
-                            ["receipt_show_store_website", "Tampilkan website/sosmed toko"],
-                            ["receipt_show_barcode", "Tampilkan barcode di bagian bawah"],
-                        ].map(([key, label]) => (
-                            <Switch
-                                key={key}
-                                checked={data[key]}
-                                onChange={(e) => setData(key, e.target.checked)}
-                                disabled={!canUpdateReceipt}
-                                label={label}
-                            />
-                        ))}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            {[
+                                ["receipt_show_logo", "Tampilkan logo toko"],
+                                ["receipt_show_store_name", "Tampilkan nama toko"],
+                                ["receipt_show_store_address", "Tampilkan alamat toko"],
+                                ["receipt_show_store_phone", "Tampilkan nomor telepon toko"],
+                                ["receipt_show_store_email", "Tampilkan email toko"],
+                                ["receipt_show_store_website", "Tampilkan website/sosmed toko"],
+                                ["receipt_show_barcode", "Tampilkan barcode di bagian bawah"],
+                            ].map(([key, label]) => (
+                                <Switch
+                                    key={key}
+                                    checked={data[key]}
+                                    onChange={(e) => setData(key, e.target.checked)}
+                                    disabled={!canUpdateReceipt}
+                                    label={label}
+                                    className="flex w-full items-center rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                                />
+                            ))}
+                        </div>
                         {!canUpdateReceipt && (
                             <p className="text-xs text-amber-600 dark:text-amber-400">
                                 Perubahan tampilan struk memerlukan permission receipt-update.
@@ -188,21 +191,24 @@ export default function Printer({ settings }) {
                         )}
                     </div>
 
-                    <Switch
-                        checked={data.printer_auto_print}
-                        onChange={(e) => setData("printer_auto_print", e.target.checked)}
-                        label="Cetak otomatis setelah transaksi"
-                    />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <Switch
+                            checked={data.printer_auto_print}
+                            onChange={(e) => setData("printer_auto_print", e.target.checked)}
+                            label="Cetak otomatis setelah transaksi"
+                            className="flex w-full items-center rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-800"
+                        />
+                    </div>
 
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
                         <p className="text-sm text-slate-500">Printer thermal terhubung via WebUSB (Chrome/Edge)</p>
-                        <div className="flex flex-wrap gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             {!printerConnected ? (
                                 <Button
                                     variant="secondary"
                                     onClick={handleConnect}
                                     disabled={printerBusy}
-                                    className="text-primary-600"
+                                    className="h-10 text-primary-600"
                                 >
                                     Hubungkan Printer
                                 </Button>
@@ -212,7 +218,7 @@ export default function Printer({ settings }) {
                                         variant="secondary"
                                         onClick={handleTestPrint}
                                         disabled={printerBusy}
-                                        className="text-primary-600"
+                                        className="h-10 text-primary-600"
                                     >
                                         Test Print
                                     </Button>
@@ -220,22 +226,28 @@ export default function Printer({ settings }) {
                                         variant="secondary"
                                         onClick={handleKickDrawer}
                                         disabled={printerBusy}
+                                        className="h-10"
                                     >
                                         Buka Laci (Kick)
                                     </Button>
                                     <Button
                                         variant="secondary"
                                         onClick={handleDisconnect}
-                                        className="text-danger-600"
+                                        className="h-10 text-danger-600"
                                     >
                                         Putuskan
                                     </Button>
                                 </>
                             )}
+                            <Button
+                                type="submit"
+                                disabled={processing}
+                                loading={processing}
+                                className="h-10 sm:ml-auto"
+                            >
+                                {processing ? t("common.buttons.saving") : "Simpan Pengaturan"}
+                            </Button>
                         </div>
-                        <Button type="submit" disabled={processing} loading={processing}>
-                            {processing ? t("common.buttons.saving") : "Simpan Pengaturan"}
-                        </Button>
                     </div>
                 </form>
 

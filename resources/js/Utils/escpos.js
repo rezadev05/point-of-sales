@@ -111,25 +111,64 @@ function drawerKickBytes(pin = 2) {
     return new Uint8Array([ESC, 0x70, pin === 5 ? 0x01 : 0x00, 0x19, 0xfa]);
 }
 
+const USB_ACCESS_DENIED_MESSAGE =
+    "Printer USB tidak bisa dibuka (Access denied). Printer kemungkinan sedang diklaim driver Windows atau aplikasi lain. Tutup aplikasi lain yang memakai printer, cabut lalu colok lagi kabel USB, lalu coba lagi. Alternatif: gunakan Cetak Bluetooth atau cetak lewat dialog browser. Jika tetap ingin cetak langsung via USB di Windows, driver printer perlu diganti ke WinUSB.";
+
+export function mapUsbPrinterError(error) {
+    const message = String(error?.message || error || "");
+    if (/access denied|permission|securityerror/i.test(`${error?.name || ""} ${message}`)) {
+        return new Error(USB_ACCESS_DENIED_MESSAGE);
+    }
+    if (error?.name === "NotFoundError" || /no device selected|cancel/i.test(message)) {
+        return new Error("Pemilihan printer dibatalkan.");
+    }
+    // Pesan yang sudah berbahasa Indonesia dari util ini diteruskan apa adanya;
+    // pesan mentah browser (Inggris) tidak ditampilkan ke user.
+    if (/^(WebUSB|Tidak ditemukan|Printer|Gagal|Pemilihan)/.test(message)) {
+        return error instanceof Error ? error : new Error(message);
+    }
+    return new Error(
+        "Gagal menghubungkan printer USB. Periksa kabel dan daya printer, lalu coba lagi. Alternatif: gunakan Cetak Bluetooth atau cetak lewat dialog browser.",
+    );
+}
+
+async function closeQuietly(device) {
+    if (device?.opened) {
+        try {
+            await device.close();
+        } catch {
+            // Device mungkin sudah dilepas browser; tidak perlu dilaporkan.
+        }
+    }
+    if (device) device._endpoint = undefined;
+}
+
 export async function requestPrinter() {
     if (!navigator.usb) {
         throw new Error("WebUSB tidak didukung browser ini. Gunakan Chrome/Edge.");
     }
-    const device = await navigator.usb.requestDevice({
-        filters: [],
-    });
+    if (getPrinter.cached?.opened && getPrinter.cached._endpoint) {
+        return getPrinter.cached;
+    }
+    let device;
     try {
+        device = await navigator.usb.requestDevice({
+            filters: [],
+        });
         await configurePrinter(device);
         getPrinter.cached = device;
         return device;
     } catch (error) {
-        if (device.opened) await device.close();
-        throw error;
+        if (getPrinter.cached === device) getPrinter.cached = undefined;
+        await closeQuietly(device);
+        throw mapUsbPrinterError(error);
     }
 }
 
 async function configurePrinter(device) {
-    await device.open();
+    if (!device.opened) {
+        await device.open();
+    }
     if (device.configuration === null) {
         await device.selectConfiguration(1);
     }
@@ -151,26 +190,34 @@ async function configurePrinter(device) {
     if (interfaceNumber === null || endpointNumber === null) {
         throw new Error("Tidak ditemukan interface output printer pada perangkat ini.");
     }
-    await device.claimInterface(interfaceNumber);
+    if (!candidate.iface.claimed) {
+        await device.claimInterface(interfaceNumber);
+    }
     device._endpoint = endpointNumber;
 }
 
 async function getPrinter() {
-    if (getPrinter.cached && getPrinter.cached.opened) {
+    if (getPrinter.cached?.opened && getPrinter.cached._endpoint) {
         return getPrinter.cached;
+    }
+    if (getPrinter.cached && !getPrinter.cached.opened) {
+        getPrinter.cached._endpoint = undefined;
+        getPrinter.cached = undefined;
     }
     // Re-attach to previously granted device
     if (!navigator.usb) throw new Error("WebUSB tidak didukung browser ini.");
-    const devices = await navigator.usb.getDevices();
-    if (devices.length === 0) return null;
-    const device = devices[0];
+    let device;
     try {
+        const devices = await navigator.usb.getDevices();
+        if (devices.length === 0) return null;
+        device = devices[0];
         await configurePrinter(device);
         getPrinter.cached = device;
         return device;
     } catch (error) {
-        if (device.opened) await device.close();
-        throw error;
+        if (getPrinter.cached === device) getPrinter.cached = undefined;
+        await closeQuietly(device);
+        throw mapUsbPrinterError(error);
     }
 }
 
@@ -182,8 +229,12 @@ export async function printBytes(bytes) {
     }
     try {
         await device.transferOut(device._endpoint, bytes);
-    } catch {
+    } catch (error) {
         getPrinter.cached = undefined;
+        device._endpoint = undefined;
+        if (/access denied|permission|securityerror/i.test(`${error?.name || ""} ${error?.message || ""}`)) {
+            throw mapUsbPrinterError(error);
+        }
         throw new Error("Gagal mengirim data ke printer. Periksa koneksi printer.");
     }
 }
