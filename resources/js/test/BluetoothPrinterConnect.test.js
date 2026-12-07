@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     connectBluetoothPrinter,
+    detectBluetoothPrinterConnection,
     disconnectBluetoothPrinter,
     isBluetoothPrinterConnected,
     onBluetoothPrinterDisconnect,
+    printViaBluetooth,
 } from '../Utils/bluetoothPrinter';
 
 function serialPortStub() {
@@ -78,6 +80,73 @@ describe('connectBluetoothPrinter', () => {
 
         await expect(connectBluetoothPrinter()).rejects.toThrow(/Perangkat belum dipilih/);
         await expect(connectBluetoothPrinter()).rejects.not.toThrow(/No port selected/);
+    });
+});
+
+describe('detectBluetoothPrinterConnection', () => {
+    afterEach(async () => {
+        await disconnectBluetoothPrinter();
+        vi.unstubAllGlobals();
+    });
+
+    it('true bila port serial yang sudah diizinkan bisa dibuka tanpa chooser', async () => {
+        const port = serialPortStub();
+        const requestPort = vi.fn(async () => { throw new Error('chooser tidak boleh muncul'); });
+        vi.stubGlobal('navigator', {
+            serial: { getPorts: vi.fn(async () => [port]), requestPort },
+        });
+
+        await expect(detectBluetoothPrinterConnection()).resolves.toBe(true);
+        expect(port.open).not.toHaveBeenCalled(); // sudah terbuka (readable/writable ada)
+        // Print berikutnya memakai port yang sama tanpa chooser.
+        await expect(printViaBluetooth(new Uint8Array([1]))).resolves.toEqual(
+            expect.objectContaining({ transport: 'serial' }),
+        );
+        expect(requestPort).not.toHaveBeenCalled();
+        expect(port._writer.write).toHaveBeenCalledWith(new Uint8Array([1]));
+    });
+
+    it('false bila tidak ada port yang diizinkan dan tidak ada BLE', async () => {
+        const requestPort = vi.fn(async () => { throw new Error('chooser tidak boleh muncul'); });
+        const requestDevice = vi.fn(async () => { throw new Error('chooser tidak boleh muncul'); });
+        vi.stubGlobal('navigator', {
+            serial: { getPorts: vi.fn(async () => []), requestPort },
+            bluetooth: { getDevices: vi.fn(async () => []), requestDevice },
+        });
+
+        await expect(detectBluetoothPrinterConnection()).resolves.toBe(false);
+        expect(requestPort).not.toHaveBeenCalled();
+        expect(requestDevice).not.toHaveBeenCalled();
+    });
+
+    it('false bila port yang diizinkan tidak bisa dibuka (printer mati)', async () => {
+        const port = {
+            open: vi.fn(async () => { throw new Error('No such device'); }),
+            close: vi.fn(async () => {}),
+        };
+        vi.stubGlobal('navigator', {
+            serial: { getPorts: vi.fn(async () => [port]) },
+        });
+
+        await expect(detectBluetoothPrinterConnection()).resolves.toBe(false);
+    });
+
+    it('true lewat BLE bila serial tidak tersedia tapi perangkat BLE yang diizinkan bisa tersambung', async () => {
+        const { device } = bleDeviceStub();
+        vi.stubGlobal('navigator', {
+            bluetooth: { getDevices: vi.fn(async () => [device]) },
+        });
+
+        await expect(detectBluetoothPrinterConnection()).resolves.toBe(true);
+    });
+
+    it('tidak pernah melempar: getPorts yang gagal dianggap tidak ada perangkat', async () => {
+        vi.stubGlobal('navigator', {
+            serial: { getPorts: vi.fn(async () => { throw new Error('ditolak'); }) },
+            bluetooth: { getDevices: vi.fn(async () => []) },
+        });
+
+        await expect(detectBluetoothPrinterConnection()).resolves.toBe(false);
     });
 });
 

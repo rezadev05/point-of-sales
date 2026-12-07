@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => ({
     printViaBluetooth: vi.fn(async () => ({ transport: 'serial' })),
     connectBluetoothPrinter: vi.fn(async () => ({ transport: 'serial' })),
     disconnectBluetoothPrinter: vi.fn(async () => {}),
+    detectBluetoothPrinterConnection: vi.fn(async () => false),
     isBluetoothPrinterConnected: vi.fn(() => false),
     disconnectCallback: null,
     onBluetoothPrinterDisconnect: vi.fn((cb) => {
@@ -59,6 +60,7 @@ vi.mock('@/Utils/escpos', () => ({
 vi.mock('@/Utils/bluetoothPrinter', () => ({
     connectBluetoothPrinter: mocks.connectBluetoothPrinter,
     disconnectBluetoothPrinter: mocks.disconnectBluetoothPrinter,
+    detectBluetoothPrinterConnection: mocks.detectBluetoothPrinterConnection,
     isBluetoothPrinterConnected: mocks.isBluetoothPrinterConnected,
     onBluetoothPrinterDisconnect: mocks.onBluetoothPrinterDisconnect,
     printViaBluetooth: mocks.printViaBluetooth,
@@ -91,6 +93,7 @@ describe('Pengaturan Printer', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.disconnectCallback = null;
+        mocks.detectBluetoothPrinterConnection.mockResolvedValue(false);
         mocks.isBluetoothPrinterConnected.mockReturnValue(false);
     });
 
@@ -108,6 +111,9 @@ describe('Pengaturan Printer', () => {
 
         // Status awal Disconnect: badge merah, tombol Connect, dan
         // tombol ikon aksi tampil tapi nonaktif (bukan disembunyikan).
+        // Probe otomatis saat halaman dimuat sudah jalan (perangkat
+        // yang diizinkan tidak ada, jadi tetap Disconnect).
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(1);
         expect(statusBadge()).toHaveTextContent('Disconnect');
         expect(statusDotClass()).toContain('bg-rose-500');
         const connect = screen.getByRole('button', { name: 'Connect' });
@@ -139,13 +145,33 @@ describe('Pengaturan Printer', () => {
         expect(screen.getByText('Struk 58 @dcc.kth')).toBeInTheDocument();
     });
 
-    it('status awal Disconnect: tidak ada sambung otomatis saat halaman dimuat', () => {
+    it('status awal Disconnect bila tidak ada perangkat yang diizinkan: probe otomatis jalan, Connect manual tetap berfungsi', async () => {
         renderPrinter();
 
+        // Probe otomatis saat halaman dimuat, tapi tidak ada perangkat
+        // yang diizinkan sehingga status tetap Disconnect.
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(1);
         expect(statusBadge()).toHaveTextContent('Disconnect');
         expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument();
         expect(mocks.connectBluetoothPrinter).not.toHaveBeenCalled();
         expect(mocks.isBluetoothPrinterConnected).toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() => expect(statusBadge()).toHaveTextContent('Connect'));
+    });
+
+    it('mount dengan perangkat yang sudah diizinkan: connect otomatis tanpa klik', async () => {
+        mocks.detectBluetoothPrinterConnection.mockResolvedValue(true);
+        renderPrinter();
+
+        await waitFor(() => expect(statusBadge()).toHaveTextContent('Connect'));
+        expect(statusDotClass()).toContain('bg-emerald-500');
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(1);
+        // Sambung otomatis, bukan lewat tombol Connect.
+        expect(mocks.connectBluetoothPrinter).not.toHaveBeenCalled();
+        expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Test Print' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Buka Laci' })).toBeEnabled();
     });
 
     it('klik Connect: badge hijau, tombol Disconnect, ikon aksi aktif dan berfungsi', async () => {
@@ -181,7 +207,7 @@ describe('Pengaturan Printer', () => {
         expect(disconnect).toBeInTheDocument();
     });
 
-    it('klik Disconnect: kembali ke Disconnect dan TIDAK tersambung lagi sendiri', async () => {
+    it('klik Disconnect: kembali ke Disconnect dan TIDAK ada percobaan sambung otomatis lagi, lalu Connect tersambung lagi', async () => {
         renderPrinter();
 
         fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
@@ -198,17 +224,27 @@ describe('Pengaturan Printer', () => {
         expect(kick).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument();
 
-        // Tanpa klik Connect lagi, tidak ada upaya sambung ulang.
-        await waitFor(() => expect(mocks.connectBluetoothPrinter).toHaveBeenCalledTimes(1));
+        // Tanpa klik Connect lagi, tidak ada upaya sambung ulang —
+        // penanda "diputuskan pengguna" menghalangi probe, bahkan
+        // setelah jeda percobaan ulang berlalu.
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(1);
+        expect(mocks.connectBluetoothPrinter).toHaveBeenCalledTimes(1);
         expect(statusBadge()).toHaveTextContent('Disconnect');
-    });
 
-    it('saat printer putus di tengah jalan: kembali ke Disconnect, ikon aksi nonaktif', async () => {
+        // Setelah pengguna menekan Connect lagi, tersambung seperti biasa.
+        fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+        await waitFor(() => expect(statusBadge()).toHaveTextContent('Connect'));
+        expect(mocks.connectBluetoothPrinter).toHaveBeenCalledTimes(2);
+    }, 10000);
+
+    it('printer putus tak terduga: SATU percobaan sambung ulang, lalu tetap Disconnect bila gagal', async () => {
         renderPrinter();
 
         fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
         await waitFor(() => expect(statusBadge()).toHaveTextContent('Connect'));
         expect(mocks.disconnectCallback).toBeTypeOf('function');
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(1);
 
         act(() => {
             mocks.disconnectCallback();
@@ -222,11 +258,17 @@ describe('Pengaturan Printer', () => {
         expect(screen.getByRole('button', { name: 'Test Print' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Buka Laci' })).toBeDisabled();
         expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
-        // Putus di tengah jalan tidak memicu sambung ulang.
+        // Putus bukan oleh pengguna: satu percobaan ulang dilakukan.
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(2);
+        // Dan hanya satu kali — tidak ada loop percobaan tanpa henti.
+        await new Promise((resolve) => setTimeout(resolve, 1700));
+        expect(mocks.detectBluetoothPrinterConnection).toHaveBeenCalledTimes(2);
+        expect(statusBadge()).toHaveTextContent('Disconnect');
         expect(mocks.connectBluetoothPrinter).toHaveBeenCalledTimes(1);
-    });
+    }, 10000);
 
-    it('koneksi yang masih hidup di sesi ini: status awal langsung Connect tanpa klik', () => {
+    it('koneksi yang masih hidup di sesi ini: status awal langsung Connect tanpa klik dan tanpa probe', () => {
         mocks.isBluetoothPrinterConnected.mockReturnValue(true);
         renderPrinter();
 
@@ -236,6 +278,7 @@ describe('Pengaturan Printer', () => {
         expect(screen.getByRole('button', { name: 'Test Print' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Buka Laci' })).toBeEnabled();
         expect(mocks.connectBluetoothPrinter).not.toHaveBeenCalled();
+        expect(mocks.detectBluetoothPrinterConnection).not.toHaveBeenCalled();
     });
 
     it('toggle cetak otomatis berdampingan dropdown kertas, footer textarea multiline', async () => {
