@@ -170,6 +170,8 @@ class PermissionSeeder extends Seeder
         $create('products-export');
         $create('customers-import');
         $create('customers-export');
+        $create('sales-report-export');
+        $create('transactions-history-export');
 
         // discount approval
         $create('discounts-approve');

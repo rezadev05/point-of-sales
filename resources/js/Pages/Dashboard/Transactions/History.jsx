@@ -10,9 +10,11 @@ import HistoryMobileList from "@/Components/POS/HistoryMobileList";
 import Table from "@/Components/UI/Table";
 import PaymentConfirmModal from "@/Components/POS/PaymentConfirmModal";
 import { useAuthorization } from "@/Utils/authorization";
+import { downloadExport } from "@/Utils/downloadExport";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import {
     IconDatabaseOff,
+    IconDownload,
     IconReceipt,
     IconFilter,
 } from "@tabler/icons-react";
@@ -29,6 +31,8 @@ const History = ({ transactions, filters, warehouses = [] }) => {
     const canCreateSalesReturn = can("sales-returns-create");
     const canConfirmPayment = can("transactions-confirm-payment");
     const canCreateCrmCampaign = can("crm-campaigns-create");
+    const canExport = can("transactions-history-export");
+    const [exporting, setExporting] = useState(false);
     const [filterData, setFilterData] = useState({
         ...defaultFilters,
         ...filters,
@@ -71,6 +75,22 @@ const History = ({ transactions, filters, warehouses = [] }) => {
             preserveState: true,
             replace: true,
         });
+    };
+
+    const handleExport = async () => {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const params = Object.fromEntries(
+                Object.entries(filterData).filter(([, value]) => value !== "" && value !== null && value !== undefined)
+            );
+            await downloadExport(
+                route("transactions.history.export", params),
+                "riwayat-transaksi.xlsx"
+            );
+        } finally {
+            setExporting(false);
+        }
     };
 
     const rows = transactions?.data ?? [];
@@ -123,6 +143,17 @@ const History = ({ transactions, filters, warehouses = [] }) => {
                     description={`${transactions?.total || 0} transaksi tercatat`}
                     actions={
                         <>
+                            {canExport && (
+                                <Button
+                                    variant="secondary"
+                                    onClick={handleExport}
+                                    loading={exporting}
+                                    disabled={exporting}
+                                >
+                                    <IconDownload size={18} />
+                                    <span>Export Excel</span>
+                                </Button>
+                            )}
                             <Button
                                 variant="secondary"
                                 onClick={() => setShowFilters(!showFilters)}

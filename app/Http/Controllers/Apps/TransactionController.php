@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Apps;
 use App\Enums\OrderType;
 use App\Enums\PaymentStatus;
 use App\Exceptions\PaymentGatewayException;
+use App\Exports\TransactionHistoryExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Transaction\AddToCartRequest;
 use App\Http\Requests\Transaction\HoldCartRequest;
@@ -40,6 +41,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
+use Maatwebsite\Excel\Facades\Excel;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class TransactionController extends Controller
@@ -768,14 +770,48 @@ class TransactionController extends Controller
     {
         return Inertia::render('Dashboard/Transactions/History', $this->transactionIndexQuery->history(
             $request->user(),
-            [
-                'invoice' => $request->input('invoice'),
-                'start_date' => $request->input('start_date'),
-                'end_date' => $request->input('end_date'),
-                'warehouse_id' => $request->input('warehouse_id'),
-            ],
+            $this->historyFilters($request),
             $this->perPage(),
         ));
+    }
+
+    /**
+     * Unduh Riwayat Transaksi sebagai .xlsx. Filter yang dipakai sama
+     * persis dengan halaman (invoice, periode, gudang); tanpa filter
+     * berarti semua transaksi yang boleh dilihat user.
+     */
+    public function exportHistory(Request $request)
+    {
+        $filters = $this->historyFilters($request);
+
+        $rows = $this->transactionIndexQuery->historyExportRows($request->user(), $filters);
+
+        return Excel::download(
+            new TransactionHistoryExport($rows),
+            $this->historyFileName($filters),
+        );
+    }
+
+    protected function historyFilters(Request $request): array
+    {
+        return [
+            'invoice' => $request->input('invoice'),
+            'start_date' => $request->input('start_date'),
+            'end_date' => $request->input('end_date'),
+            'warehouse_id' => $request->input('warehouse_id'),
+        ];
+    }
+
+    protected function historyFileName(array $filters): string
+    {
+        $start = $filters['start_date'] ?? null;
+        $end = $filters['end_date'] ?? null;
+
+        $period = $start && $end
+            ? $start.'_sd_'.$end
+            : ($start ? 'mulai_'.$start : ($end ? 'sampai_'.$end : 'semua'));
+
+        return 'riwayat-transaksi-'.$period.'-'.now()->format('Ymd').'.xlsx';
     }
 
     /**
