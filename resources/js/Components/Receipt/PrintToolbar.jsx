@@ -125,18 +125,25 @@ export default function PrintToolbar({
                 )}
 
                 {(printMode === "thermal80" || printMode === "thermal58") && (
-                    <a
-                        href={route("pdf.transactions.receipt", {
-                            invoice: transaction.invoice,
-                            size: printMode === "thermal58" ? "58" : "80",
-                        })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
-                    >
-                        <IconPrinter size={18} />
-                        PDF Struk {printMode === "thermal58" ? "58mm" : "80mm"}
-                    </a>
+                    <div className="flex flex-col gap-1 w-full sm:w-auto print:hidden">
+                        <a
+                            href={route("pdf.transactions.receipt", {
+                                invoice: transaction.invoice,
+                                size: printMode === "thermal58" ? "58" : "80",
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-sm font-semibold text-white transition-colors w-full sm:w-auto"
+                        >
+                            <IconPrinter size={18} />
+                            PDF Struk {printMode === "thermal58" ? "58mm" : "80mm"}
+                        </a>
+                        {printMode === "thermal58" && (
+                            <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 max-w-56">
+                                Supaya tidak terpotong: di dialog print pilih ukuran kertas 58mm dan skala &ldquo;Fit to page&rdquo;.
+                            </p>
+                        )}
+                    </div>
                 )}
 
                 {printMode === "shipping" && (

@@ -1,11 +1,146 @@
 // ponytail: raw ESC/POS byte generator — no heavy lib, 58mm/80mm + cutter + drawer kick
-// Upgrade path: image/logo support, codepage mapping if store sells non-ASCII heavy.
+// Logo dicetak sebagai raster GS v 0 (disiapkan dulu via rasterizeLogoImage);
+// teks disanitasi ke 1 byte/karakter karena printer hanya paham codepage.
 
 const ESC = 0x1b;
 const GS = 0x1d;
 
+// Printer thermal hanya paham 1 byte/karakter (codepage). TextEncoder
+// menghasilkan UTF-8 multi-byte untuk karakter non-ASCII — mis. NBSP
+// (U+00A0) dari Intl.NumberFormat "Rp\u00a09.000" jadi 2 byte 0xC2 0xA0
+// yang dicetak sebagai 2 simbol aneh di dekat Rp + membuat baris 32 kolom
+// meluber sehingga angka terpotong ke baris berikut. Sanitasi di sini
+// (satu-satunya jalur teks ke printer) supaya semua yang dikirim murni
+// 1 byte/karakter dan hitungan lebar kolom (32/48) cocok dengan hasil cetak.
+const PRINTER_TEXT_REPLACEMENTS = {
+    "\u00a0": " ", // NBSP -> spasi biasa
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201c": '"',
+    "\u201d": '"',
+    "\u2013": "-",
+    "\u2014": "-",
+    "\u2026": "...",
+    "\u00d7": "x",
+};
+
+export function sanitizePrinterText(text) {
+    const mapped = String(text ?? "").replace(
+        /[\u00a0\u2018\u2019\u201c\u201d\u2013\u2014\u2026\u00d7]/g,
+        (ch) => PRINTER_TEXT_REPLACEMENTS[ch] ?? "?",
+    );
+    // Sisa non-ASCII -> "?": tanpa regex (karakter kontrol seperti \n
+    // harus tetap lolos, dan eslint melarang \x00-\x1f di regex).
+    let out = "";
+    for (const ch of mapped) {
+        out += ch.codePointAt(0) > 127 ? "?" : ch;
+    }
+    return out;
+}
+
 function textBytes(text) {
-    return Array.from(new TextEncoder().encode(text));
+    return Array.from(new TextEncoder().encode(sanitizePrinterText(text)));
+}
+
+// Kapasitas mode byte, error correction M (karakter) per versi QR 1..30.
+const QR_BYTE_CAPACITY_M = [
+    14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412,
+    450, 504, 560, 624, 666, 711, 779, 857, 911, 997, 1059, 1125, 1190,
+    1264, 1370,
+];
+
+// Ukuran modul QR agar muat di lebar cetak: modul 7 di 58mm meluber untuk
+// payload QRIS dinamis >= 123 karakter (versi 8+: 57 modul x 7 = 399 dot
+// > 384 dot lebar cetak) sehingga QR terpotong/tidak tampil. Hitung dari
+// panjang payload: modul = 17 + 4*versi + quiet zone 4 tiap sisi.
+export function qrModuleSize(payloadLength, paperSize = "80mm") {
+    const is58 = paperSize === "58mm";
+    const dots = is58 ? 384 : 576;
+    const maxSize = is58 ? 7 : 9;
+    let version = QR_BYTE_CAPACITY_M.length;
+    for (let i = 0; i < QR_BYTE_CAPACITY_M.length; i++) {
+        if (payloadLength <= QR_BYTE_CAPACITY_M[i]) {
+            version = i + 1;
+            break;
+        }
+    }
+    const modules = 17 + 4 * version + 8;
+    return Math.max(3, Math.min(maxSize, Math.floor(dots / modules)));
+}
+
+// Pack piksel 1-bit (0 = hitam, 255 = putih) MSB-first per baris.
+// Dipakai raster logo; murni fungsi, bisa dites tanpa canvas/browser.
+export function packRasterBits(pixels, width, height) {
+    const rowBytes = Math.ceil(width / 8);
+    const out = new Uint8Array(rowBytes * height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if (pixels[y * width + x] === 0) {
+                out[y * rowBytes + (x >> 3)] |= 0x80 >> (x & 7);
+            }
+        }
+    }
+    return out;
+}
+
+const DOTS_PER_MM = 8; // 203 dpi thermal
+const LOGO_MAX_WIDTH_MM = 40;
+const LOGO_MAX_HEIGHT_MM = 24;
+
+// Logo toko -> raster 1-bit selebar kertas (logo di tengah, sisanya putih)
+// untuk GS v 0. Gagal load (URL rusak/offline) -> null: print tetap jalan
+// tanpa logo, tidak menggagalkan struk. Hanya dipanggil dari browser.
+export async function rasterizeLogoImage(url, paperSize = "80mm") {
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const image = new Image();
+            image.crossOrigin = "anonymous";
+            image.onload = () => resolve(image);
+            image.onerror = () => reject(new Error("logo gagal dimuat"));
+            image.src = url;
+        });
+        const fullWidth = paperSize === "58mm" ? 384 : 576;
+        const maxW = LOGO_MAX_WIDTH_MM * DOTS_PER_MM;
+        const maxH = LOGO_MAX_HEIGHT_MM * DOTS_PER_MM;
+        const scale = Math.min(
+            1,
+            maxW / img.naturalWidth,
+            maxH / img.naturalHeight,
+        );
+        const logoWidth = Math.max(8, Math.round(img.naturalWidth * scale));
+        const logoHeight = Math.max(8, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = fullWidth;
+        canvas.height = logoHeight;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, fullWidth, logoHeight);
+        ctx.drawImage(
+            img,
+            Math.floor((fullWidth - logoWidth) / 2),
+            0,
+            logoWidth,
+            logoHeight,
+        );
+        const data = ctx.getImageData(0, 0, fullWidth, logoHeight).data;
+        const pixels = new Uint8Array(fullWidth * logoHeight);
+        for (let i = 0; i < fullWidth * logoHeight; i++) {
+            const r = data[i * 4];
+            const g = data[i * 4 + 1];
+            const b = data[i * 4 + 2];
+            const a = data[i * 4 + 3];
+            // Transparan -> putih; selain itu threshold luminansi.
+            const lum = a < 128 ? 255 : 0.299 * r + 0.587 * g + 0.114 * b;
+            pixels[i] = lum < 160 ? 0 : 255;
+        }
+        return {
+            width: fullWidth,
+            height: logoHeight,
+            bytes: packRasterBits(pixels, fullWidth, logoHeight),
+        };
+    } catch {
+        return null;
+    }
 }
 
 function buildReceiptBytes(data, paperSize = "80mm") {
@@ -55,8 +190,21 @@ function buildReceiptBytes(data, paperSize = "80mm") {
     };
     const money = data.money || ((v) => `Rp${Number(v || 0).toLocaleString("id-ID")}`);
 
-    // Header Profil Toko (nama/alamat/telepon/email/website-sosmed); logo
-    // tidak dicetak ESC/POS. Telepon hanya satu: nomor toko.
+    // Header Profil Toko (nama/alamat/telepon/email/website-sosmed).
+    // Logo dicetak sebagai raster GS v 0 di atas nama toko (urutan sama
+    // seperti HTML/PDF); data.logo_raster disiapkan pemanggil lewat
+    // rasterizeLogoImage(). Telepon hanya satu: nomor toko.
+    if (data.show_logo !== false && data.logo_raster) {
+        const { width, height, bytes: raster } = data.logo_raster;
+        const rowBytes = Math.ceil(width / 8);
+        bytes.push(
+            GS, 0x76, 0x30, 0x00,
+            rowBytes & 0xff, (rowBytes >> 8) & 0xff,
+            height & 0xff, (height >> 8) & 0xff,
+            ...raster,
+        );
+        bytes.push(0x0a); // LF setelah gambar
+    }
     if (data.show_store_name !== false) {
         emphasize(true);
         center(data.store_name || "Dikasir");
@@ -144,10 +292,12 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         emphasize(true);
         center("Scan QRIS !");
         emphasize(false);
-        // ESC/POS QR: model 2, module size diperbesar (58mm 6->7, 80mm 8->9,
-        // tetap muat lebar cetak), error correction M, store + print
+        // ESC/POS QR: model 2, error correction M, store + print.
+        // Ukuran modul dihitung dari panjang payload supaya muat di lebar
+        // cetak (lihat qrModuleSize): modul tetap meluber dan QR terpotong
+        // untuk QRIS dinamis panjang.
         const qr = textBytes(data.qr_string);
-        const size = is58 ? 7 : 9;
+        const size = qrModuleSize(qr.length, paperSize);
         bytes.push(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
         bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
         bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);

@@ -90,7 +90,10 @@ export default function ThermalReceipt({
             {/* Header Profil Toko, tiap elemen bisa disembunyikan */}
             <div className="text-center mb-2">
                 {receiptSettings?.showLogo !== false && storeLogo && (
-                    <img src={storeLogo} alt="Logo" className="mx-auto mb-1 max-h-12 object-contain grayscale" />
+                    // decoding="sync" seperti QR: gambar didecode sebelum
+                    // paint pertama supaya tidak kosong saat window.print()
+                    // dipanggil sebelum logo selesai dimuat.
+                    <img src={storeLogo} alt="Logo" decoding="sync" className="mx-auto mb-1 max-h-12 object-contain grayscale" />
                 )}
                 {receiptSettings?.showStoreName !== false && (
                     <p className="text-sm font-bold">{storeName}</p>

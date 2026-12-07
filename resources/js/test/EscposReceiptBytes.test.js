@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildReceiptBytes, disconnectPrinter, mapUsbPrinterError, requestPrinter } from '../Utils/escpos';
+import { buildReceiptBytes, disconnectPrinter, mapUsbPrinterError, packRasterBits, qrModuleSize, requestPrinter, sanitizePrinterText } from '../Utils/escpos';
 
 const baseData = {
     store_name: 'Dcelup Pamarican',
@@ -105,6 +105,85 @@ describe('buildReceiptBytes', () => {
         expect(text).not.toContain('081234567890');
         expect(text).not.toContain('halo@dcelup.id');
         expect(text).not.toContain('{BTRX');
+    });
+});
+
+describe('sanitasi teks printer (simbol aneh dekat Rp)', () => {
+    it('NBSP dari formatCurrency tidak jadi byte UTF-8 multi-byte', () => {
+        expect(sanitizePrinterText('Rp 9.000')).toBe('Rp 9.000');
+        expect(sanitizePrinterText('D’CELUP — “promo”')).toBe("D'CELUP - \"promo\"");
+        expect(sanitizePrinterText('café • 100×')).toBe('caf? ? 100x');
+    });
+
+    it('struk Bluetooth dengan money formatCurrency: tanpa NBSP, semua byte < 0x80', () => {
+        const bytes = buildReceiptBytes({
+            ...baseData,
+            items: [{ qty: 1, name: 'Ayam Crispy Original', price: 9000, unit_price: 9000 }],
+            money: (v) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(v),
+            subtotal: 9000,
+            grand_total: 9000,
+            qr_string: undefined,
+        }, '58mm');
+        const text = decode(bytes);
+
+        expect(text).toContain('1x @ Rp 9.000');
+        expect(text).toContain('Rp 9.000');
+        expect(text).not.toContain(' ');
+        expect(bytes.every((b) => b < 0x80)).toBe(true);
+    });
+});
+
+describe('ukuran modul QR dinamis (QRIS tidak tampil di 58mm)', () => {
+    it('payload pendek tetap ukuran maks, payload panjang mengecil supaya muat', () => {
+        expect(qrModuleSize(14, '58mm')).toBe(7);
+        expect(qrModuleSize(14, '80mm')).toBe(9);
+        // QRIS dinamis ~130 karakter -> versi 8 (49 modul): 58mm 6, 80mm 9.
+        expect(qrModuleSize(130, '58mm')).toBe(6);
+        expect(qrModuleSize(130, '80mm')).toBe(9);
+        // ~200 karakter -> versi 10 (57 modul): 58mm 5.
+        expect(qrModuleSize(200, '58mm')).toBe(5);
+        // ~500 karakter -> versi 17 (85 modul): 58mm 4.
+        expect(qrModuleSize(500, '58mm')).toBe(4);
+    });
+
+    it('buildReceiptBytes memakai ukuran hasil hitung untuk QRIS panjang', () => {
+        const bytes = buildReceiptBytes({
+            ...baseData,
+            qr_string: '0'.repeat(130),
+        }, '58mm');
+        const qrSizeIndex = bytes.findIndex(
+            (byte, index) => byte === 0x1d && bytes[index + 1] === 0x28 && bytes[index + 5] === 0x31 && bytes[index + 6] === 0x43,
+        );
+        expect(bytes[qrSizeIndex + 7]).toBe(6);
+    });
+});
+
+describe('raster logo (GS v 0)', () => {
+    it('packRasterBits mengemas MSB-first per baris', () => {
+        // 8x2 hitam semua -> 0xFF per baris.
+        expect(Array.from(packRasterBits(new Uint8Array(16).fill(0), 8, 2))).toEqual([0xff, 0xff]);
+        // 10 lebar: baris 10 piksel hitam -> 2 byte (0xFF 0xC0).
+        const ten = new Uint8Array(10).fill(0);
+        expect(Array.from(packRasterBits(ten, 10, 1))).toEqual([0xff, 0xc0]);
+        // Piksel putih semua -> 0x00.
+        expect(Array.from(packRasterBits(new Uint8Array(8).fill(255), 8, 1))).toEqual([0x00]);
+    });
+
+    it('logo raster dikirim GS v 0 sebelum nama toko; toggle mati -> tidak dikirim', () => {
+        const raster = { width: 16, height: 2, bytes: new Uint8Array([0xff, 0xff, 0xff, 0xff]) };
+        const bytes = buildReceiptBytes({ ...baseData, logo_raster: raster }, '58mm');
+        const gsIndex = bytes.findIndex(
+            (byte, index) => byte === 0x1d && bytes[index + 1] === 0x76 && bytes[index + 2] === 0x30,
+        );
+        expect(gsIndex).toBeGreaterThan(-1);
+        expect(bytes[gsIndex + 4]).toBe(2); // xL: 16 dot = 2 byte/baris
+        expect(bytes[gsIndex + 6]).toBe(2); // yL: 2 baris
+        expect(decode(bytes).indexOf('Dcelup Pamarican')).toBeGreaterThan(gsIndex);
+
+        const withoutLogo = buildReceiptBytes({ ...baseData, show_logo: false, logo_raster: raster }, '58mm');
+        expect(withoutLogo.findIndex(
+            (byte, index) => byte === 0x1d && withoutLogo[index + 1] === 0x76,
+        )).toBe(-1);
     });
 });
 
