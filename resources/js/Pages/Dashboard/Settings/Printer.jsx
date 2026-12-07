@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, useForm, usePage } from "@inertiajs/react";
@@ -15,11 +15,17 @@ import Switch from "@/Components/UI/Switch";
 import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
 import {
     connectBluetoothPrinter,
+    detectBluetoothPrinterConnection,
     disconnectBluetoothPrinter,
     isBluetoothPrinterConnected,
     onBluetoothPrinterDisconnect,
     printViaBluetooth,
 } from "@/Utils/bluetoothPrinter";
+
+// Jeda sebelum satu kali percobaan sambung ulang saat printer putus
+// sendiri (bukan oleh pengguna). Satu kali saja — bila gagal, status
+// tetap Disconnect sampai pengguna menekan Connect.
+const AUTO_RECONNECT_DELAY_MS = 1500;
 
 export default function Printer({ settings }) {
     const { t } = useTranslation();
@@ -64,26 +70,99 @@ export default function Printer({ settings }) {
     };
     // Hanya dua status: "connected" atau "disconnected". Status awal
     // dibaca dari koneksi yang masih hidup di sesi halaman ini (SPA
-    // tanpa refresh) — tidak pernah membuka koneksi baru saat halaman
-    // dimuat/di-refresh, jadi setelah refresh status selalu
-    // "disconnected" sampai pengguna menekan tombol Connect.
+    // tanpa refresh); bila belum terhubung, halaman mencoba sambung
+    // otomatis ke printer yang sudah pernah diizinkan (lihat useEffect
+    // di bawah) — kecuali pengguna sudah menekan Disconnect dalam
+    // sesi halaman ini.
     const [printerStatus, setPrinterStatus] = useState(() =>
         isBluetoothPrinterConnected() ? "connected" : "disconnected",
     );
     const [printerBusy, setPrinterBusy] = useState(false);
     const isConnected = printerStatus === "connected";
+    // Penanda "pengguna sudah menekan Disconnect setelah halaman ini
+    // dibuka/di-refresh". Hidup di memori halaman saja, jadi reset
+    // saat refresh — pemutusan sebelum refresh tidak lagi menghalangi
+    // percobaan sambung otomatis pada pemuatan baru.
+    const userDisconnectedRef = useRef(false);
+    // Percobaan ulang saat putus tak terduga hanya sekali per kejadian
+    // putus; direset setiap kali koneksi berhasil (otomatis/manual).
+    const retryUsedRef = useRef(false);
+    const retryTimerRef = useRef(null);
 
-    // Bila printer putus di tengah jalan, status jatuh ke
-    // "disconnected". Tidak ada sambung ulang otomatis: printer hanya
-    // terhubung lagi setelah pengguna menekan tombol Connect.
+    const clearRetryTimer = () => {
+        if (retryTimerRef.current) {
+            clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = null;
+        }
+    };
+
+    // Saat halaman dibuka/di-refresh, sistem wajib mencoba connect
+    // kembali ke printer yang sudah pernah diizinkan — kecuali
+    // pengguna sudah menekan Disconnect dalam sesi halaman ini.
+    // Bila printer putus sendiri (bukan oleh pengguna), sistem
+    // mencoba sambung ulang SATU kali setelah jeda singkat; bila
+    // gagal, status tetap Disconnect sampai pengguna menekan Connect.
     useEffect(() => {
+        let active = true;
+
+        // Mencoba menyambung tanpa chooser ke printer yang sudah
+        // pernah diizinkan. Tidak pernah jalan bila pengguna sudah
+        // menekan Disconnect dalam sesi halaman ini.
+        const tryAutoConnect = async () => {
+            if (!active || userDisconnectedRef.current) return false;
+            if (isBluetoothPrinterConnected()) {
+                if (active) setPrinterStatus("connected");
+                return true;
+            }
+            let connected = false;
+            try {
+                connected = await detectBluetoothPrinterConnection();
+            } catch {
+                connected = false;
+            }
+            if (active && connected && !userDisconnectedRef.current) {
+                retryUsedRef.current = false;
+                setPrinterStatus("connected");
+                return true;
+            }
+            return false;
+        };
+
+        if (isBluetoothPrinterConnected()) {
+            setPrinterStatus("connected");
+        } else {
+            tryAutoConnect();
+        }
+
         const stopListening = onBluetoothPrinterDisconnect(() => {
+            if (!active) return;
             setPrinterStatus("disconnected");
+            // Putus tak terduga (bukan oleh pengguna): coba sambung
+            // ulang SATU kali setelah jeda singkat. Bila pengguna
+            // yang menekan Disconnect, penanda aktif dan tidak ada
+            // percobaan sama sekali.
+            if (userDisconnectedRef.current || retryUsedRef.current) return;
+            retryUsedRef.current = true;
+            retryTimerRef.current = setTimeout(() => {
+                retryTimerRef.current = null;
+                tryAutoConnect();
+            }, AUTO_RECONNECT_DELAY_MS);
         });
-        return stopListening;
+
+        return () => {
+            active = false;
+            clearRetryTimer();
+            stopListening();
+        };
     }, []);
 
     const handleConnect = async () => {
+        // Pengguna menghubungkan lagi: penanda putus dihapus, jadi
+        // percobaan otomatis berikutnya (mis. putus tak terduga)
+        // boleh jalan lagi.
+        userDisconnectedRef.current = false;
+        retryUsedRef.current = false;
+        clearRetryTimer();
         setPrinterBusy(true);
         try {
             await connectBluetoothPrinter();
@@ -169,6 +248,10 @@ export default function Printer({ settings }) {
     };
 
     const handleDisconnect = async () => {
+        // Pengguna yang memutuskan: tandai agar tidak ada percobaan
+        // sambung otomatis apa pun selama halaman ini masih dibuka.
+        userDisconnectedRef.current = true;
+        clearRetryTimer();
         await disconnectBluetoothPrinter();
         setPrinterStatus("disconnected");
     };

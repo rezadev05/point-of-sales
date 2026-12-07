@@ -17,9 +17,14 @@
  *
  * Granted ports/devices are remembered for the page session and
  * reused when the user connects or prints, before showing a chooser
- * again. Nothing in this module opens a connection on its own:
- * connecting always starts from an explicit user action (Connect
- * button or print), never from page load.
+ * again. `detectBluetoothPrinterConnection()` is the one probe that
+ * opens a connection without a user gesture: the Printer settings
+ * page calls it on load (and once after an unexpected drop) to
+ * reconnect to an already-granted printer. It never shows a
+ * chooser, and the page only calls it while the user has not
+ * pressed Disconnect in the current page session. Pairing/picking
+ * a new device still starts from an explicit user action (Connect
+ * button or print).
  */
 
 // SPP service class UUID, used to filter the serial chooser to
@@ -373,6 +378,56 @@ export function isBluetoothPrinterConnected() {
         return Boolean(cachedSerialPort.readable && cachedSerialPort.writable);
     }
     return Boolean(cachedBleDevice?.gatt?.connected && cachedBleCharacteristic);
+}
+
+/**
+ * Probe a previously granted printer without showing a chooser:
+ * open a granted serial port (SPP, the primary path) or reconnect a
+ * granted BLE device. Returns true when a connection is open after
+ * the probe, false otherwise. Never throws and never opens a
+ * chooser — when nothing granted is reachable, the caller stays
+ * disconnected and the user connects manually.
+ *
+ * Restored from PR #17: PR #18 removed it, but the current flow
+ * needs it again for the automatic reconnect on page load (unless
+ * the user pressed Disconnect in this page session).
+ */
+export async function detectBluetoothPrinterConnection() {
+    const support = bluetoothSupport();
+    if (!support.secure) return false;
+
+    if (support.serial && typeof navigator.serial?.getPorts === "function") {
+        try {
+            for (const port of await navigator.serial.getPorts()) {
+                try {
+                    cachedSerialPort = await openSerialPort(port);
+                    return true;
+                } catch {
+                    // Granted but unreachable (printer off); try the next.
+                }
+            }
+        } catch {
+            // getPorts unsupported; fall through to BLE.
+        }
+    }
+
+    if (support.bluetooth && typeof navigator.bluetooth?.getDevices === "function") {
+        try {
+            for (const device of await navigator.bluetooth.getDevices()) {
+                try {
+                    await connectBleDevice(device);
+                    return true;
+                } catch {
+                    cachedBleDevice = null;
+                    cachedBleCharacteristic = null;
+                }
+            }
+        } catch {
+            // getDevices unsupported; no granted device to reuse.
+        }
+    }
+
+    return false;
 }
 
 /**

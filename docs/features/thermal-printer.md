@@ -28,7 +28,7 @@ Cetak langsung byte ESC/POS ke printer via WebUSB (tanpa dialog print browser):
 
 - Generator byte: `resources/js/Utils/escpos.js` — `buildReceiptBytes(data, paperSize)` (58mm/80mm, auto cut `GS V`), `drawerKickBytes(pin)` (ESC p untuk buka cash drawer)
 - Connector: `requestPrinter()` / `getPrinter()` / `printBytes()` — WebUSB, filter device printer class 7
-- Status koneksi di **Settings > Printer**: indikator "Connect" (dot hijau) atau "Disconnect" (dot merah) di kanan atas; tombol Connect / Disconnect; tombol ikon Test Print dan Buka Laci (nonaktif saat Disconnect). Tidak ada sambung otomatis — printer hanya terhubung setelah pengguna menekan Connect.
+- Status koneksi di **Settings > Printer**: indikator "Connect" (dot hijau) atau "Disconnect" (dot merah) di kanan atas; tombol Connect / Disconnect; tombol ikon Test Print dan Buka Laci (nonaktif saat Disconnect). Saat halaman dibuka/di-refresh, sistem mencoba sambung otomatis ke printer yang sudah pernah diizinkan (tanpa chooser). Bila pengguna menekan Disconnect, tidak ada sambung ulang otomatis selama halaman itu masih dibuka — printer hanya terhubung lagi setelah Connect ditekan. Bila printer putus sendiri (mati/dicabut), sistem mencoba sambung ulang satu kali setelah jeda singkat; bila gagal, tetap Disconnect sampai Connect ditekan.
 - Tombol **Thermal** pada halaman struk mencoba ESC/POS terlebih dahulu, lalu membuka dialog print browser jika gagal
 - **Auto-print** setelah checkout non-QRIS (jika setting auto-print aktif + printer sudah terhubung + status bukan pending) + drawer kick otomatis untuk pembayaran tunai (`Print.jsx`)
 - Perangkat dan endpoint USB disimpan setelah koneksi berhasil agar Test Print dan halaman struk memakai printer yang sama
