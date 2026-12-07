@@ -75,13 +75,33 @@ export default function Index({
             const clampedX = Math.max(0, Math.min(gridWidth - 1, x));
             const clampedY = Math.max(0, Math.min(gridHeight - 1, y));
 
-            patch(route("dine-tables.update", table.id), {
-                data: { ...table, pos_x: clampedX, pos_y: clampedY },
-                onSuccess: () => toast.success("Posisi meja diperbarui."),
-                preserveScroll: true,
-            });
+            // JANGAN pakai patch() dari useForm di sini: useForm selalu
+            // mengirim data form-nya sendiri dan mengabaikan opsi `data`
+            // (Inertia @inertiajs/react 3.x: submit memakai dataRef.current,
+            // dan router.patch menimpa `data` di options dengan argumen
+            // data posisional). Akibatnya seret mengirim name: "" dan
+            // pos 0,0, gagal validasi 422 secara diam-diam, dan meja kembali
+            // ke posisi semula. router.patch mengirim payload ini apa adanya.
+            router.patch(
+                route("dine-tables.update", table.id),
+                {
+                    dine_area_id: table.dine_area_id ?? null,
+                    name: table.name,
+                    capacity: table.capacity,
+                    shape: table.shape,
+                    pos_x: clampedX,
+                    pos_y: clampedY,
+                    sort_order: table.sort_order,
+                    is_active: table.is_active,
+                },
+                {
+                    onSuccess: () => toast.success("Posisi meja diperbarui."),
+                    onError: () => toast.error("Gagal memindahkan meja."),
+                    preserveScroll: true,
+                },
+            );
         },
-        [canUpdate, patch]
+        [canUpdate]
     );
 
     const openCreate = () => {
