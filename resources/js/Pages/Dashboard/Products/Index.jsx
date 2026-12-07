@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import { Head, Link, router } from "@inertiajs/react";
+import { Head, Link, router, usePage } from "@inertiajs/react";
 import Button, { IconButton, buttonStyles } from "@/Components/UI/Button";
 import Card from "@/Components/UI/Card";
 import Checkbox from "@/Components/UI/Checkbox";
@@ -189,6 +189,13 @@ function ProductCard({
 
 export default function Index({ products }) {
     const { can } = useAuthorization();
+    const { flash } = usePage().props;
+
+    useEffect(() => {
+        if (flash?.success) toast.success(flash.success);
+        if (flash?.error) toast.error(flash.error);
+    }, [flash?.success, flash?.error]);
+
     const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'list'
     const [search, setSearch] = useState("");
     const [confirming, setConfirming] = useState(null);
@@ -354,7 +361,6 @@ export default function Index({ products }) {
                             }
                             onChange={toggleSelectAll}
                             aria-label="Pilih semua produk"
-                            className="h-11 w-11 shrink-0 cursor-pointer"
                         />
                         <span className="text-sm text-slate-600 dark:text-slate-400 hidden sm:inline">
                             Pilih Semua

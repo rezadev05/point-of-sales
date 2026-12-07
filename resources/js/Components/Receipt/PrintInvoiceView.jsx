@@ -1,36 +1,12 @@
 import { useMemo } from "react";
 import { IconReceipt } from "@tabler/icons-react";
+import InvoiceBarcode from "@/Components/Receipt/InvoiceBarcode";
 import {
     formatCurrency,
     formatDate,
     formatNumber,
     formatTime,
 } from "@/Utils/format";
-
-function SimpleBarcode({ value }) {
-    const bars = useMemo(() => {
-        const data = value || "";
-        return data.split("").map((char, idx) => {
-            const weight = (char.charCodeAt(0) + idx * 17) % 5;
-            return 2 + weight;
-        });
-    }, [value]);
-    const totalWidth = bars.reduce((acc, w) => acc + w, 0);
-    const targetWidth = 180;
-    const scale = totalWidth ? Math.min(2.2, targetWidth / totalWidth) : 1;
-
-    return (
-        <div className="flex items-end gap-[2px] mt-4">
-            {bars.map((w, i) => (
-                <span
-                    key={i}
-                    style={{ width: `${w * scale}px` }}
-                    className="h-10 sm:h-14 bg-slate-800 dark:bg-slate-100 block"
-                />
-            ))}
-        </div>
-    );
-}
 
 export default function PrintInvoiceView({
     transaction,
@@ -418,7 +394,7 @@ export default function PrintInvoiceView({
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                     Invoice: {transaction.invoice}
                 </p>
-                <SimpleBarcode value={transaction.invoice} />
+                <InvoiceBarcode value={transaction.invoice} width={2} height={56} fontSize={13} className="mt-4 rounded-md py-1" />
                 <div className="text-center mt-4">
                     <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-widest">
                         Terima kasih telah berbelanja

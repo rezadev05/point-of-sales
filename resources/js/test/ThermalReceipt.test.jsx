@@ -108,7 +108,16 @@ describe('ThermalReceipt dark mode', () => {
         expect(screen.getByText(/Promo:/).closest('div')).toHaveClass('text-black');
         expect(screen.getByText('Scan QRIS !')).toBeInTheDocument();
         expect(screen.getByAltText('QRIS')).toHaveClass('bg-white');
-        expect(receipt.querySelectorAll('.bg-black').length).toBeGreaterThan(0);
+        expect(receipt.querySelectorAll('.bg-black').length).toBe(0);
+        // Barcode asli CODE128 (bukan garis dekoratif): SVG dengan rect bar
+        // hitam dan nilai invoice tercetak di bawahnya, di atas latar putih.
+        const barcodeSvg = receipt.querySelector('svg');
+        expect(barcodeSvg).not.toBeNull();
+        expect(barcodeSvg.querySelectorAll('rect').length).toBeGreaterThan(20);
+        expect(barcodeSvg.querySelector('text')?.textContent).toBe('TRX-1');
+        expect(barcodeSvg.parentElement.style.backgroundColor).toBe(
+            'rgb(255, 255, 255)',
+        );
         const separators = receipt.querySelectorAll('.receipt-separator');
         expect(separators).toHaveLength(5);
         separators.forEach((separator) => {

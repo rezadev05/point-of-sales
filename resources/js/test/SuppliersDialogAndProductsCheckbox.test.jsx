@@ -208,8 +208,8 @@ describe('Supplier: form popup dialog (poin 15)', () => {
     });
 });
 
-describe('Produk: checkbox pilih semua (poin 14)', () => {
-    it('checkbox pilih semua setinggi input cari dan memilih semua produk', () => {
+describe('Produk: checkbox pilih semua (poin 14, diubah: ukuran normal)', () => {
+    it('checkbox pilih semua ukuran normal dan terpusat vertikal setinggi input cari, tetap memilih semua produk', () => {
         const products = {
             data: [
                 {
@@ -240,8 +240,14 @@ describe('Produk: checkbox pilih semua (poin 14)', () => {
         const searchInput = screen.getByPlaceholderText('Cari produk...');
         const selectAll = screen.getByLabelText('Pilih semua produk');
         expect(searchInput.className).toContain('h-11');
-        expect(selectAll.className).toContain('h-11');
-        expect(selectAll.className).toContain('w-11');
+        // Ukuran normal (default Checkbox h-4 w-4), bukan h-11 w-11 lagi;
+        // label pembungkusnya yang setinggi input (h-11) dan items-center,
+        // jadi checkbox terpusat vertikal terhadap tinggi input cari.
+        expect(selectAll.className).toContain('h-4');
+        expect(selectAll.className).toContain('w-4');
+        expect(selectAll.className).not.toContain('h-11');
+        expect(selectAll.closest('label').className).toContain('h-11');
+        expect(selectAll.closest('label').className).toContain('items-center');
 
         const rowCheckbox = screen.getByLabelText('Pilih Ayam Crispy');
         expect(rowCheckbox.className).toContain('h-6');

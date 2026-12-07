@@ -1,4 +1,5 @@
 import { formatCurrency, formatDate, formatTime } from "@/Utils/format";
+import InvoiceBarcode from "@/Components/Receipt/InvoiceBarcode";
 
 /**
  * ThermalReceipt - Receipt template optimized for thermal printers (58mm/80mm)
@@ -72,25 +73,9 @@ export default function ThermalReceipt({
         "receipt-separator overflow-hidden text-center leading-none whitespace-nowrap";
     const separatorStyle = { fontSize: "3.75mm" };
     const qrisValue = transaction?.qr_string || transaction?.tenders?.find((t) => t.method === "qris")?.qr_string || null;
-
-    const SimpleBarcode = ({ value }) => {
-        const bars = (value || "").split("").map((char, idx) => {
-            const weight = (char.charCodeAt(0) + idx * 17) % 5;
-            return 2 + weight;
-        });
-
-        return (
-            <div className="flex items-end justify-center gap-[2px] mt-2">
-                {bars.map((w, i) => (
-                    <span
-                        key={i}
-                        style={{ width: `${w}px` }}
-                        className="h-10 bg-black block"
-                    />
-                ))}
-            </div>
-        );
-    };
+    // Barcode CODE128 asli (bisa discan). Lebar bar disesuaikan kertas:
+    // 58mm muat ~54mm konten, 80mm muat ~72mm konten.
+    const barcodeWidth = is58 ? 1 : 1.2;
 
     return (
         <div
@@ -333,7 +318,7 @@ export default function ThermalReceipt({
                     </>
                 )}
                 {receiptSettings?.showBarcode !== false && (
-                    <SimpleBarcode value={transaction?.invoice} />
+                    <InvoiceBarcode value={transaction?.invoice} width={barcodeWidth} height={40} fontSize={10} />
                 )}
             </div>
 
