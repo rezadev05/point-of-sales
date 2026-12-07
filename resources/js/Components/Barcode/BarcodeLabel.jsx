@@ -3,6 +3,45 @@ import JsBarcode from "jsbarcode";
 import { useEffect } from "react";
 import { formatCurrency } from "@/Utils/format";
 
+const MM_TO_PX = 96 / 25.4;
+
+// Lebar konten label di jendela cetak, tempat barcode benar-benar dicetak:
+// sel label dikurangi padding 2mm tiap sisi (aturan .barcode-label di
+// print window). 50x30 -> 46mm, 70x50 -> 66mm, 100x50 -> 96mm.
+const CONTENT_WIDTH_PX = {
+    "50x30": 46 * MM_TO_PX,
+    "70x50": 66 * MM_TO_PX,
+    "100x50": 96 * MM_TO_PX,
+};
+
+// Quiet zone minimal di tiap sisi barcode (px). JsBarcode memakai opsi
+// `margin` untuk itu; tanpa quiet zone scanner tidak bisa menemukan
+// awal/akhir barcode.
+const QUIET_ZONE_PX = 10;
+
+// CODE128: 11 modul per karakter + 11 (start) + 11 (checksum) + 13 (stop).
+const code128Modules = (code) => 11 * String(code ?? "").length + 35;
+
+/**
+ * Lebar bar (px/modul) terbesar yang membuat barcode muat di lebar konten
+ * label dengan quiet zone di kedua sisi, dibatasi lebar maksimum ukuran.
+ *
+ * Sebelumnya lebar bar tetap (1,5 / 2 / 2,5) sehingga SVG barcode lebih
+ * lebar dari isi label (mis. kode 11 karakter di 70x50: 156 modul x 2 =
+ * 312px padahal konten cuma ~249px). SVG itu lalu dijepit (flex-shrink /
+ * max-w-full) sampai ke tepi sel: bar jadi sangat rapat, quiet zone
+ * hilang, dan scanner tidak bisa membaca. Sekarang lebar bar dihitung dari
+ * panjang kode supaya SVG muat apa adanya tanpa dijepit.
+ */
+function fittingBarcodeWidth(code, size, maxWidth) {
+    const modules = code128Modules(code);
+    if (modules <= 0) return maxWidth;
+    // -1px headroom: JsBarcode membulatkan lebar encoding ke atas
+    // (Math.ceil), jadi tanpa ini SVG bisa 1px lebih lebar dari konten.
+    const fit = (CONTENT_WIDTH_PX[size] - 2 * QUIET_ZONE_PX - 1) / modules;
+    return Math.max(0.5, Math.min(maxWidth, Math.floor(fit * 100) / 100));
+}
+
 /**
  * BarcodeLabel Component
  * Supports multiple sizes: 50x30mm (default), 70x50mm, 100x50mm
@@ -43,24 +82,31 @@ export default function BarcodeLabel({
 
     const currentSize = sizes[size] || sizes["50x30"];
     const isSmall = size === "50x30";
+    // Lebar bar dihitung dari panjang kode supaya SVG muat di lebar konten
+    // label (lihat fittingBarcodeWidth di atas).
+    const barcodeWidth = fittingBarcodeWidth(
+        product?.barcode,
+        size,
+        currentSize.barcodeWidth
+    );
 
     useEffect(() => {
         if (barcodeRef.current && product?.barcode) {
             try {
                 JsBarcode(barcodeRef.current, product.barcode, {
                     format: "CODE128",
-                    width: currentSize.barcodeWidth,
+                    width: barcodeWidth,
                     height: currentSize.barcodeHeight,
                     displayValue: true,
                     fontSize: 12,
-                    margin: 5,
+                    margin: QUIET_ZONE_PX,
                     background: "#ffffff",
                 });
             } catch (e) {
                 console.error("Barcode generation error:", e);
             }
         }
-    }, [product?.barcode, currentSize]);
+    }, [product?.barcode, barcodeWidth, currentSize.barcodeHeight]);
 
     if (!product) return null;
 
@@ -81,8 +127,11 @@ export default function BarcodeLabel({
                 {product.title}
             </p>
 
-            {/* Barcode */}
-            <svg ref={barcodeRef} className="max-w-full" />
+            {/* Barcode: jangan dijepit. SVG dirender selebar aslinya
+                (fittingBarcodeWidth) dan flexShrink: 0 mencegah flex
+                container menyusutkannya sampai ke tepi sel. Inline style
+                ini ikut tersalin ke jendela cetak via innerHTML. */}
+            <svg ref={barcodeRef} style={{ flexShrink: 0 }} />
 
             {/* Price */}
             {showPrice && (

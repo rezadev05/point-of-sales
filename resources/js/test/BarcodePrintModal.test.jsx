@@ -29,7 +29,7 @@ describe('BarcodePrintModal: checkbox tampilkan harga/ongkir', () => {
 });
 
 describe('BarcodePrintModal: preview tanpa card', () => {
-    it('preview tidak lagi dibungkus card dan grid diskalakan agar muat', () => {
+    it('preview tidak lagi dibungkus card, ukuran asli, dan bisa di-scroll kiri-kanan', () => {
         render(
             <BarcodePrintModal
                 isOpen
@@ -48,10 +48,13 @@ describe('BarcodePrintModal: preview tanpa card', () => {
 
         const grid = document.querySelector('.barcode-grid');
         expect(grid).not.toBeNull();
-        // Pembungkus skala di luar printRef (hasil cetak tetap ukuran mm).
-        const scaleWrapper = grid.parentElement.parentElement;
-        expect(scaleWrapper.style.transform).toContain('scale(');
-        // Area preview tidak lagi memotong horizontal (scroll ke samping).
-        expect(scaleWrapper.parentElement.className).toContain('overflow-x-hidden');
+        // Tidak ada lagi pembungkus skala transform: grid tampil ukuran
+        // aslinya, bukan diperkecil supaya muat.
+        expect(grid.closest('[style*="scale("]')).toBeNull();
+        // Area preview bisa di-scroll kiri-kanan bila grid lebih lebar
+        // dari modal (dan tetap bisa di-scroll ke bawah).
+        const previewBox = grid.closest('.overflow-x-auto');
+        expect(previewBox).not.toBeNull();
+        expect(previewBox.className).toContain('overflow-y-auto');
     });
 });
