@@ -12,10 +12,13 @@ import DateInput from "@/Components/UI/DateInput";
 import Table from "@/Components/UI/Table";
 import Pagination from "@/Components/App/Pagination";
 import { formatCurrency } from "@/Utils/format";
+import { downloadExport } from "@/Utils/downloadExport";
+import { useAuthorization } from "@/Utils/authorization";
 import {
     IconCoin,
     IconDatabaseOff,
     IconDiscount2,
+    IconDownload,
     IconReceipt2,
     IconShoppingBag,
     IconFilter,
@@ -36,7 +39,10 @@ const castFilterString = (value) =>
     typeof value === "number" ? String(value) : value ?? "";
 
 const Sales = ({ transactions, summary, filters, cashiers, customers }) => {
+    const { can } = useAuthorization();
+    const canExport = can("sales-report-export");
     const [showFilters, setShowFilters] = useState(false);
+    const [exporting, setExporting] = useState(false);
     const [filterData, setFilterData] = useState({
         ...defaultFilterState,
         start_date: castFilterString(filters?.start_date),
@@ -117,6 +123,22 @@ const Sales = ({ transactions, summary, filters, cashiers, customers }) => {
         });
     };
 
+    const handleExport = async () => {
+        if (exporting) return;
+        setExporting(true);
+        try {
+            const params = Object.fromEntries(
+                Object.entries(filterData).filter(([, value]) => value !== "" && value !== null && value !== undefined)
+            );
+            await downloadExport(
+                route("reports.sales.export", params),
+                "laporan-penjualan.xlsx"
+            );
+        } finally {
+            setExporting(false);
+        }
+    };
+
     const rows = transactions?.data ?? [];
     const paginationLinks = transactions?.links ?? [];
     const currentPage = transactions?.current_page ?? 1;
@@ -185,21 +207,34 @@ const Sales = ({ transactions, summary, filters, cashiers, customers }) => {
                         title="Laporan Penjualan"
                         description="Analisis dan ringkasan penjualan"
                         actions={
-                            <Button
-                                variant="secondary"
-                                onClick={() => setShowFilters(!showFilters)}
-                                className={
-                                    showFilters || hasActiveFilters
-                                        ? "border-primary-200 bg-primary-50 text-primary-700 dark:border-primary-800 dark:bg-primary-950/50 dark:text-primary-400"
-                                        : ""
-                                }
-                            >
-                                <IconFilter size={18} />
-                                <span>Filter</span>
-                                {hasActiveFilters && (
-                                    <span className="w-2 h-2 rounded-full bg-primary-500"></span>
+                            <>
+                                {canExport && (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={handleExport}
+                                        loading={exporting}
+                                        disabled={exporting}
+                                    >
+                                        <IconDownload size={18} />
+                                        <span>Export Excel</span>
+                                    </Button>
                                 )}
-                            </Button>
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => setShowFilters(!showFilters)}
+                                    className={
+                                        showFilters || hasActiveFilters
+                                            ? "border-primary-200 bg-primary-50 text-primary-700 dark:border-primary-800 dark:bg-primary-950/50 dark:text-primary-400"
+                                            : ""
+                                    }
+                                >
+                                    <IconFilter size={18} />
+                                    <span>Filter</span>
+                                    {hasActiveFilters && (
+                                        <span className="w-2 h-2 rounded-full bg-primary-500"></span>
+                                    )}
+                                </Button>
+                            </>
                         }
                     />
                 </div>

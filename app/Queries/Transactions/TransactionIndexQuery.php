@@ -23,6 +23,7 @@ use App\Services\PricingService;
 use App\Services\TransactionFieldService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
 class TransactionIndexQuery
@@ -243,7 +244,33 @@ class TransactionIndexQuery
         ];
     }
 
+    /**
+     * Semua baris riwayat transaksi (tanpa paginasi) untuk export Excel.
+     * Filter dan batasan akses gudang/kasir sama persis dengan halaman
+     * riwayat, jadi isi file = isi yang terlihat di layar.
+     */
+    public function historyExportRows(User $user, array $filters): Collection
+    {
+        return $this->baseHistoryQuery($user, $filters)
+            ->with('tenders:id,transaction_id,method,amount')
+            ->orderByDesc('created_at')
+            ->get();
+    }
+
     public function paginate(User $user, array $filters, int $perPage, bool $includeSalesReturnContext = false): LengthAwarePaginator
+    {
+        $query = $this->baseHistoryQuery($user, $filters, $includeSalesReturnContext)
+            ->orderByDesc('created_at');
+
+        return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * Query dasar halaman riwayat: relasi, batasan gudang yang boleh
+     * diakses user, batasan kasir (non super-admin hanya melihat
+     * transaksinya sendiri), plus filter invoice/tanggal/gudang.
+     */
+    protected function baseHistoryQuery(User $user, array $filters, bool $includeSalesReturnContext = false): Builder
     {
         $query = Transaction::query()
             ->with([
@@ -254,8 +281,7 @@ class TransactionIndexQuery
                 'receivable',
             ])
             ->withSum('details as total_items', 'qty')
-            ->withSum('profits as total_profit', 'total')
-            ->orderByDesc('created_at');
+            ->withSum('profits as total_profit', 'total');
 
         $warehouseIds = $this->outletAccessService->warehousesFor($user)->pluck('id');
         $query->where(function (Builder $builder) use ($warehouseIds) {
@@ -279,7 +305,7 @@ class TransactionIndexQuery
             ->createdBetween($filters['start_date'] ?? null, $filters['end_date'] ?? null)
             ->forWarehouse($filters['warehouse_id'] ?? null);
 
-        return $query->paginate($perPage)->withQueryString();
+        return $query;
     }
 
     public function findByInvoice(string $invoice, array $relations = []): ?Transaction

@@ -1,0 +1,332 @@
+<?php
+
+namespace Tests\Feature\Reports;
+
+use App\Enums\SalesReturnStatus;
+use App\Exports\SalesReportExport;
+use App\Models\Category;
+use App\Models\Customer;
+use App\Models\Outlet;
+use App\Models\Product;
+use App\Models\SalesReturn;
+use App\Models\SalesReturnItem;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Queries\Reports\SalesReportQuery;
+use Database\Seeders\PermissionSeeder;
+use Database\Seeders\RoleSeeder;
+use Database\Seeders\UserSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use Tests\TestCase;
+
+class SalesReportExportTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $user;
+
+    private Outlet $outlet;
+
+    private Warehouse $warehouse;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed([PermissionSeeder::class, RoleSeeder::class, UserSeeder::class]);
+
+        $this->user = User::where('email', 'arya@gmail.com')->firstOrFail();
+        $this->user->markEmailAsVerified();
+
+        $this->outlet = Outlet::create([
+            'code' => 'RPT',
+            'name' => 'Report Outlet',
+            'is_active' => true,
+            'is_sales_enabled' => true,
+        ]);
+
+        $this->warehouse = Warehouse::create([
+            'outlet_id' => $this->outlet->id,
+            'code' => 'RPT-WH',
+            'name' => 'Report Warehouse',
+            'type' => 'branch',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+    }
+
+    public function test_sales_report_export_downloads_xlsx_with_summary_and_detail_sheets(): void
+    {
+        $category = Category::create(['name' => 'Kategori Export', 'description' => 'Testing', 'image' => 'category.png']);
+        $customer = Customer::create(['name' => 'Pelanggan Export', 'no_telp' => '628180000001', 'address' => 'Jl. Export 1']);
+        $cashier = User::factory()->create(['name' => 'Kasir Export']);
+        $product = $this->createProduct($category, 'Produk Export', 'EXP-001', 10_000, 20_000);
+
+        $first = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-01 08:00:00'), $product, 2);
+        $second = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-02 14:30:00'), $product, 1);
+
+        $response = $this->actingAs($this->user)->get(route('reports.sales.export'));
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->assertStringContainsString('laporan-penjualan-semua-', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('.xlsx', $response->headers->get('Content-Disposition'));
+
+        $spreadsheet = $this->parseExport();
+
+        $this->assertSame(['Ringkasan', 'Detail'], $spreadsheet->getSheetNames());
+
+        $summaryRows = $spreadsheet->getSheetByName('Ringkasan')->toArray();
+        $summary = [];
+        foreach ($summaryRows as $row) {
+            if (is_string($row[0] ?? null) && $row[0] !== '' && isset($row[1])) {
+                $summary[$row[0]] = $row[1];
+            }
+        }
+        $this->assertEquals(2, $summary['Jumlah Transaksi']);
+        $this->assertEquals(60_000, $summary['Pendapatan Bersih']);
+        $this->assertEquals(30_000, $summary['Total Profit']);
+        $this->assertEquals(3, $summary['Item Terjual']);
+        $this->assertEquals(0, $summary['Diskon Diberikan']);
+        $this->assertEquals(30_000, $summary['Rata-rata Order']);
+        $this->assertSame('Semua periode', $summary['Periode']);
+
+        $detail = $spreadsheet->getSheetByName('Detail')->toArray();
+        $this->assertSame(
+            ['No', 'Invoice', 'Tanggal', 'Pelanggan', 'Kasir', 'Item', 'Total', 'Retur', 'Total Bersih', 'Profit'],
+            $detail[0]
+        );
+        $rowsByInvoice = collect(array_slice($detail, 1))->keyBy(fn ($row) => $row[1]);
+        $this->assertCount(2, $rowsByInvoice);
+        $this->assertEquals(40_000, $rowsByInvoice[$first->invoice][6]);
+        $this->assertEquals(0, $rowsByInvoice[$first->invoice][7]);
+        $this->assertEquals(40_000, $rowsByInvoice[$first->invoice][8]);
+        $this->assertEquals(20_000, $rowsByInvoice[$first->invoice][9]);
+        $this->assertEquals(20_000, $rowsByInvoice[$second->invoice][6]);
+        $this->assertEquals(10_000, $rowsByInvoice[$second->invoice][9]);
+    }
+
+    public function test_sales_report_export_respects_date_and_cashier_filters(): void
+    {
+        $category = Category::create(['name' => 'Kategori Filter', 'description' => 'Testing', 'image' => 'category.png']);
+        $customer = Customer::create(['name' => 'Pelanggan Filter', 'no_telp' => '628180000002', 'address' => 'Jl. Filter 1']);
+        $cashierA = User::factory()->create(['name' => 'Kasir A']);
+        $cashierB = User::factory()->create(['name' => 'Kasir B']);
+        $product = $this->createProduct($category, 'Produk Filter', 'EXP-002', 10_000, 20_000);
+
+        $this->createTransaction($cashierA, $customer, Carbon::parse('2026-05-01 08:00:00'), $product, 2);
+        $second = $this->createTransaction($cashierB, $customer, Carbon::parse('2026-05-02 14:30:00'), $product, 1);
+
+        $response = $this->actingAs($this->user)->get(route('reports.sales.export', [
+            'start_date' => '2026-05-02',
+            'end_date' => '2026-05-02',
+            'cashier_id' => $cashierB->id,
+        ]));
+
+        $response->assertOk();
+        $this->assertStringContainsString('laporan-penjualan-2026-05-02_sd_2026-05-02-', $response->headers->get('Content-Disposition'));
+
+        $spreadsheet = $this->parseExport([
+            'start_date' => '2026-05-02',
+            'end_date' => '2026-05-02',
+            'cashier_id' => $cashierB->id,
+        ]);
+
+        $detail = $spreadsheet->getSheetByName('Detail')->toArray();
+        $this->assertCount(2, $detail);
+        $this->assertSame($second->invoice, $detail[1][1]);
+        $this->assertSame('Kasir B', $detail[1][4]);
+
+        $summaryRows = $spreadsheet->getSheetByName('Ringkasan')->toArray();
+        $summary = [];
+        foreach ($summaryRows as $row) {
+            if (is_string($row[0] ?? null) && $row[0] !== '' && isset($row[1])) {
+                $summary[$row[0]] = $row[1];
+            }
+        }
+        $this->assertEquals(1, $summary['Jumlah Transaksi']);
+        $this->assertEquals(20_000, $summary['Pendapatan Bersih']);
+        $this->assertSame('2026-05-02 s.d. 2026-05-02', $summary['Periode']);
+    }
+
+    public function test_sales_report_export_nets_completed_returns_and_ignores_draft_returns(): void
+    {
+        $category = Category::create(['name' => 'Kategori Retur', 'description' => 'Testing', 'image' => 'category.png']);
+        $customer = Customer::create(['name' => 'Pelanggan Retur', 'no_telp' => '628181111111', 'address' => 'Jl. Retur 1']);
+        $cashier = User::factory()->create(['name' => 'Kasir Retur']);
+        $product = $this->createProduct($category, 'Produk Retur', 'EXP-003', 10_000, 20_000);
+
+        $completed = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-05 09:10:00'), $product, 2);
+        $detail = $completed->refresh()->details->first();
+        $this->createSalesReturn($completed, $detail, 1, SalesReturnStatus::Completed);
+        $completed->profits()->create(['total' => -10_000]);
+
+        $draft = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-06 10:00:00'), $product, 1);
+        $draftDetail = $draft->refresh()->details->first();
+        $this->createSalesReturn($draft, $draftDetail, 1, SalesReturnStatus::Draft);
+
+        $spreadsheet = $this->parseExport();
+
+        $detailRows = collect($spreadsheet->getSheetByName('Detail')->toArray())
+            ->slice(1)
+            ->keyBy(fn ($row) => $row[1]);
+
+        // Transaksi retur selesai: Total 40.000, Retur 20.000, Total Bersih 20.000.
+        $this->assertEquals(40_000, $detailRows[$completed->invoice][6]);
+        $this->assertEquals(20_000, $detailRows[$completed->invoice][7]);
+        $this->assertEquals(20_000, $detailRows[$completed->invoice][8]);
+        // Transaksi retur draft: retur tidak dihitung.
+        $this->assertEquals(20_000, $detailRows[$draft->invoice][6]);
+        $this->assertEquals(0, $detailRows[$draft->invoice][7]);
+        $this->assertEquals(20_000, $detailRows[$draft->invoice][8]);
+
+        $summaryRows = $spreadsheet->getSheetByName('Ringkasan')->toArray();
+        $summary = [];
+        foreach ($summaryRows as $row) {
+            if (is_string($row[0] ?? null) && $row[0] !== '' && isset($row[1])) {
+                $summary[$row[0]] = $row[1];
+            }
+        }
+        // Pendapatan neto: 20.000 + 20.000; profit: (20.000 - 10.000) + 10.000.
+        $this->assertEquals(40_000, $summary['Pendapatan Bersih']);
+        $this->assertEquals(20_000, $summary['Total Profit']);
+        $this->assertEquals(2, $summary['Item Terjual']);
+        $this->assertEquals(2, $summary['Jumlah Transaksi']);
+    }
+
+    public function test_sales_report_export_forbidden_without_permission(): void
+    {
+        $userWithoutPermission = User::factory()->create(['name' => 'Tanpa Izin']);
+        $userWithoutPermission->markEmailAsVerified();
+
+        $this->actingAs($userWithoutPermission)
+            ->get(route('reports.sales.export'))
+            ->assertForbidden();
+    }
+
+    /**
+     * Bangun file .xlsx lewat export class yang sama dengan controller,
+     * lalu baca kembali dengan PhpSpreadsheet.
+     */
+    protected function parseExport(array $filters = []): Spreadsheet
+    {
+        $filters = array_merge([
+            'start_date' => $filters['start_date'] ?? null,
+            'end_date' => $filters['end_date'] ?? null,
+            'invoice' => $filters['invoice'] ?? null,
+            'cashier_id' => $filters['cashier_id'] ?? null,
+            'customer_id' => $filters['customer_id'] ?? null,
+            'warehouse_id' => $filters['warehouse_id'] ?? null,
+        ], $filters);
+
+        $warehouseIds = collect([$this->warehouse->id]);
+        $exportData = app(SalesReportQuery::class)->exportData($filters, $warehouseIds);
+
+        $periodLabel = ($filters['start_date'] && $filters['end_date'])
+            ? $filters['start_date'].' s.d. '.$filters['end_date']
+            : 'Semua periode';
+
+        $binary = Excel::raw(new SalesReportExport($exportData, $periodLabel), \Maatwebsite\Excel\Excel::XLSX);
+
+        $path = tempnam(sys_get_temp_dir(), 'sales-export-').'.xlsx';
+        file_put_contents($path, $binary);
+
+        return IOFactory::load($path);
+    }
+
+    private function createProduct(Category $category, string $title, string $sku, int $buyPrice, int $sellPrice): Product
+    {
+        return Product::create([
+            'image' => 'product.png',
+            'barcode' => $sku,
+            'sku' => $sku,
+            'title' => $title,
+            'description' => $title,
+            'buy_price' => $buyPrice,
+            'sell_price' => $sellPrice,
+            'category_id' => $category->id,
+            'stock' => 10,
+            'tax_rate' => 0,
+        ]);
+    }
+
+    private function createTransaction(User $cashier, Customer $customer, Carbon $createdAt, Product $product, int $qty): Transaction
+    {
+        $lineTotal = $product->sell_price * $qty;
+
+        $transaction = Transaction::create([
+            'cashier_id' => $cashier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'customer_id' => $customer->id,
+            'invoice' => 'TRX-'.strtoupper((string) str()->random(8)),
+            'cash' => $lineTotal,
+            'change' => 0,
+            'discount' => 0,
+            'grand_total' => $lineTotal,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+        ]);
+
+        $transaction->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->saveQuietly();
+
+        $detail = $transaction->details()->create([
+            'product_id' => $product->id,
+            'qty' => $qty,
+            'base_unit_price' => $product->sell_price,
+            'unit_price' => $product->sell_price,
+            'price' => $lineTotal,
+        ]);
+        $detail->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->saveQuietly();
+
+        $profit = $transaction->profits()->create([
+            'total' => $lineTotal - ($product->buy_price * $qty),
+        ]);
+        $profit->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->saveQuietly();
+
+        return $transaction;
+    }
+
+    private function createSalesReturn(Transaction $transaction, $detail, int $qtyReturn, SalesReturnStatus $status): void
+    {
+        static $seq = 0;
+        $seq++;
+        $unitPrice = (int) round($detail->price / max(1, (int) $detail->qty));
+
+        $salesReturn = SalesReturn::create([
+            'code' => 'SR-TEST-'.$seq.'-'.strtoupper((string) str()->random(4)),
+            'transaction_id' => $transaction->id,
+            'customer_id' => $transaction->customer_id,
+            'status' => $status,
+            'return_type' => 'refund_cash',
+            'refund_amount' => $qtyReturn * $unitPrice,
+            'total_return_amount' => $qtyReturn * $unitPrice,
+            'completed_at' => $status === SalesReturnStatus::Completed ? now() : null,
+        ]);
+
+        SalesReturnItem::create([
+            'sales_return_id' => $salesReturn->id,
+            'transaction_detail_id' => $detail->id,
+            'product_id' => $detail->product_id,
+            'qty_sold' => (int) $detail->qty,
+            'qty_return' => $qtyReturn,
+            'unit_price' => $unitPrice,
+            'subtotal' => $qtyReturn * $unitPrice,
+            'return_reason' => 'Barang rusak',
+            'restock_to_inventory' => true,
+        ]);
+    }
+}

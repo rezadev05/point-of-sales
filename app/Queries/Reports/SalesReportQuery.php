@@ -27,6 +27,44 @@ class SalesReportQuery
             ->paginate(10)
             ->withQueryString();
 
+        return [
+            'transactions' => $transactions,
+            'summary' => $this->summary($filters, $warehouseIds),
+        ];
+    }
+
+    /**
+     * Data untuk export Excel: semua baris transaksi (tanpa paginasi)
+     * dengan nilai retur per transaksi, plus ringkasan yang sama dengan
+     * yang tampil di halaman (pendapatan sudah neto dari retur selesai).
+     */
+    public function exportData(array $filters, Collection $warehouseIds): array
+    {
+        $rows = $this->applyFilters(
+            Transaction::query()
+                ->with(['cashier:id,name', 'customer:id,name', 'warehouse:id,code,name'])
+                ->withSum('details as total_items', 'qty')
+                ->withSum('profits as total_profit', 'total'),
+            $filters,
+            $warehouseIds
+        )
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('transactions.*, COALESCE(ret.returned_total, 0) as returned_total')
+            ->orderByDesc('created_at')
+            ->get();
+
+        return [
+            'rows' => $rows,
+            'summary' => $this->summary($filters, $warehouseIds),
+        ];
+    }
+
+    /**
+     * Ringkasan agregat. Pendapatan dan item terjual sudah neto dari
+     * retur penjualan yang sudah selesai; retur draft tidak dihitung.
+     */
+    public function summary(array $filters, Collection $warehouseIds): array
+    {
         $aggregateQuery = $this->applyFilters(Transaction::query(), $filters, $warehouseIds);
 
         $totals = (clone $aggregateQuery)
@@ -48,17 +86,14 @@ class SalesReportQuery
         $profitTotal = Profit::whereIn('transaction_id', (clone $aggregateQuery)->select('id'))->sum('total');
 
         return [
-            'transactions' => $transactions,
-            'summary' => [
-                'orders_count' => (int) ($totals->orders_count ?? 0),
-                'revenue_total' => (int) ($totals->revenue_total ?? 0),
-                'discount_total' => (int) ($totals->discount_total ?? 0),
-                'items_sold' => (int) $itemsSold,
-                'profit_total' => (int) $profitTotal,
-                'average_order' => ($totals->orders_count ?? 0) > 0
-                    ? (int) round($totals->revenue_total / $totals->orders_count)
-                    : 0,
-            ],
+            'orders_count' => (int) ($totals->orders_count ?? 0),
+            'revenue_total' => (int) ($totals->revenue_total ?? 0),
+            'discount_total' => (int) ($totals->discount_total ?? 0),
+            'items_sold' => (int) $itemsSold,
+            'profit_total' => (int) $profitTotal,
+            'average_order' => ($totals->orders_count ?? 0) > 0
+                ? (int) round($totals->revenue_total / $totals->orders_count)
+                : 0,
         ];
     }
 
