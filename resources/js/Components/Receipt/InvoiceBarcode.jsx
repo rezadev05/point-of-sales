@@ -19,6 +19,7 @@ export default function InvoiceBarcode({
     height = 44,
     fontSize = 11,
     className = "",
+    displayValue = true,
 }) {
     const ref = useRef(null);
 
@@ -29,7 +30,7 @@ export default function InvoiceBarcode({
                 format: "CODE128",
                 width,
                 height,
-                displayValue: true,
+                displayValue,
                 fontSize,
                 margin: 4,
                 background: "#ffffff",
@@ -38,7 +39,7 @@ export default function InvoiceBarcode({
         } catch (e) {
             console.error("Barcode generation error:", e);
         }
-    }, [value, width, height, fontSize]);
+    }, [value, width, height, fontSize, displayValue]);
 
     if (!value) return null;
 

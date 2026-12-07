@@ -27,3 +27,31 @@ describe('BarcodePrintModal: checkbox tampilkan harga/ongkir', () => {
         }
     });
 });
+
+describe('BarcodePrintModal: preview tanpa card', () => {
+    it('preview tidak lagi dibungkus card dan grid diskalakan agar muat', () => {
+        render(
+            <BarcodePrintModal
+                isOpen
+                onClose={() => {}}
+                products={[
+                    { id: 1, title: 'Ayam Crispy', barcode: '8991234567890', sell_price: 13000 },
+                ]}
+            />,
+        );
+
+        // Card preview lama (kotak border garis putus-putus) sudah tidak ada:
+        // grid label 764-809px lebih lebar dari isi modal, jadi card itu
+        // tidak bisa meng-cover barcode. (Modal dirender via portal
+        // Headless UI, jadi dicari di document, bukan container.)
+        expect(document.querySelector('.border-dashed')).toBeNull();
+
+        const grid = document.querySelector('.barcode-grid');
+        expect(grid).not.toBeNull();
+        // Pembungkus skala di luar printRef (hasil cetak tetap ukuran mm).
+        const scaleWrapper = grid.parentElement.parentElement;
+        expect(scaleWrapper.style.transform).toContain('scale(');
+        // Area preview tidak lagi memotong horizontal (scroll ke samping).
+        expect(scaleWrapper.parentElement.className).toContain('overflow-x-hidden');
+    });
+});

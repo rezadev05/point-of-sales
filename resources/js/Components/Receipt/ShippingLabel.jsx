@@ -5,28 +5,9 @@ import {
     IconPackage,
 } from "@tabler/icons-react";
 import { formatCurrency, formatDate } from "@/Utils/format";
+import InvoiceBarcode from "./InvoiceBarcode";
 
-export default function ShippingLabel({ transaction, store = {}, timezone = "Asia/Jakarta" }) {
-    const SimpleBarcode = ({ value }) => {
-        const bars = (value || "").split("").map((char, idx) => {
-            const weight = (char.charCodeAt(0) + idx * 17) % 4;
-            return 2 + weight;
-        });
-
-        return (
-            <div className="flex items-end gap-[1px] mt-1 justify-center sm:justify-end">
-                {bars.map((w, i) => (
-                    <span
-                        key={i}
-                        style={{ width: `${w}px` }}
-                        className="h-8 bg-black block"
-                    />
-                ))}
-            </div>
-        );
-    };
-
-    const storeName = store?.name || "Dikasir";
+export default function ShippingLabel({ transaction, store = {}, timezone = "Asia/Jakarta" }) {    const storeName = store?.name || "Dikasir";
     const storeInitial = storeName?.[0] || "T";
     const storeLogo = store?.logo;
     const customer = transaction?.customer || {};
@@ -162,7 +143,15 @@ export default function ShippingLabel({ transaction, store = {}, timezone = "Asi
                         Dicetak pada: {new Date().toLocaleString('id-ID', { timeZone: timezone })}
                     </div>
                     <div className="flex flex-col items-end">
-                        <SimpleBarcode value={transaction?.invoice} />
+                        {/* Barcode asli (CODE128) dari nomor invoice — sama
+                            seperti struk/invoice. displayValue dimatikan
+                            karena nomornya sudah tercetak di bawahnya. */}
+                        <InvoiceBarcode
+                            value={transaction?.invoice}
+                            width={1}
+                            height={36}
+                            displayValue={false}
+                        />
                         <span className="text-[10px] font-bold text-slate-800 tracking-[3px] mt-1 mr-1 uppercase">
                             {transaction?.invoice}
                         </span>
