@@ -2,10 +2,13 @@
 
 namespace Tests\Feature\Reports;
 
+use App\Enums\SalesReturnStatus;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\Product;
+use App\Models\SalesReturn;
+use App\Models\SalesReturnItem;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -114,6 +117,106 @@ class SalesReportTest extends TestCase
             $this->assertSame('2026-05-02', $props['filters']['start_date']);
             $this->assertSame('2026-05-02', $props['filters']['end_date']);
         });
+    }
+
+    public function test_completed_sales_return_is_excluded_from_sales_revenue(): void
+    {
+        $category = Category::create([
+            'name' => 'Report Category',
+            'description' => 'Testing',
+            'image' => 'category.png',
+        ]);
+        $customer = Customer::create([
+            'name' => 'Report Customer',
+            'no_telp' => '628181111111',
+            'address' => 'Jl. Report Retur',
+        ]);
+        $cashier = User::factory()->create(['name' => 'Cashier Retur']);
+        $product = $this->createProduct($category, 'Return Product', 'RET-001', 10_000, 20_000);
+
+        $transaction = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-05 09:10:00'), $product, 2);
+
+        $detail = $transaction->refresh()->details->first();
+        $this->createSalesReturn($transaction, $detail, 1, SalesReturnStatus::Completed);
+        // CompleteSalesReturnAction membalik margin retur lewat tabel profits:
+        // (harga satuan 20.000 - harga beli 10.000) x 1 = 10.000.
+        $transaction->profits()->create(['total' => -10_000]);
+
+        $response = $this->actingAs($this->user)->get(route('reports.sales.index'));
+
+        $response->assertInertia(function (Assert $page) {
+            $props = $page->toArray()['props'];
+
+            // Pendapatan neto: 40.000 - 20.000 (1 item diretur).
+            $this->assertSame(20_000, $props['summary']['revenue_total']);
+            $this->assertSame(20_000, $props['summary']['average_order']);
+            $this->assertSame(1, $props['summary']['orders_count']);
+            $this->assertSame(2, $props['summary']['items_sold']);
+            // Keuntungan tetap dari tabel profits: 20.000 - 10.000.
+            $this->assertSame(10_000, $props['summary']['profit_total']);
+            // Total per baris transaksi tidak berubah, yang dinetokan hanya agregat.
+            $this->assertSame(40_000, $props['transactions']['data'][0]['grand_total']);
+        });
+    }
+
+    public function test_draft_sales_return_does_not_change_sales_revenue(): void
+    {
+        $category = Category::create([
+            'name' => 'Report Category',
+            'description' => 'Testing',
+            'image' => 'category.png',
+        ]);
+        $customer = Customer::create([
+            'name' => 'Report Customer',
+            'no_telp' => '628182222222',
+            'address' => 'Jl. Report Draft',
+        ]);
+        $cashier = User::factory()->create(['name' => 'Cashier Draft']);
+        $product = $this->createProduct($category, 'Draft Return Product', 'DRF-001', 10_000, 20_000);
+
+        $transaction = $this->createTransaction($cashier, $customer, Carbon::parse('2026-05-05 09:10:00'), $product, 2);
+
+        $detail = $transaction->refresh()->details->first();
+        $this->createSalesReturn($transaction, $detail, 1, SalesReturnStatus::Draft);
+
+        $response = $this->actingAs($this->user)->get(route('reports.sales.index'));
+
+        $response->assertInertia(function (Assert $page) {
+            $props = $page->toArray()['props'];
+
+            $this->assertSame(40_000, $props['summary']['revenue_total']);
+            $this->assertSame(20_000, $props['summary']['profit_total']);
+        });
+    }
+
+    private function createSalesReturn(Transaction $transaction, $detail, int $qtyReturn, SalesReturnStatus $status): void
+    {
+        static $seq = 0;
+        $seq++;
+        $unitPrice = (int) round($detail->price / max(1, (int) $detail->qty));
+
+        $salesReturn = SalesReturn::create([
+            'code' => 'SR-TEST-'.$seq.'-'.strtoupper((string) str()->random(4)),
+            'transaction_id' => $transaction->id,
+            'customer_id' => $transaction->customer_id,
+            'status' => $status,
+            'return_type' => 'refund_cash',
+            'refund_amount' => $qtyReturn * $unitPrice,
+            'total_return_amount' => $qtyReturn * $unitPrice,
+            'completed_at' => $status === SalesReturnStatus::Completed ? now() : null,
+        ]);
+
+        SalesReturnItem::create([
+            'sales_return_id' => $salesReturn->id,
+            'transaction_detail_id' => $detail->id,
+            'product_id' => $detail->product_id,
+            'qty_sold' => (int) $detail->qty,
+            'qty_return' => $qtyReturn,
+            'unit_price' => $unitPrice,
+            'subtotal' => $qtyReturn * $unitPrice,
+            'return_reason' => 'Barang rusak',
+            'restock_to_inventory' => true,
+        ]);
     }
 
     private function createProduct(Category $category, string $title, string $sku, int $buyPrice, int $sellPrice): Product
