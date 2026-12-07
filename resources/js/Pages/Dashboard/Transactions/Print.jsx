@@ -9,7 +9,7 @@ import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
 import { useAuthorization } from "@/Utils/authorization";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
-import { buildReceiptBytes, drawerKickBytes } from "@/Utils/escpos";
+import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
 import { printViaBluetooth } from "@/Utils/bluetoothPrinter";
 import toast from "react-hot-toast";
 import {
@@ -194,6 +194,8 @@ export default function Print({ transaction }) {
             show_store_email: receiptSettings?.showStoreEmail !== false,
             show_store_website: receiptSettings?.showStoreWebsite !== false,
             show_barcode: receiptSettings?.showBarcode !== false,
+            show_logo: receiptSettings?.showLogo !== false,
+            store_logo: storeHeader.logo || null,
             invoice: transaction.invoice,
             created_at: `${formatDate(transaction.created_at, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: timezone })}, ${formatTime(transaction.created_at, { timeZone: timezone })}`,
             cashier: transaction.cashier?.name,
@@ -244,6 +246,7 @@ export default function Print({ transaction }) {
         storeHeader.phone,
         storeHeader.email,
         storeHeader.website,
+        storeHeader.logo,
         transaction,
         items,
         baseSubtotal,
@@ -276,6 +279,14 @@ export default function Print({ transaction }) {
         });
     };
 
+    // Logo raster disiapkan async sebelum bytes dibangun; gagal load ->
+    // struk tetap tercetak tanpa logo (bukan error).
+    const withLogoRaster = async (paperSize) => {
+        if (receiptSettings?.showLogo === false || !store.logo) return receiptData;
+        const logoRaster = await rasterizeLogoImage(store.logo, paperSize);
+        return logoRaster ? { ...receiptData, logo_raster: logoRaster } : receiptData;
+    };
+
     // Cetak manual via Bluetooth (klik tombol): di mode struk memakai ukuran
     // mode terpilih, di mode invoice memakai ukuran kertas setting printer.
     const handleBluetoothPrint = async () => {
@@ -288,8 +299,9 @@ export default function Print({ transaction }) {
                   : printerSettings?.paperSize || "80mm";
         setBluetoothPrinting(true);
         try {
+            const data = await withLogoRaster(paperSize);
             const result = await printViaBluetooth(
-                buildReceiptBytes(receiptData, paperSize),
+                buildReceiptBytes(data, paperSize),
                 { onStatus: (message) => toast.loading(message, { id: "bluetooth-print" }) }
             );
             toast.success(`Struk terkirim ke ${result.deviceName}.`, { id: "bluetooth-print" });
@@ -344,8 +356,10 @@ export default function Print({ transaction }) {
         }
         (async () => {
             try {
+                const paperSize = printerSettings.paperSize || "80mm";
+                const data = await withLogoRaster(paperSize);
                 await printViaBluetooth(
-                    buildReceiptBytes(receiptData, printerSettings.paperSize || "80mm")
+                    buildReceiptBytes(data, paperSize)
                 );
                 toast.success("Struk tercetak otomatis via Bluetooth.");
                 await kickDrawerBluetooth();

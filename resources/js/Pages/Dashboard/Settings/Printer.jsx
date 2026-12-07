@@ -11,7 +11,7 @@ import Field from "@/Components/UI/Field";
 import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
 import Switch from "@/Components/UI/Switch";
-import { buildReceiptBytes, drawerKickBytes } from "@/Utils/escpos";
+import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
 import {
     connectBluetoothPrinter,
     disconnectBluetoothPrinter,
@@ -78,6 +78,12 @@ export default function Printer({ settings }) {
     const handleTestPrint = async () => {
         setPrinterBusy(true);
         try {
+            // Logo raster disiapkan async; gagal load -> test print tetap
+            // jalan tanpa logo (bukan error).
+            let logoRaster = null;
+            if (data.receipt_show_logo && store.logo) {
+                logoRaster = await rasterizeLogoImage(store.logo, data.printer_paper_size);
+            }
             await printViaBluetooth(
                 buildReceiptBytes(
                     {
@@ -92,6 +98,8 @@ export default function Printer({ settings }) {
                         show_store_email: data.receipt_show_store_email,
                         show_store_website: data.receipt_show_store_website,
                         show_barcode: data.receipt_show_barcode,
+                        show_logo: data.receipt_show_logo,
+                        logo_raster: logoRaster,
                         invoice: previewTransaction.invoice,
                         created_at: new Date().toLocaleString("id-ID", {
                             timeZone: receiptSettings?.timezone || "Asia/Jakarta",
