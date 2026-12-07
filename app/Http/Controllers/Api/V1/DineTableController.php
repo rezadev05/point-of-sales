@@ -78,16 +78,23 @@ class DineTableController extends Controller
     public function qrImage(Request $request, DiningTable $dineTable)
     {
         abort_unless($this->dineTableQuery->ownsTable($request->user(), $dineTable), 404);
-        $url = config('app.url').'/dine/'.$dineTable->token;
+        // URL memakai host dari request, bukan config('app.url') yang di
+        // instalasi lokal bernilai http://localhost dan tidak bisa dibuka
+        // dari HP tamu yang memindai QR ini.
+        $baseUrl = $request->getSchemeAndHttpHost() ?: config('app.url');
+        $url = $baseUrl.'/dine/'.$dineTable->token;
 
-        $png = QrCode::format('png')
+        // SVG, bukan PNG: formatter PNG simple-qrcode memakai Imagick dan
+        // melempar 500 bila ekstensi imagick tidak terpasang, sementara
+        // backend SVG tidak butuh ekstensi gambar apa pun.
+        $svg = QrCode::format('svg')
             ->size(300)
             ->margin(2)
             ->generate($url);
 
-        return response($png, 200, [
-            'Content-Type' => 'image/png',
-            'Content-Disposition' => 'inline; filename="qr-'.$dineTable->id.'.png"',
+        return response($svg, 200, [
+            'Content-Type' => 'image/svg+xml',
+            'Content-Disposition' => 'inline; filename="qr-'.$dineTable->id.'.svg"',
         ]);
     }
 }
