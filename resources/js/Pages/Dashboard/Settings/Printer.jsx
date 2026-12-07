@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, useForm, usePage } from "@inertiajs/react";
@@ -14,7 +14,9 @@ import Switch from "@/Components/UI/Switch";
 import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
 import {
     connectBluetoothPrinter,
+    detectBluetoothPrinterConnection,
     disconnectBluetoothPrinter,
+    onBluetoothPrinterDisconnect,
     printViaBluetooth,
 } from "@/Utils/bluetoothPrinter";
 
@@ -59,14 +61,40 @@ export default function Printer({ settings }) {
         showStoreWebsite: data.receipt_show_store_website,
         showBarcode: data.receipt_show_barcode,
     };
-    const [printerConnected, setPrinterConnected] = useState(false);
+    // Satu sumber status koneksi: "checking" (baru dimuat/refresh,
+    // tombol belum diputuskan), "connected", atau "disconnected".
+    // Sebelumnya state ini selalu false saat mount, jadi setelah
+    // refresh halaman selalu menampilkan tombol Hubungkan meski
+    // printer sudah terpasang, dan Test Print tampil di semua kondisi.
+    const [printerStatus, setPrinterStatus] = useState("checking");
     const [printerBusy, setPrinterBusy] = useState(false);
+
+    // Saat halaman dibuka/di-refresh, deteksi printer yang sudah
+    // pernah diizinkan tanpa menampilkan pemilih perangkat; bila
+    // printer putus di tengah jalan, kembali ke "disconnected".
+    useEffect(() => {
+        let active = true;
+        detectBluetoothPrinterConnection()
+            .then((connected) => {
+                if (active) setPrinterStatus(connected ? "connected" : "disconnected");
+            })
+            .catch(() => {
+                if (active) setPrinterStatus("disconnected");
+            });
+        const stopListening = onBluetoothPrinterDisconnect(() => {
+            if (active) setPrinterStatus("disconnected");
+        });
+        return () => {
+            active = false;
+            stopListening();
+        };
+    }, []);
 
     const handleConnect = async () => {
         setPrinterBusy(true);
         try {
             await connectBluetoothPrinter();
-            setPrinterConnected(true);
+            setPrinterStatus("connected");
             toast.success("Printer Bluetooth terhubung");
         } catch (e) {
             toast.error(e.message || "Gagal menghubungkan printer Bluetooth");
@@ -126,7 +154,7 @@ export default function Printer({ settings }) {
                     data.printer_paper_size
                 )
             );
-            setPrinterConnected(true);
+            setPrinterStatus("connected");
             toast.success("Test print Bluetooth terkirim");
         } catch (e) {
             toast.error(e.message || "Gagal test print Bluetooth");
@@ -149,7 +177,7 @@ export default function Printer({ settings }) {
 
     const handleDisconnect = async () => {
         await disconnectBluetoothPrinter();
-        setPrinterConnected(false);
+        setPrinterStatus("disconnected");
     };
 
     const submit = (e) => {
@@ -236,7 +264,16 @@ export default function Printer({ settings }) {
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
                         <p className="text-sm text-slate-500">Printer thermal terhubung via Bluetooth (Chrome/Edge). Pasangkan printer di pengaturan perangkat dulu, lalu hubungkan di sini.</p>
                         <div className="flex flex-wrap items-center gap-2">
-                            {!printerConnected && (
+                            {printerStatus === "checking" && (
+                                <Button
+                                    variant="secondary"
+                                    disabled
+                                    className="h-10"
+                                >
+                                    Memeriksa printer…
+                                </Button>
+                            )}
+                            {printerStatus === "disconnected" && (
                                 <Button
                                     variant="secondary"
                                     onClick={handleConnect}
@@ -246,16 +283,16 @@ export default function Printer({ settings }) {
                                     Hubungkan Printer Bluetooth
                                 </Button>
                             )}
-                            <Button
-                                variant="secondary"
-                                onClick={handleTestPrint}
-                                disabled={printerBusy}
-                                className="h-10 text-primary-600"
-                            >
-                                Test Print Bluetooth
-                            </Button>
-                            {printerConnected && (
+                            {printerStatus === "connected" && (
                                 <>
+                                    <Button
+                                        variant="secondary"
+                                        onClick={handleTestPrint}
+                                        disabled={printerBusy}
+                                        className="h-10 text-primary-600"
+                                    >
+                                        Test Print Bluetooth
+                                    </Button>
                                     <Button
                                         variant="secondary"
                                         onClick={handleKickDrawer}

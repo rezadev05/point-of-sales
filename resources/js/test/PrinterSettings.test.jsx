@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Printer from '../Pages/Dashboard/Settings/Printer';
 
 vi.mock('@inertiajs/react', async () => {
@@ -41,6 +41,12 @@ vi.mock('@/Utils/authorization', () => ({
 const mocks = vi.hoisted(() => ({
     buildReceiptBytes: vi.fn(() => new Uint8Array([1, 2, 3])),
     printViaBluetooth: vi.fn(async () => ({ transport: 'serial' })),
+    detectBluetoothPrinterConnection: vi.fn(async () => false),
+    disconnectCallback: null,
+    onBluetoothPrinterDisconnect: vi.fn((cb) => {
+        mocks.disconnectCallback = cb;
+        return () => {};
+    }),
 }));
 
 vi.mock('@/Utils/escpos', () => ({
@@ -50,13 +56,20 @@ vi.mock('@/Utils/escpos', () => ({
 
 vi.mock('@/Utils/bluetoothPrinter', () => ({
     connectBluetoothPrinter: vi.fn(async () => ({ transport: 'serial' })),
+    detectBluetoothPrinterConnection: mocks.detectBluetoothPrinterConnection,
     disconnectBluetoothPrinter: vi.fn(async () => {}),
+    onBluetoothPrinterDisconnect: mocks.onBluetoothPrinterDisconnect,
     printViaBluetooth: mocks.printViaBluetooth,
 }));
 
 globalThis.route = (name) => `/${name}`;
 
 describe('Pengaturan Printer', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.disconnectCallback = null;
+        mocks.detectBluetoothPrinterConnection.mockResolvedValue(false);
+    });
     it('card full width, toggle grid, tombol Bluetooth sejajar, preview di bawah', async () => {
         const { container } = render(
             <Printer
@@ -77,25 +90,17 @@ describe('Pengaturan Printer', () => {
         });
         expect(toggle.parentElement.className).toContain("sm:grid-cols-2");
 
-        const connect = screen.getByRole('button', { name: 'Hubungkan Printer Bluetooth' });
-        const testPrint = screen.getByRole('button', { name: 'Test Print Bluetooth' });
+        // Saat mount status masih diperiksa, lalu jatuh ke belum terhubung:
+        // hanya tombol Hubungkan yang tampil, bukan Test Print.
+        expect(screen.getByRole('button', { name: 'Memeriksa printer…' })).toBeDisabled();
+        const connect = await screen.findByRole('button', { name: 'Hubungkan Printer Bluetooth' });
+        expect(screen.queryByRole('button', { name: 'Memeriksa printer…' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Test Print Bluetooth' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Buka Laci (Kick)' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Putuskan' })).not.toBeInTheDocument();
+
         const save = screen.getByRole('button', { name: 'Simpan Pengaturan' });
         expect(connect.parentElement).toBe(save.parentElement);
-        expect(testPrint.parentElement).toBe(save.parentElement);
-
-        fireEvent.click(testPrint);
-        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
-        expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
-            expect.objectContaining({
-                store_name: 'Dcelup Pamarican',
-                store_phone: '081234567890',
-                store_website: '@dcc.kth',
-                invoice: 'TRX-CONTOH',
-                payment_method_label: 'TUNAI',
-            }),
-            '58mm',
-        );
-        expect(testPrint.parentElement.className).toContain('flex-wrap');
         expect(connect.className).toContain('h-10');
         expect(save.className).toContain('h-10');
 
@@ -109,7 +114,93 @@ describe('Pengaturan Printer', () => {
         expect(screen.getByText('Struk 58 @dcc.kth')).toBeInTheDocument();
     });
 
-    it('toggle cetak otomatis berdampingan dropdown kertas, footer textarea multiline', () => {
+    it('saat probe menemukan printer terhubung: hanya Test Print, Buka Laci, Putuskan', async () => {
+        mocks.detectBluetoothPrinterConnection.mockResolvedValue(true);
+        render(
+            <Printer
+                settings={{
+                    printer_auto_print: false,
+                    printer_paper_size: '58mm',
+                    receipt_footer_text: '',
+                }}
+            />,
+        );
+
+        const testPrint = await screen.findByRole('button', { name: 'Test Print Bluetooth' });
+        expect(screen.queryByRole('button', { name: 'Hubungkan Printer Bluetooth' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Memeriksa printer…' })).not.toBeInTheDocument();
+        const kick = screen.getByRole('button', { name: 'Buka Laci (Kick)' });
+        const disconnect = screen.getByRole('button', { name: 'Putuskan' });
+        const save = screen.getByRole('button', { name: 'Simpan Pengaturan' });
+        expect(testPrint.parentElement).toBe(save.parentElement);
+        expect(kick.parentElement).toBe(save.parentElement);
+        expect(disconnect.parentElement).toBe(save.parentElement);
+        expect(testPrint.parentElement.className).toContain('flex-wrap');
+
+        fireEvent.click(testPrint);
+        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalled());
+        expect(mocks.buildReceiptBytes).toHaveBeenCalledWith(
+            expect.objectContaining({
+                store_name: 'Dcelup Pamarican',
+                store_phone: '081234567890',
+                store_website: '@dcc.kth',
+                invoice: 'TRX-CONTOH',
+                payment_method_label: 'TUNAI',
+            }),
+            '58mm',
+        );
+
+        fireEvent.click(kick);
+        await waitFor(() => expect(mocks.printViaBluetooth).toHaveBeenCalledTimes(2));
+    });
+
+    it('saat probe belum selesai: hanya tombol Memeriksa printer yang tampil', () => {
+        mocks.detectBluetoothPrinterConnection.mockImplementation(() => new Promise(() => {}));
+        render(
+            <Printer
+                settings={{
+                    printer_auto_print: false,
+                    printer_paper_size: '58mm',
+                    receipt_footer_text: '',
+                }}
+            />,
+        );
+
+        expect(screen.getByRole('button', { name: 'Memeriksa printer…' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Hubungkan Printer Bluetooth' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Test Print Bluetooth' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Buka Laci (Kick)' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Putuskan' })).not.toBeInTheDocument();
+    });
+
+    it('saat printer putus di tengah jalan: kembali ke tombol Hubungkan', async () => {
+        mocks.detectBluetoothPrinterConnection.mockResolvedValue(true);
+        render(
+            <Printer
+                settings={{
+                    printer_auto_print: false,
+                    printer_paper_size: '58mm',
+                    receipt_footer_text: '',
+                }}
+            />,
+        );
+
+        await screen.findByRole('button', { name: 'Test Print Bluetooth' });
+        expect(mocks.disconnectCallback).toBeTypeOf('function');
+
+        act(() => {
+            mocks.disconnectCallback();
+        });
+
+        await waitFor(() =>
+            expect(screen.getByRole('button', { name: 'Hubungkan Printer Bluetooth' })).toBeInTheDocument(),
+        );
+        expect(screen.queryByRole('button', { name: 'Test Print Bluetooth' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Buka Laci (Kick)' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Putuskan' })).not.toBeInTheDocument();
+    });
+
+    it('toggle cetak otomatis berdampingan dropdown kertas, footer textarea multiline', async () => {
         render(
             <Printer
                 settings={{
@@ -134,5 +225,8 @@ describe('Pengaturan Printer', () => {
         expect(footer.value).toBe('Baris satu\nBaris dua');
         fireEvent.change(footer, { target: { value: 'Satu\nDua\nTiga' } });
         expect(footer.value).toBe('Satu\nDua\nTiga');
+
+        // Probe koneksi selesai: tombol Hubungkan tampil (belum terhubung).
+        await screen.findByRole('button', { name: 'Hubungkan Printer Bluetooth' });
     });
 });
