@@ -138,11 +138,6 @@ export default function PrintToolbar({
                             <IconPrinter size={18} />
                             PDF Struk {printMode === "thermal58" ? "58mm" : "80mm"}
                         </a>
-                        {printMode === "thermal58" && (
-                            <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 max-w-56">
-                                Supaya tidak terpotong: di dialog print pilih ukuran kertas 58mm dan skala &ldquo;Fit to page&rdquo;.
-                            </p>
-                        )}
                     </div>
                 )}
 
