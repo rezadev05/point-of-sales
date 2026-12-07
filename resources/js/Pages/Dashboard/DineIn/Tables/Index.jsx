@@ -53,7 +53,6 @@ export default function Index({
     const activeSession = activeSessionId
         ? (sessions ?? []).find((session) => session.id === activeSessionId)
         : null;
-    const dragItem = useRef(null);
     const svgRef = useRef(null);
 
     const { data, setData, post, patch, processing, errors, reset } = useForm({
@@ -70,33 +69,20 @@ export default function Index({
     const gridWidth = 25;
     const gridHeight = 15;
 
-    const handleDragStart = (e, table) => {
-        dragItem.current = table;
-    };
-
-    const handleDrop = useCallback(
-        (e) => {
-            e.preventDefault();
-            if (!dragItem.current || !canUpdate) return;
-            const rect = svgRef.current.getBoundingClientRect();
-            const x = Math.round((e.clientX - rect.left) / (rect.width / gridWidth));
-            const y = Math.round((e.clientY - rect.top) / (rect.height / gridHeight));
+    const handleMoveTable = useCallback(
+        (table, x, y) => {
+            if (!canUpdate) return;
             const clampedX = Math.max(0, Math.min(gridWidth - 1, x));
             const clampedY = Math.max(0, Math.min(gridHeight - 1, y));
 
-            patch(route("dine-tables.update", dragItem.current.id), {
-                data: { ...dragItem.current, pos_x: clampedX, pos_y: clampedY },
+            patch(route("dine-tables.update", table.id), {
+                data: { ...table, pos_x: clampedX, pos_y: clampedY },
                 onSuccess: () => toast.success("Posisi meja diperbarui."),
                 preserveScroll: true,
             });
-            dragItem.current = null;
         },
         [canUpdate, patch]
     );
-
-    const handleDragOver = (e) => {
-        e.preventDefault();
-    };
 
     const openCreate = () => {
         setEditingTable(null);
@@ -282,9 +268,7 @@ export default function Index({
                     canAccess={canAccess}
                     canProcessBills={canProcessBills}
                     selectedTable={selectedTable}
-                    onDragStart={canUpdate ? handleDragStart : null}
-                    onDrop={handleDrop}
-                    onDragOver={handleDragOver}
+                    onMoveTable={canUpdate ? handleMoveTable : null}
                     onSelect={handleSelectTable}
                     onOpenTable={setOpenTableTarget}
                     onDownloadQr={downloadQr}

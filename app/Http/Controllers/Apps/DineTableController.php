@@ -168,9 +168,11 @@ class DineTableController extends Controller
             ->margin(2)
             ->generate($url);
 
-        return response($svg, 200, [
-            'Content-Type' => 'image/svg+xml',
-            'Content-Disposition' => 'inline; filename="qr-'.$dineTable->id.'.svg"',
+        // Halaman QR: background hitam, QR di tengah dalam card putih —
+        // QR harus tetap di atas putih dengan quiet zone agar bisa di-scan.
+        return view('dine.qr', [
+            'table' => $dineTable,
+            'svg' => $svg,
         ]);
     }
 }

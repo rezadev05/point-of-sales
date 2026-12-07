@@ -45,15 +45,25 @@ class DineTableQrTest extends TestCase
         ]);
     }
 
-    public function test_qr_endpoint_returns_svg_without_imagick(): void
+    public function test_qr_page_menampilkan_qr_di_tengah_dengan_background_hitam_dan_card_putih(): void
     {
+        // Dulu endpoint ini mengembalikan SVG mentah (dan PNG sebelum itu,
+        // yang melempar 500 karena formatter PNG memakai Imagick). Sekarang
+        // endpoint mengembalikan halaman: background hitam, QR di tengah
+        // dalam card putih agar tetap bisa di-scan.
         $response = $this->actingAs($this->user)->get(route('dine-tables.qr', $this->table));
 
         $response->assertOk();
-        $this->assertSame('image/svg+xml', $response->headers->get('Content-Type'));
-        $this->assertStringContainsString('<svg', $response->getContent());
-        $this->assertStringContainsString('</svg>', $response->getContent());
-        $this->assertSame('inline; filename="qr-'.$this->table->id.'.svg"', $response->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('text/html', $response->headers->get('Content-Type'));
+        $content = $response->getContent();
+        $this->assertStringContainsString('<svg', $content);
+        $this->assertStringContainsString('</svg>', $content);
+        $this->assertStringContainsString('background: #000000', $content);
+        $this->assertStringContainsString('class="qr-card"', $content);
+        $this->assertStringContainsString('background: #ffffff', $content);
+        $this->assertStringContainsString('align-items: center', $content);
+        $this->assertStringContainsString('justify-content: center', $content);
+        $this->assertStringContainsString('M1', $content);
     }
 
     public function test_qr_url_follows_request_host_not_config_app_url(): void
