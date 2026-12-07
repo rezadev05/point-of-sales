@@ -43,6 +43,57 @@ let cachedSerialPort = null;
 let cachedBleDevice = null;
 let cachedBleCharacteristic = null;
 
+// Subscribers notified when the printer drops mid-session (device
+// unplugged / BLE link lost). The Printer settings page uses this to
+// flip back to the "not connected" button set.
+const disconnectListeners = new Set();
+let serialDisconnectListener = null;
+let serialDisconnectTarget = null;
+const bleDisconnectWired = new WeakSet();
+
+function notifyDisconnectListeners() {
+    for (const listener of [...disconnectListeners]) {
+        try {
+            listener();
+        } catch {
+            // A failing listener must not break the others.
+        }
+    }
+}
+
+function handleTransportDisconnect() {
+    cachedSerialPort = null;
+    cachedBleDevice = null;
+    cachedBleCharacteristic = null;
+    notifyDisconnectListeners();
+}
+
+// A BLE device that drops while it is the active printer. Devices that
+// failed to connect (e.g. while probing) never became the active
+// printer, so their late disconnect event is ignored.
+function handleBleDeviceDisconnected(event) {
+    const device = event?.target;
+    if (device && cachedBleDevice && device !== cachedBleDevice) return;
+    handleTransportDisconnect();
+}
+
+function ensureSerialDisconnectListener() {
+    const serial = typeof navigator !== "undefined" ? navigator.serial : undefined;
+    if (!serial?.addEventListener) return;
+    // Re-attach when the Serial object itself changed (e.g. tests
+    // re-stub navigator); in production it is the same object, so
+    // this registers exactly once.
+    if (serialDisconnectListener && serialDisconnectTarget === serial) return;
+    serialDisconnectListener = (event) => {
+        if (!cachedSerialPort) return;
+        const target = event?.target;
+        if (target && target !== cachedSerialPort && target !== serial) return;
+        handleTransportDisconnect();
+    };
+    serialDisconnectTarget = serial;
+    serial.addEventListener("disconnect", serialDisconnectListener);
+}
+
 export class BluetoothPrintError extends Error {
     constructor(message, code = "failed") {
         super(message);
@@ -160,6 +211,10 @@ async function findWritableCharacteristic(server) {
 
 async function connectBleDevice(device) {
     const server = await device.gatt.connect();
+    if (!bleDisconnectWired.has(device)) {
+        bleDisconnectWired.add(device);
+        device.addEventListener("gattserverdisconnected", handleBleDeviceDisconnected);
+    }
     const characteristic = await findWritableCharacteristic(server);
     if (!characteristic) {
         try {
@@ -302,6 +357,68 @@ export async function connectBluetoothPrinter({ onStatus } = {}) {
             : "Browser ini tidak mendukung print Bluetooth. Gunakan Chrome/Edge di Windows atau Android.",
         serialError ? "failed" : "unsupported",
     );
+}
+
+/**
+ * Probe whether a previously granted printer is reachable, WITHOUT
+ * showing any device chooser. Used on page load/refresh so the UI can
+ * show the connected button set when the printer is already paired
+ * and on. Reuses the same grant lists as the connect/print paths
+ * (serial.getPorts / bluetooth.getDevices), so no user gesture is
+ * needed for an already-granted device. Never throws; resolves false
+ * when nothing granted is reachable. On success the port/device stays
+ * open and cached, so the next print reuses it.
+ */
+export async function detectBluetoothPrinterConnection() {
+    const support = bluetoothSupport();
+    if (!support.secure) return false;
+
+    if (support.serial && typeof navigator.serial?.getPorts === "function") {
+        try {
+            for (const port of await navigator.serial.getPorts()) {
+                try {
+                    cachedSerialPort = await openSerialPort(port);
+                    return true;
+                } catch {
+                    // Granted but unreachable (printer off); try the next.
+                }
+            }
+        } catch {
+            // getPorts unsupported; fall through to BLE.
+        }
+    }
+
+    if (support.bluetooth && typeof navigator.bluetooth?.getDevices === "function") {
+        try {
+            for (const device of await navigator.bluetooth.getDevices()) {
+                try {
+                    await connectBleDevice(device);
+                    return true;
+                } catch {
+                    cachedBleDevice = null;
+                    cachedBleCharacteristic = null;
+                }
+            }
+        } catch {
+            // getDevices unsupported; no granted device to reuse.
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Subscribe to printer drop-outs (device unplugged / BLE link lost).
+ * The callback runs with no arguments. Returns an unsubscribe
+ * function. The serial listener is registered once per page load;
+ * BLE listeners are attached to each device when it connects.
+ */
+export function onBluetoothPrinterDisconnect(callback) {
+    disconnectListeners.add(callback);
+    ensureSerialDisconnectListener();
+    return () => {
+        disconnectListeners.delete(callback);
+    };
 }
 
 export async function disconnectBluetoothPrinter() {
