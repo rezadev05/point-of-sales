@@ -2,6 +2,8 @@
 // Logo dicetak sebagai raster GS v 0 (disiapkan dulu via rasterizeLogoImage);
 // teks disanitasi ke 1 byte/karakter karena printer hanya paham codepage.
 
+import QRCode from "qrcode-generator";
+
 const ESC = 0x1b;
 const GS = 0x1d;
 
@@ -86,6 +88,57 @@ export function packRasterBits(pixels, width, height) {
 const DOTS_PER_MM = 8; // 203 dpi thermal
 const LOGO_MAX_WIDTH_MM = 40;
 const LOGO_MAX_HEIGHT_MM = 24;
+
+// QRIS -> raster 1-bit selebar kertas untuk GS v 0. Murni fungsi sinkron
+// (qrcode-generator tidak butuh canvas), jadi bisa dipakai di
+// buildReceiptBytes tanpa mengubah alur async pemanggil.
+//
+// Kenapa raster, bukan perintah QR ESC/POS GS ( k: perintah GS ( k sudah
+// dikirim dengan benar (model 2, EC M, ukuran modul dihitung dari panjang
+// payload) dan qr_string sampai ke buildReceiptBytes, tapi printer
+// GOOJPRT 58mm Reza tetap tidak menampilkan QR — sementara raster logo
+// GS v 0 dan barcode GS k tampil normal di printer yang sama. Jadi jalur
+// GS ( k di printer ini tidak berfungsi; raster menghilangkan ketergantungan
+// itu. Bila encoding gagal (mis. payload melebihi kapasitas QR versi 40),
+// kembalikan null dan pemanggil memakai GS ( k sebagai fallback.
+export function rasterizeQrCode(qrString, paperSize = "80mm") {
+    try {
+        const qr = QRCode(0, "M");
+        qr.addData(String(qrString ?? ""), "Byte");
+        qr.make();
+        const modules = qr.getModuleCount();
+        const quiet = 4; // modul putih tiap sisi, seperti sebelumnya
+        const dots = paperSize === "58mm" ? 384 : 576;
+        const maxSize = paperSize === "58mm" ? 7 : 9;
+        const dotSize = Math.max(
+            3,
+            Math.min(maxSize, Math.floor(dots / (modules + quiet * 2))),
+        );
+        const qrDots = (modules + quiet * 2) * dotSize;
+        const fullWidth = dots;
+        const offsetX = Math.floor((fullWidth - qrDots) / 2);
+        const pixels = new Uint8Array(fullWidth * qrDots).fill(255);
+        for (let row = 0; row < modules; row++) {
+            for (let col = 0; col < modules; col++) {
+                if (!qr.isDark(row, col)) continue;
+                for (let dy = 0; dy < dotSize; dy++) {
+                    for (let dx = 0; dx < dotSize; dx++) {
+                        const x = offsetX + (col + quiet) * dotSize + dx;
+                        const y = (row + quiet) * dotSize + dy;
+                        pixels[y * fullWidth + x] = 0;
+                    }
+                }
+            }
+        }
+        return {
+            width: fullWidth,
+            height: qrDots,
+            bytes: packRasterBits(pixels, fullWidth, qrDots),
+        };
+    } catch {
+        return null;
+    }
+}
 
 // Logo toko -> raster 1-bit selebar kertas (logo di tengah, sisanya putih)
 // untuk GS v 0. Gagal load (URL rusak/offline) -> null: print tetap jalan
@@ -292,20 +345,34 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         emphasize(true);
         center("Scan QRIS !");
         emphasize(false);
-        // ESC/POS QR: model 2, error correction M, store + print.
-        // Ukuran modul dihitung dari panjang payload supaya muat di lebar
-        // cetak (lihat qrModuleSize): modul tetap meluber dan QR terpotong
-        // untuk QRIS dinamis panjang.
-        const qr = textBytes(data.qr_string);
-        const size = qrModuleSize(qr.length, paperSize);
-        bytes.push(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
-        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
-        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
-        const len = qr.length + 3;
-        bytes.push(GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...qr);
-        bytes.push(ESC, 0x61, 0x01);
-        bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
-        bytes.push(ESC, 0x61, 0x00);
+        // QR dikirim sebagai raster GS v 0 (lihat rasterizeQrCode): printer
+        // GOOJPRT 58mm tidak menampilkan QR dari perintah GS ( k, sementara
+        // raster GS v 0 (logo) tampil normal di printer yang sama.
+        const qrRaster = rasterizeQrCode(data.qr_string, paperSize);
+        if (qrRaster) {
+            const rowBytes = Math.ceil(qrRaster.width / 8);
+            bytes.push(
+                GS, 0x76, 0x30, 0x00,
+                rowBytes & 0xff, (rowBytes >> 8) & 0xff,
+                qrRaster.height & 0xff, (qrRaster.height >> 8) & 0xff,
+                ...qrRaster.bytes,
+            );
+            bytes.push(0x0a); // LF setelah gambar
+        } else {
+            // Fallback bila encoding QR gagal: perintah QR ESC/POS GS ( k,
+            // model 2, error correction M, store + print. Ukuran modul
+            // dihitung dari panjang payload supaya muat di lebar cetak.
+            const qr = textBytes(data.qr_string);
+            const size = qrModuleSize(qr.length, paperSize);
+            bytes.push(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
+            bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, size);
+            bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
+            const len = qr.length + 3;
+            bytes.push(GS, 0x28, 0x6b, len & 0xff, (len >> 8) & 0xff, 0x31, 0x50, 0x30, ...qr);
+            bytes.push(ESC, 0x61, 0x01);
+            bytes.push(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x51, 0x30);
+            bytes.push(ESC, 0x61, 0x00);
+        }
         center(money(data.grand_total));
         center("Pembayaran Non Tunai");
     }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildReceiptBytes, disconnectPrinter, mapUsbPrinterError, packRasterBits, qrModuleSize, requestPrinter, sanitizePrinterText } from '../Utils/escpos';
+import QRCode from 'qrcode-generator';
+import { buildReceiptBytes, disconnectPrinter, mapUsbPrinterError, packRasterBits, qrModuleSize, rasterizeQrCode, requestPrinter, sanitizePrinterText } from '../Utils/escpos';
 
 const baseData = {
     store_name: 'Dcelup Pamarican',
@@ -28,6 +29,44 @@ function decode(bytes) {
     return new TextDecoder().decode(bytes);
 }
 
+// Blok gambar GS v 0 pertama (0x1d 0x76 0x30 m xL xH yL yH data...).
+function findGsV0(bytes) {
+    const index = bytes.findIndex(
+        (byte, i) => byte === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30,
+    );
+    if (index === -1) return null;
+    const rowBytes = bytes[index + 4] | (bytes[index + 5] << 8);
+    const height = bytes[index + 6] | (bytes[index + 7] << 8);
+    return {
+        index,
+        rowBytes,
+        height,
+        data: bytes.slice(index + 8, index + 8 + rowBytes * height),
+    };
+}
+
+function findAllGsV0(bytes) {
+    const blocks = [];
+    let from = 0;
+    for (;;) {
+        const found = findGsV0(bytes.slice(from));
+        if (!found) return blocks;
+        blocks.push({ ...found, index: found.index + from });
+        from += found.index + 8 + found.rowBytes * found.height;
+    }
+}
+
+// Perintah cetak QR GS ( k (fn 0x51) — hanya ada bila raster gagal (fallback).
+function findQrPrintCommand(bytes) {
+    return bytes.findIndex(
+        (byte, index) => byte === 0x1d && bytes[index + 1] === 0x28 && bytes[index + 5] === 0x31 && bytes[index + 6] === 0x51,
+    );
+}
+
+function bitAt(block, x, y) {
+    return (block.data[y * block.rowBytes + (x >> 3)] & (0x80 >> (x & 7))) !== 0;
+}
+
 describe('buildReceiptBytes', () => {
     it.each(['58mm', '80mm'])(
         'header Profil Toko, urutan QRIS -> footer -> barcode tanpa TRX dekat barcode (%s)',
@@ -47,11 +86,15 @@ describe('buildReceiptBytes', () => {
             expect(text).toContain('1x @ Rp15.000');
             expect(text).toContain('Bayar (QRIS)');
             expect(text).toContain('Pembayaran Non Tunai');
-            // QR module diperbesar: 58mm 7, 80mm 9 (GS ( k ... 0x43 size).
-            const qrSizeIndex = bytes.findIndex(
-                (byte, index) => byte === 0x1d && bytes[index + 1] === 0x28 && bytes[index + 5] === 0x31 && bytes[index + 6] === 0x43,
-            );
-            expect(bytes[qrSizeIndex + 7]).toBe(paperSize === '58mm' ? 7 : 9);
+            // QR dikirim sebagai raster GS v 0 (bukan GS ( k): kanvas selebar
+            // kertas (58mm 384 dot = 48 byte/baris, 80mm 576 dot = 72),
+            // tinggi = ukuran QR: payload 12 karakter -> versi 1 (21 modul),
+            // dot 7 di 58mm (203) dan dot 9 di 80mm (261).
+            const qrBlock = findGsV0(bytes);
+            expect(qrBlock).not.toBeNull();
+            expect(qrBlock.rowBytes).toBe(paperSize === '58mm' ? 48 : 72);
+            expect(qrBlock.height).toBe(paperSize === '58mm' ? 203 : 261);
+            expect(findQrPrintCommand(bytes)).toBe(-1);
 
             const qrisPos = text.indexOf('Scan QRIS');
             const footerPos = text.indexOf('Sampai jumpa lagi');
@@ -146,15 +189,86 @@ describe('ukuran modul QR dinamis (QRIS tidak tampil di 58mm)', () => {
         expect(qrModuleSize(500, '58mm')).toBe(4);
     });
 
-    it('buildReceiptBytes memakai ukuran hasil hitung untuk QRIS panjang', () => {
+    it('buildReceiptBytes memakai raster dengan ukuran hasil hitung untuk QRIS panjang', () => {
+        // 130 karakter -> versi 8 (49 modul), dot 6 di 58mm: tinggi 342
+        // (yL 86, yH 1), kanvas tetap selebar kertas (48 byte/baris).
+        // Bukan lagi GS ( k.
         const bytes = buildReceiptBytes({
             ...baseData,
             qr_string: '0'.repeat(130),
         }, '58mm');
-        const qrSizeIndex = bytes.findIndex(
-            (byte, index) => byte === 0x1d && bytes[index + 1] === 0x28 && bytes[index + 5] === 0x31 && bytes[index + 6] === 0x43,
-        );
-        expect(bytes[qrSizeIndex + 7]).toBe(6);
+        const qrBlock = findGsV0(bytes);
+        expect(qrBlock).not.toBeNull();
+        expect(qrBlock.rowBytes).toBe(48);
+        expect(qrBlock.height).toBe(342);
+        expect(bytes[qrBlock.index + 6]).toBe(86);
+        expect(bytes[qrBlock.index + 7]).toBe(1);
+        expect(findQrPrintCommand(bytes)).toBe(-1);
+    });
+});
+
+describe('QR QRIS sebagai raster GS v 0 (Bluetooth GOOJPRT)', () => {
+    // String QRIS dinamis realistis (~150 karakter, seperti yang dihasilkan
+    // dari static string + nominal + CRC).
+    const dynamicQris =
+        '00020101021226580011ID.DANA.WWW0118936009153154182781020931541827810303UMI520454145303360540610000055803ID5914D CELUP KRISPY6007CIAMIS61054638262070706A016304';
+
+    it('raster memuat matriks QR yang sama dengan encoder (modul demi modul)', () => {
+        const bytes = buildReceiptBytes({ ...baseData, qr_string: dynamicQris }, '58mm');
+        const block = findGsV0(bytes);
+        expect(block).not.toBeNull();
+        // Lebar penuh kertas 58mm (384 dot = 48 byte/baris), tinggi <= 384.
+        expect(block.rowBytes).toBe(48);
+        expect(block.height).toBeLessThanOrEqual(384);
+
+        const qr = QRCode(0, 'M');
+        qr.addData(dynamicQris, 'Byte');
+        qr.make();
+        const modules = qr.getModuleCount();
+        const dotSize = Math.max(3, Math.min(7, Math.floor(384 / (modules + 8))));
+        const qrDots = (modules + 8) * dotSize;
+        const offsetX = Math.floor((384 - qrDots) / 2);
+        expect(block.height).toBe(qrDots);
+
+        // Quiet zone: 4 modul putih di tiap sisi + atas.
+        for (let y = 0; y < 4 * dotSize; y++) {
+            for (let x = 0; x < 384; x += 7) expect(bitAt(block, x, y)).toBe(false);
+        }
+        for (let y = 0; y < block.height; y += 5) {
+            for (let x = 0; x < offsetX; x += 5) expect(bitAt(block, x, y)).toBe(false);
+        }
+        // Tiap modul: piksel tengah sama dengan isDark encoder.
+        for (let row = 0; row < modules; row++) {
+            for (let col = 0; col < modules; col++) {
+                const x = offsetX + (col + 4) * dotSize + Math.floor(dotSize / 2);
+                const y = (row + 4) * dotSize + Math.floor(dotSize / 2);
+                expect(bitAt(block, x, y)).toBe(qr.isDark(row, col));
+            }
+        }
+    });
+
+    it('tanpa qr_string tidak ada gambar QR maupun perintah GS ( k', () => {
+        const bytes = buildReceiptBytes({ ...baseData, qr_string: undefined }, '58mm');
+        expect(findGsV0(bytes)).toBeNull();
+        expect(findQrPrintCommand(bytes)).toBe(-1);
+        expect(decode(bytes)).not.toContain('Scan QRIS');
+    });
+
+    it('rasterizeQrCode mengembalikan null untuk payload melebihi kapasitas QR', () => {
+        expect(rasterizeQrCode('0'.repeat(3000), '58mm')).toBeNull();
+        const short = rasterizeQrCode('000201010212', '58mm');
+        expect(short).not.toBeNull();
+        expect(short.width).toBe(384);
+        expect(short.height).toBe(203);
+    });
+
+    it('payload terlalu panjang fallback ke GS ( k tanpa throw', () => {
+        let bytes;
+        expect(() => {
+            bytes = buildReceiptBytes({ ...baseData, qr_string: '0'.repeat(3000) }, '58mm');
+        }).not.toThrow();
+        expect(findGsV0(bytes)).toBeNull();
+        expect(findQrPrintCommand(bytes)).toBeGreaterThan(-1);
     });
 });
 
@@ -181,9 +295,11 @@ describe('raster logo (GS v 0)', () => {
         expect(decode(bytes).indexOf('Dcelup Pamarican')).toBeGreaterThan(gsIndex);
 
         const withoutLogo = buildReceiptBytes({ ...baseData, show_logo: false, logo_raster: raster }, '58mm');
-        expect(withoutLogo.findIndex(
-            (byte, index) => byte === 0x1d && withoutLogo[index + 1] === 0x76,
-        )).toBe(-1);
+        // Logo tidak dikirim, tapi QR tetap dikirim sebagai GS v 0 (satu
+        // blok, setelah nama toko) — toggle logo tidak mematikan QR.
+        const remainingBlocks = findAllGsV0(withoutLogo);
+        expect(remainingBlocks).toHaveLength(1);
+        expect(decode(withoutLogo).indexOf('Dcelup Pamarican')).toBeLessThan(remainingBlocks[0].index);
     });
 });
 
