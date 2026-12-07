@@ -15,9 +15,11 @@
  *     UI as the last fallback; this module never triggers it itself,
  *     so cancelling a device chooser does not pop a print dialog.
  *
- * Granted ports/devices are remembered for the page session and, where
- * the browser exposes them (serial.getPorts / bluetooth.getDevices),
- * reused across reloads before showing a chooser again.
+ * Granted ports/devices are remembered for the page session and
+ * reused when the user connects or prints, before showing a chooser
+ * again. Nothing in this module opens a connection on its own:
+ * connecting always starts from an explicit user action (Connect
+ * button or print), never from page load.
  */
 
 // SPP service class UUID, used to filter the serial chooser to
@@ -360,51 +362,17 @@ export async function connectBluetoothPrinter({ onStatus } = {}) {
 }
 
 /**
- * Probe whether a previously granted printer is reachable, WITHOUT
- * showing any device chooser. Used on page load/refresh so the UI can
- * show the connected button set when the printer is already paired
- * and on. Reuses the same grant lists as the connect/print paths
- * (serial.getPorts / bluetooth.getDevices), so no user gesture is
- * needed for an already-granted device. Never throws; resolves false
- * when nothing granted is reachable. On success the port/device stays
- * open and cached, so the next print reuses it.
+ * True bila ada koneksi printer yang masih hidup di sesi halaman ini
+ * (port serial terbuka, atau link BLE tersambung). Hanya membaca cache
+ * modul — tidak pernah membuka koneksi baru, jadi halaman tidak
+ * menyambung otomatis saat dimuat/di-refresh. Setelah refresh, cache
+ * modul kosong dan hasilnya false sampai pengguna menekan Connect.
  */
-export async function detectBluetoothPrinterConnection() {
-    const support = bluetoothSupport();
-    if (!support.secure) return false;
-
-    if (support.serial && typeof navigator.serial?.getPorts === "function") {
-        try {
-            for (const port of await navigator.serial.getPorts()) {
-                try {
-                    cachedSerialPort = await openSerialPort(port);
-                    return true;
-                } catch {
-                    // Granted but unreachable (printer off); try the next.
-                }
-            }
-        } catch {
-            // getPorts unsupported; fall through to BLE.
-        }
+export function isBluetoothPrinterConnected() {
+    if (cachedSerialPort) {
+        return Boolean(cachedSerialPort.readable && cachedSerialPort.writable);
     }
-
-    if (support.bluetooth && typeof navigator.bluetooth?.getDevices === "function") {
-        try {
-            for (const device of await navigator.bluetooth.getDevices()) {
-                try {
-                    await connectBleDevice(device);
-                    return true;
-                } catch {
-                    cachedBleDevice = null;
-                    cachedBleCharacteristic = null;
-                }
-            }
-        } catch {
-            // getDevices unsupported; no granted device to reuse.
-        }
-    }
-
-    return false;
+    return Boolean(cachedBleDevice?.gatt?.connected && cachedBleCharacteristic);
 }
 
 /**

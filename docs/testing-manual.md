@@ -19,10 +19,10 @@ Kembali ke indeks dokumentasi: `docs/README.md`
 
 **Prasyarat:** Printer thermal 58mm/80mm USB (Chromium browser: Chrome/Edge/Opera).
 
-- [ ] Settings > Printer → **Hubungkan Printer** → pilih device printer di prompt WebUSB
-- [ ] **Test Print** → struk dummy tercetak, terpotong rapi (auto cut), lebar sesuai paper size
-- [ ] **Buka Laci (Kick)** → cash drawer terbuka (jika terhubung via printer, pin 2)
-- [ ] **Putuskan** → koneksi lepas, tombol kembali ke "Hubungkan Printer"
+- [ ] Settings > Printer → status "Disconnect" (dot merah) + tombol Connect → pilih device printer → status "Connect" (dot hijau), tombol ikon Test Print dan Buka Laci aktif
+- [ ] **Test Print** (ikon printer) → struk dummy tercetak, terpotong rapi (auto cut), lebar sesuai paper size
+- [ ] **Buka Laci** (ikon cash register) → cash drawer terbuka (jika terhubung via printer, pin 2)
+- [ ] **Disconnect** → koneksi lepas, status kembali "Disconnect", tombol ikon nonaktif, dan tidak tersambung lagi sendiri sampai Connect ditekan
 - [ ] Checkout tunai dengan auto-print aktif → struk tercetak otomatis + drawer kick
 - [ ] Checkout non-tunai (QRIS/bank transfer) → auto-print tanpa drawer kick
 - [ ] Ganti paper size 58mm ↔ 80mm → lebar struk menyesuaikan (32 vs 48 karakter)
