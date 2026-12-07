@@ -444,7 +444,7 @@ class AdvancedSalesInsightsTest extends TestCase
             $this->assertSame(20_000, $props['summary']['revenue_total']);
             $this->assertSame(20_000, $props['summary']['average_order']);
             $this->assertSame(1, $props['summary']['orders_count']);
-            $this->assertSame(2, $props['summary']['items_sold']);
+            $this->assertSame(1, $props['summary']['items_sold']);
             // Keuntungan tetap dari tabel profits: 20.000 - 10.000.
             $this->assertSame(10_000, $props['summary']['profit_total']);
 
@@ -453,25 +453,32 @@ class AdvancedSalesInsightsTest extends TestCase
             $this->assertSame(20_000, $bucket09['revenue_total']);
 
             $this->assertSame(20_000, $props['cashierPerformance'][0]['revenue_total']);
+            $this->assertSame(1, $props['cashierPerformance'][0]['items_sold']);
             $this->assertSame(10_000, $props['cashierPerformance'][0]['profit_total']);
             $this->assertSame(20_000, $props['cashierPerformance'][0]['average_basket']);
 
             $topProduct = collect($props['topSellingProducts'])->firstWhere('product_title', 'Return Product');
-            $this->assertSame(2, $topProduct['qty_sold']);
+            $this->assertSame(1, $topProduct['qty_sold']);
             $this->assertSame(20_000, $topProduct['revenue_total']);
             $this->assertSame(10_000, $topProduct['profit_total']);
 
             $lowProduct = collect($props['lowPerformingProducts'])->firstWhere('product_title', 'Return Product');
+            $this->assertSame(1, $lowProduct['qty_sold']);
             $this->assertSame(20_000, $lowProduct['revenue_total']);
             $this->assertSame(10_000, $lowProduct['profit_total']);
 
             $marginProduct = collect($props['marginByProduct'])->firstWhere('product_title', 'Return Product');
+            $this->assertSame(1, $marginProduct['qty_sold']);
             $this->assertSame(20_000, $marginProduct['revenue_total']);
             $this->assertSame(10_000, $marginProduct['profit_total']);
 
             $marginCategory = collect($props['marginByCategory'])->firstWhere('category_name', 'Insights Category');
+            $this->assertSame(1, $marginCategory['qty_sold']);
             $this->assertSame(20_000, $marginCategory['revenue_total']);
             $this->assertSame(10_000, $marginCategory['profit_total']);
+
+            $coverageProduct = collect($props['stockCoverage']['products'])->firstWhere('product_title', 'Return Product');
+            $this->assertSame(1, $coverageProduct['qty_sold']);
 
             $this->assertSame(20_000, $props['repeatCustomerMetrics']['summary']['non_member_revenue_total']);
         });
@@ -506,9 +513,11 @@ class AdvancedSalesInsightsTest extends TestCase
 
             $this->assertSame(40_000, $props['summary']['revenue_total']);
             $this->assertSame(20_000, $props['summary']['profit_total']);
+            $this->assertSame(2, $props['summary']['items_sold']);
             $this->assertSame(40_000, $props['salesByDay'][0]['revenue_total']);
 
             $topProduct = collect($props['topSellingProducts'])->firstWhere('product_title', 'Draft Return Product');
+            $this->assertSame(2, $topProduct['qty_sold']);
             $this->assertSame(40_000, $topProduct['revenue_total']);
             $this->assertSame(20_000, $topProduct['profit_total']);
         });

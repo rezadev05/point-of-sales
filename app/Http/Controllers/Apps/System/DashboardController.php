@@ -93,7 +93,7 @@ class DashboardController extends Controller
             ->reverse()
             ->values();
 
-        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) as qty'), DB::raw('SUM(transaction_details.price) - COALESCE(SUM(ret.returned_total), 0) as total'))
+        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) - COALESCE(SUM(ret.qty_returned), 0) as qty'), DB::raw('SUM(transaction_details.price) - COALESCE(SUM(ret.returned_total), 0) as total'))
             ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'transaction_details.id')))
             ->with('product:id,title,sku')
             ->groupBy('product_id')

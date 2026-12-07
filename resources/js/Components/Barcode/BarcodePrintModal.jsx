@@ -130,7 +130,7 @@ export default function BarcodePrintModal({
                         />
                     </Field>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex h-9 items-center gap-2 self-end">
                         <Checkbox
                             id="showPrice"
                             checked={showPrice}
@@ -144,7 +144,7 @@ export default function BarcodePrintModal({
                         </Label>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex h-9 items-center gap-2 self-end">
                         <Checkbox
                             id="showOngkir"
                             checked={showOngkir}

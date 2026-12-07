@@ -38,7 +38,12 @@ class SalesReportQuery
             ')
             ->first();
 
-        $itemsSold = TransactionDetail::whereIn('transaction_id', (clone $aggregateQuery)->select('id'))->sum('qty');
+        $itemsSold = (int) TransactionDetail::query()
+            ->from('transaction_details as td')
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
+            ->whereIn('td.transaction_id', (clone $aggregateQuery)->select('id'))
+            ->selectRaw('COALESCE(SUM(td.qty), 0) - COALESCE(SUM(ret.qty_returned), 0) as net_qty')
+            ->value('net_qty');
 
         $profitTotal = Profit::whereIn('transaction_id', (clone $aggregateQuery)->select('id'))->sum('total');
 

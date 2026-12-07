@@ -151,7 +151,7 @@ class SalesReportTest extends TestCase
             $this->assertSame(20_000, $props['summary']['revenue_total']);
             $this->assertSame(20_000, $props['summary']['average_order']);
             $this->assertSame(1, $props['summary']['orders_count']);
-            $this->assertSame(2, $props['summary']['items_sold']);
+            $this->assertSame(1, $props['summary']['items_sold']);
             // Keuntungan tetap dari tabel profits: 20.000 - 10.000.
             $this->assertSame(10_000, $props['summary']['profit_total']);
             // Total per baris transaksi tidak berubah, yang dinetokan hanya agregat.

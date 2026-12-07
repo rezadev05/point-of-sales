@@ -4,13 +4,14 @@ namespace App\Imports;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductWarehouse;
+use App\Models\Warehouse;
 use Maatwebsite\Excel\Concerns\ToModel;
-use Maatwebsite\Excel\Concerns\WithBatchInserts;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithValidation;
 
-class ProductsImport implements ToModel, WithBatchInserts, WithChunkReading, WithHeadingRow, WithValidation
+class ProductsImport implements ToModel, WithChunkReading, WithHeadingRow, WithValidation
 {
     private int $rowCount = 0;
 
@@ -25,7 +26,7 @@ class ProductsImport implements ToModel, WithBatchInserts, WithChunkReading, Wit
 
         $barcode = (string) ($row['barcode'] ?? '');
 
-        return Product::updateOrCreate(
+        $product = Product::updateOrCreate(
             ['barcode' => $barcode],
             [
                 'sku' => $row['sku'] ?? $barcode,
@@ -41,6 +42,28 @@ class ProductsImport implements ToModel, WithBatchInserts, WithChunkReading, Wit
                 'tax_rate' => (float) ($row['tarif_pajak'] ?? 11.00),
             ]
         );
+
+        // Stok operasional dibaca dari pivot gudang, bukan dari kolom
+        // products.stock saja: produk baru hasil import ikut ditaruh di
+        // gudang utama (PUSAT) supaya langsung tampil di menu kasir, sama
+        // seperti produk yang dibuat lewat form. Produk yang sudah ada
+        // (import ulang) tidak disentuh pivotnya agar stok berjalan tidak
+        // tertimpa file.
+        if ($product->wasRecentlyCreated && $product->stock > 0) {
+            $warehouse = Warehouse::where('type', 'main')
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->first();
+
+            if ($warehouse) {
+                ProductWarehouse::updateOrCreate(
+                    ['product_id' => $product->id, 'warehouse_id' => $warehouse->id],
+                    ['stock' => $product->stock]
+                );
+            }
+        }
+
+        return $product;
     }
 
     public function rules(): array
@@ -60,11 +83,6 @@ class ProductsImport implements ToModel, WithBatchInserts, WithChunkReading, Wit
             'barcode.unique' => 'Barcode sudah terdaftar.',
             'nama.required' => 'Nama produk wajib diisi.',
         ];
-    }
-
-    public function batchSize(): int
-    {
-        return 100;
     }
 
     public function chunkSize(): int

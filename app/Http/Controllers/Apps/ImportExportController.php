@@ -15,6 +15,8 @@ use Illuminate\Http\Request;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Facades\Excel;
+use Maatwebsite\Excel\Validators\ValidationException;
+use Throwable;
 
 class ImportExportController extends Controller
 {
@@ -43,7 +45,22 @@ class ImportExportController extends Controller
     public function importProducts(ImportFileRequest $request)
     {
         $import = new ProductsImport;
-        Excel::import($import, $request->file('file'));
+
+        try {
+            Excel::import($import, $request->file('file'));
+        } catch (ValidationException $e) {
+            $details = collect($e->failures())
+                ->take(3)
+                ->map(fn ($failure) => 'Baris '.$failure->row().': '.implode(', ', $failure->errors()))
+                ->implode(' ');
+            $suffix = count($e->failures()) > 3 ? ' (dan baris lainnya)' : '';
+
+            return back()->with('error', 'Import produk gagal. '.$details.$suffix);
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', 'Import produk gagal: '.$e->getMessage());
+        }
 
         $successCount = $import->getRowCount();
 

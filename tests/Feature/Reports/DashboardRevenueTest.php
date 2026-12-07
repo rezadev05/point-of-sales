@@ -101,7 +101,7 @@ class DashboardRevenueTest extends TestCase
             $this->assertSame(1, $props['topCustomers'][0]['orders']);
 
             $this->assertSame(20_000, $props['topProducts'][0]['total']);
-            $this->assertSame(2, $props['topProducts'][0]['qty']);
+            $this->assertSame(1, $props['topProducts'][0]['qty']);
 
             // Total per baris transaksi terakhir tidak berubah.
             $this->assertSame(40_000, $props['recentTransactions'][0]['total']);
@@ -138,6 +138,7 @@ class DashboardRevenueTest extends TestCase
             $this->assertSame(20_000, $props['totalProfit']);
             $this->assertSame(40_000, $props['topCustomers'][0]['total']);
             $this->assertSame(40_000, $props['topProducts'][0]['total']);
+            $this->assertSame(2, $props['topProducts'][0]['qty']);
         });
     }
 

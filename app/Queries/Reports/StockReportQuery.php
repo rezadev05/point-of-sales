@@ -5,21 +5,24 @@ namespace App\Queries\Reports;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Queries\Reports\Concerns\AppliesTransactionFilters;
+use App\Queries\Reports\Concerns\CompletedReturns;
 use Illuminate\Support\Carbon;
 
 class StockReportQuery
 {
     use AppliesTransactionFilters;
+    use CompletedReturns;
 
     public function stockCoverage(array $filters): array
     {
         $windowDays = $this->salesWindowDays($filters);
 
         $salesSubquery = $this->detailMetricsQuery($filters)
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
             ->selectRaw('
                 td.product_id,
-                SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
+                SUM(td.qty) - COALESCE(SUM(ret.qty_returned), 0) as qty_sold,
+                SUM(td.price) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->groupBy('td.product_id');
