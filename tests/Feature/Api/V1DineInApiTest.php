@@ -159,16 +159,13 @@ class V1DineInApiTest extends TestCase
         $this->assertDatabaseMissing('dine_tables', ['id' => $this->table->id]);
     }
 
-    public function test_dine_table_qr_returns_png(): void
+    public function test_dine_table_qr_returns_svg(): void
     {
-        if (! extension_loaded('imagick')) {
-            $this->markTestSkipped('imagick extension not installed; PNG QR generation requires it.');
-        }
-
         $response = $this->getJson("/api/v1/dine-tables/{$this->table->id}/qr");
 
         $response->assertOk();
-        $this->assertSame('image/png', $response->headers->get('Content-Type'));
+        $this->assertSame('image/svg+xml', $response->headers->get('Content-Type'));
+        $this->assertStringContainsString('<svg', $response->getContent());
     }
 
     public function test_dine_table_store_requires_create_ability(): void
