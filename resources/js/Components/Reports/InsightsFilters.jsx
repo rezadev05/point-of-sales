@@ -82,7 +82,7 @@ export default function InsightsFilters({
                             setSelectedCategory(value);
                             handleChange("category_id", value ? String(value.id) : "");
                         }}
-                        displayValue={(option) => option.name ?? ""}
+                        displayValue={(option) => option?.name ?? ""}
                         getKey={(option) => option.id}
                         placeholder="Semua kategori"
                     />

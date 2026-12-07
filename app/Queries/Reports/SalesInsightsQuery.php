@@ -2,6 +2,7 @@
 
 namespace App\Queries\Reports;
 
+use App\Enums\SalesReturnStatus;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Queries\Reports\Concerns\AppliesTransactionFilters;
@@ -12,6 +13,34 @@ class SalesInsightsQuery
 {
     use AppliesTransactionFilters;
 
+    /**
+     * Total nilai retur yang sudah selesai per transaksi. Retur draft tidak
+     * dihitung. Nilai retur per detail = qty_return * (td.price / td.qty),
+     * karena td.price adalah total line, bukan harga satuan.
+     */
+    protected function completedReturnsByTransaction()
+    {
+        return DB::table('sales_returns')
+            ->join('sales_return_items as sri', 'sri.sales_return_id', '=', 'sales_returns.id')
+            ->join('transaction_details as rtd', 'rtd.id', '=', 'sri.transaction_detail_id')
+            ->where('sales_returns.status', SalesReturnStatus::Completed->value)
+            ->selectRaw('sales_returns.transaction_id, COALESCE(SUM(sri.qty_return * (rtd.price * 1.0 / NULLIF(rtd.qty, 0))), 0) as returned_total')
+            ->groupBy('sales_returns.transaction_id');
+    }
+
+    /**
+     * Total nilai dan qty retur yang sudah selesai per transaction_detail.
+     */
+    protected function completedReturnsByDetail()
+    {
+        return DB::table('sales_returns')
+            ->join('sales_return_items as sri', 'sri.sales_return_id', '=', 'sales_returns.id')
+            ->join('transaction_details as rtd', 'rtd.id', '=', 'sri.transaction_detail_id')
+            ->where('sales_returns.status', SalesReturnStatus::Completed->value)
+            ->selectRaw('sri.transaction_detail_id, COALESCE(SUM(sri.qty_return * (rtd.price * 1.0 / NULLIF(rtd.qty, 0))), 0) as returned_total, COALESCE(SUM(sri.qty_return), 0) as qty_returned')
+            ->groupBy('sri.transaction_detail_id');
+    }
+
     public function summary(array $filters): array
     {
         $transactionQuery = $this->applyTransactionFilters(Transaction::query(), $filters);
@@ -20,7 +49,8 @@ class SalesInsightsQuery
         $transactionCount = $transactionIds->count();
 
         $summaryRaw = (clone $transactionQuery)
-            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total, COALESCE(SUM(discount), 0) as manual_discount_total')
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total, COALESCE(SUM(discount), 0) as manual_discount_total')
             ->first();
 
         $itemsSold = $transactionIds->isNotEmpty()
@@ -37,7 +67,7 @@ class SalesInsightsQuery
 
         return [
             'orders_count' => (int) ($summaryRaw->orders_count ?? 0),
-            'revenue_total' => (int) ($summaryRaw->revenue_total ?? 0),
+            'revenue_total' => (int) round($summaryRaw->revenue_total ?? 0),
             'manual_discount_total' => (int) ($summaryRaw->manual_discount_total ?? 0),
             'items_sold' => (int) $itemsSold,
             'profit_total' => (int) $profitTotal,
@@ -51,6 +81,7 @@ class SalesInsightsQuery
     {
         return $this->detailMetricsQuery($filters)
             ->leftJoinSub($this->warehouseStockSubquery($filters['warehouse_ids']), 'ws', fn ($join) => $join->on('ws.product_id', '=', 'td.product_id'))
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
             ->selectRaw('
                 td.product_id,
                 p.title as product_title,
@@ -58,8 +89,8 @@ class SalesInsightsQuery
                 c.name as category_name,
                 COALESCE(ws.current_stock, p.stock) as current_stock,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total,
+                SUM(td.price) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) - SUM(COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->joinSub(
@@ -91,11 +122,12 @@ class SalesInsightsQuery
     public function lowPerformingProducts(array $filters): array
     {
         $salesSubquery = $this->detailMetricsQuery($filters)
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
             ->selectRaw('
                 td.product_id,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total,
+                SUM(td.price) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) - SUM(COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit_total,
                 MAX(t.created_at) as last_sold_at
             ')
             ->joinSub(
@@ -153,13 +185,14 @@ class SalesInsightsQuery
     public function marginByProduct(array $filters): array
     {
         return $this->detailMetricsQuery($filters)
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
             ->selectRaw('
                 td.product_id,
                 p.title as product_title,
                 c.name as category_name,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total
+                SUM(td.price) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) - SUM(COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit_total
             ')
             ->joinSub(
                 DB::table('transaction_details')
@@ -189,12 +222,13 @@ class SalesInsightsQuery
     public function marginByCategory(array $filters): array
     {
         return $this->detailMetricsQuery($filters)
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'td.id'))
             ->selectRaw('
                 p.category_id,
                 COALESCE(c.name, \'Tanpa Kategori\') as category_name,
                 SUM(td.qty) as qty_sold,
-                SUM(td.price) as revenue_total,
-                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) as profit_total
+                SUM(td.price) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
+                SUM((td.price - ROUND((COALESCE(t.discount, 0) * td.price) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * td.qty)) - SUM(COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit_total
             ')
             ->joinSub(
                 DB::table('transaction_details')
@@ -224,7 +258,8 @@ class SalesInsightsQuery
         $hourExpression = $this->hourBucketExpression();
 
         $rows = $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw("{$hourExpression} as hour_bucket, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total")
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw("{$hourExpression} as hour_bucket, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total")
             ->groupBy(DB::raw($hourExpression))
             ->orderBy(DB::raw($hourExpression))
             ->get()
@@ -247,7 +282,8 @@ class SalesInsightsQuery
     public function salesByDay(array $filters): array
     {
         return $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw('DATE(created_at) as sales_date, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total')
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('DATE(created_at) as sales_date, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total')
             ->groupBy(DB::raw('DATE(created_at)'))
             ->orderBy(DB::raw('DATE(created_at)'))
             ->get()
@@ -263,7 +299,8 @@ class SalesInsightsQuery
     public function cashierPerformance(array $filters): array
     {
         $transactionsByCashier = $this->applyTransactionFilters(Transaction::query(), $filters)
-            ->selectRaw('cashier_id, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) as revenue_total')
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('cashier_id, COUNT(*) as orders_count, COALESCE(SUM(grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total')
             ->groupBy('cashier_id');
 
         $itemsByCashier = $this->detailMetricsQuery($filters)
@@ -310,13 +347,14 @@ class SalesInsightsQuery
         $rows = $this->applyTransactionFilters(Transaction::query(), $filters)
             ->whereNotNull('transactions.customer_id')
             ->leftJoin('customers', 'customers.id', '=', 'transactions.customer_id')
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
             ->selectRaw('
                 transactions.customer_id,
                 customers.name as customer_name,
                 customers.is_loyalty_member as is_loyalty_member,
                 customers.loyalty_tier as loyalty_tier,
                 COUNT(transactions.id) as orders_count,
-                COALESCE(SUM(transactions.grand_total), 0) as revenue_total,
+                COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
                 MAX(transactions.created_at) as last_purchase_at
             ')
             ->groupBy(
