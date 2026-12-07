@@ -5,10 +5,13 @@ namespace App\Queries\Reports;
 use App\Models\Profit;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Queries\Reports\Concerns\CompletedReturns;
 use Illuminate\Support\Collection;
 
 class SalesReportQuery
 {
+    use CompletedReturns;
+
     public function reportData(array $filters, Collection $warehouseIds): array
     {
         $baseListQuery = $this->applyFilters(
@@ -27,9 +30,10 @@ class SalesReportQuery
         $aggregateQuery = $this->applyFilters(Transaction::query(), $filters, $warehouseIds);
 
         $totals = (clone $aggregateQuery)
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
             ->selectRaw('
                 COUNT(*) as orders_count,
-                COALESCE(SUM(grand_total), 0) as revenue_total,
+                COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
                 COALESCE(SUM(discount), 0) as discount_total
             ')
             ->first();

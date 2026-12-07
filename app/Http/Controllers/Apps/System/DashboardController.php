@@ -12,6 +12,7 @@ use App\Models\Profit;
 use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Queries\Reports\Concerns\CompletedReturns;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
 use Illuminate\Support\Carbon;
@@ -20,6 +21,8 @@ use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
+    use CompletedReturns;
+
     public function index(CashierShiftService $cashierShiftService, OutletAccessService $outletAccessService)
     {
         $warehouseIds = $outletAccessService->warehousesFor(request()->user())->pluck('id');
@@ -39,14 +42,21 @@ class DashboardController extends Controller
         $scopeTransactions = fn ($query) => $scope($query);
         $scopeProfits = fn ($query) => $query->whereHas('transaction', fn ($q) => $scope($q));
         $scopeDetails = fn ($query) => $query->whereHas('transaction', fn ($q) => $scope($q));
+        // Pendapatan neto: grand_total dikurangi retur yang sudah selesai
+        // (retur draft tidak dihitung). Keuntungan tidak disentuh karena
+        // sudah benar lewat tabel profits.
+        $netRevenue = fn ($query) => (int) round($query
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total')
+            ->first()?->total ?? 0);
 
         $totalCategories = Category::count();
         $totalProducts = Product::count();
         $totalTransactions = $scopeTransactions(Transaction::query())->count();
         $totalCustomers = Customer::count();
-        $totalRevenue = $scopeTransactions(Transaction::query())->sum('grand_total');
+        $totalRevenue = $netRevenue($scopeTransactions(Transaction::query()));
         $totalProfit = $scopeProfits(Profit::query())->sum('total');
-        $averageOrder = $scopeTransactions(Transaction::query())->avg('grand_total') ?? 0;
+        $averageOrder = $totalTransactions > 0 ? $totalRevenue / $totalTransactions : 0;
 
         $todayStart = Carbon::today()->startOfDay();
         $todayEnd = Carbon::today()->endOfDay();
@@ -56,7 +66,7 @@ class DashboardController extends Controller
         $todayTransactions = $scopeTransactions(Transaction::where('created_at', '>=', $todayStart)->where('created_at', '<=', $todayEnd))->count();
 
         // New: Today's Sales and Profit
-        $todaySales = $scopeTransactions(Transaction::where('created_at', '>=', $todayStart)->where('created_at', '<=', $todayEnd))->sum('grand_total');
+        $todaySales = $netRevenue($scopeTransactions(Transaction::where('created_at', '>=', $todayStart)->where('created_at', '<=', $todayEnd)));
         $todayProfit = $scopeProfits(Profit::where('created_at', '>=', $todayStart)->where('created_at', '<=', $todayEnd))->sum('total');
 
         // New: Monthly Target (from settings)
@@ -65,10 +75,10 @@ class DashboardController extends Controller
             $outletAccessService->activeOutlet(request()),
             0
         );
-        $currentMonthSales = $scopeTransactions(Transaction::where('created_at', '>=', $monthStart)->where('created_at', '<=', $monthEnd))
-            ->sum('grand_total');
+        $currentMonthSales = $netRevenue($scopeTransactions(Transaction::where('created_at', '>=', $monthStart)->where('created_at', '<=', $monthEnd)));
 
-        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(created_at) as date, SUM(grand_total) as total'))
+        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(transactions.created_at) as date, COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
             ->groupBy('date')
             ->orderBy('date', 'desc')
             ->take(12)
@@ -83,7 +93,8 @@ class DashboardController extends Controller
             ->reverse()
             ->values();
 
-        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) as qty'), DB::raw('SUM(price) as total')))
+        $topProducts = $scopeDetails(TransactionDetail::select('product_id', DB::raw('SUM(qty) as qty'), DB::raw('SUM(transaction_details.price) - COALESCE(SUM(ret.returned_total), 0) as total'))
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'transaction_details.id')))
             ->with('product:id,title,sku')
             ->groupBy('product_id')
             ->orderByDesc('qty')
@@ -168,7 +179,8 @@ class DashboardController extends Controller
                 ];
             });
 
-        $topCustomers = $scopeTransactions(Transaction::select('customer_id', DB::raw('COUNT(*) as orders'), DB::raw('SUM(grand_total) as total')))
+        $topCustomers = $scopeTransactions(Transaction::select('customer_id', DB::raw('COUNT(*) as orders'), DB::raw('COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id')))
             ->with('customer:id,name')
             ->whereNotNull('customer_id')
             ->groupBy('customer_id')
