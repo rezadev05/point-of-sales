@@ -5,8 +5,9 @@ import { Head, useForm, usePage } from "@inertiajs/react";
 import Textarea from "@/Components/UI/Textarea";
 import ThermalReceipt, { ThermalReceipt58mm } from "@/Components/Receipt/ThermalReceipt";
 import { useAuthorization } from "@/Utils/authorization";
+import { IconCashRegister, IconPrinter } from "@tabler/icons-react";
 import toast from "react-hot-toast";
-import Button from "@/Components/UI/Button";
+import Button, { IconButton } from "@/Components/UI/Button";
 import Field from "@/Components/UI/Field";
 import PageHeader from "@/Components/UI/PageHeader";
 import Select from "@/Components/UI/Select";
@@ -14,8 +15,8 @@ import Switch from "@/Components/UI/Switch";
 import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
 import {
     connectBluetoothPrinter,
-    detectBluetoothPrinterConnection,
     disconnectBluetoothPrinter,
+    isBluetoothPrinterConnected,
     onBluetoothPrinterDisconnect,
     printViaBluetooth,
 } from "@/Utils/bluetoothPrinter";
@@ -61,33 +62,25 @@ export default function Printer({ settings }) {
         showStoreWebsite: data.receipt_show_store_website,
         showBarcode: data.receipt_show_barcode,
     };
-    // Satu sumber status koneksi: "checking" (baru dimuat/refresh,
-    // tombol belum diputuskan), "connected", atau "disconnected".
-    // Sebelumnya state ini selalu false saat mount, jadi setelah
-    // refresh halaman selalu menampilkan tombol Hubungkan meski
-    // printer sudah terpasang, dan Test Print tampil di semua kondisi.
-    const [printerStatus, setPrinterStatus] = useState("checking");
+    // Hanya dua status: "connected" atau "disconnected". Status awal
+    // dibaca dari koneksi yang masih hidup di sesi halaman ini (SPA
+    // tanpa refresh) — tidak pernah membuka koneksi baru saat halaman
+    // dimuat/di-refresh, jadi setelah refresh status selalu
+    // "disconnected" sampai pengguna menekan tombol Connect.
+    const [printerStatus, setPrinterStatus] = useState(() =>
+        isBluetoothPrinterConnected() ? "connected" : "disconnected",
+    );
     const [printerBusy, setPrinterBusy] = useState(false);
+    const isConnected = printerStatus === "connected";
 
-    // Saat halaman dibuka/di-refresh, deteksi printer yang sudah
-    // pernah diizinkan tanpa menampilkan pemilih perangkat; bila
-    // printer putus di tengah jalan, kembali ke "disconnected".
+    // Bila printer putus di tengah jalan, status jatuh ke
+    // "disconnected". Tidak ada sambung ulang otomatis: printer hanya
+    // terhubung lagi setelah pengguna menekan tombol Connect.
     useEffect(() => {
-        let active = true;
-        detectBluetoothPrinterConnection()
-            .then((connected) => {
-                if (active) setPrinterStatus(connected ? "connected" : "disconnected");
-            })
-            .catch(() => {
-                if (active) setPrinterStatus("disconnected");
-            });
         const stopListening = onBluetoothPrinterDisconnect(() => {
-            if (active) setPrinterStatus("disconnected");
+            setPrinterStatus("disconnected");
         });
-        return () => {
-            active = false;
-            stopListening();
-        };
+        return stopListening;
     }, []);
 
     const handleConnect = async () => {
@@ -196,6 +189,18 @@ export default function Printer({ settings }) {
                 <PageHeader
                     title="Pengaturan Printer"
                     description="Atur printer thermal untuk cetak struk otomatis"
+                    actions={
+                        <span
+                            role="status"
+                            className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`h-2.5 w-2.5 rounded-full ${isConnected ? "bg-emerald-500" : "bg-rose-500"}`}
+                            />
+                            {isConnected ? "Connect" : "Disconnect"}
+                        </span>
+                    }
                 />
 
                 <form onSubmit={submit} className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6">
@@ -264,52 +269,44 @@ export default function Printer({ settings }) {
                     <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
                         <p className="text-sm text-slate-500">Printer thermal terhubung via Bluetooth (Chrome/Edge). Pasangkan printer di pengaturan perangkat dulu, lalu hubungkan di sini.</p>
                         <div className="flex flex-wrap items-center gap-2">
-                            {printerStatus === "checking" && (
+                            {isConnected ? (
                                 <Button
                                     variant="secondary"
-                                    disabled
-                                    className="h-10"
+                                    onClick={handleDisconnect}
+                                    disabled={printerBusy}
+                                    className="h-10 text-danger-600"
                                 >
-                                    Memeriksa printer…
+                                    Disconnect
                                 </Button>
-                            )}
-                            {printerStatus === "disconnected" && (
+                            ) : (
                                 <Button
                                     variant="secondary"
                                     onClick={handleConnect}
                                     disabled={printerBusy}
                                     className="h-10 text-primary-600"
                                 >
-                                    Hubungkan Printer Bluetooth
+                                    Connect
                                 </Button>
                             )}
-                            {printerStatus === "connected" && (
-                                <>
-                                    <Button
-                                        variant="secondary"
-                                        onClick={handleTestPrint}
-                                        disabled={printerBusy}
-                                        className="h-10 text-primary-600"
-                                    >
-                                        Test Print Bluetooth
-                                    </Button>
-                                    <Button
-                                        variant="secondary"
-                                        onClick={handleKickDrawer}
-                                        disabled={printerBusy}
-                                        className="h-10"
-                                    >
-                                        Buka Laci (Kick)
-                                    </Button>
-                                    <Button
-                                        variant="secondary"
-                                        onClick={handleDisconnect}
-                                        className="h-10 text-danger-600"
-                                    >
-                                        Putuskan
-                                    </Button>
-                                </>
-                            )}
+                            <IconButton
+                                variant="secondary"
+                                label="Test Print"
+                                title="Test Print"
+                                onClick={handleTestPrint}
+                                disabled={!isConnected || printerBusy}
+                                className="text-primary-600"
+                            >
+                                <IconPrinter size={18} />
+                            </IconButton>
+                            <IconButton
+                                variant="secondary"
+                                label="Buka Laci"
+                                title="Buka Laci"
+                                onClick={handleKickDrawer}
+                                disabled={!isConnected || printerBusy}
+                            >
+                                <IconCashRegister size={18} />
+                            </IconButton>
                             <Button
                                 type="submit"
                                 disabled={processing}
