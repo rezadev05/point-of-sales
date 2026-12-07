@@ -20,8 +20,12 @@ export default function BarcodeLabel({
         "50x30": {
             width: "50mm",
             height: "30mm",
+            // Barcode lebih pendek supaya isi label muat di tinggi 30mm:
+            // svg 40px + judul 2 baris + harga = ~131px > 113px (30mm),
+            // sehingga isi meluber keluar dari kartu label. Dengan 32px,
+            // judul 1 baris, dan padding lebih kecil, isi muat (~112px).
             barcodeWidth: 1.5,
-            barcodeHeight: 40,
+            barcodeHeight: 32,
         },
         "70x50": {
             width: "70mm",
@@ -38,6 +42,7 @@ export default function BarcodeLabel({
     };
 
     const currentSize = sizes[size] || sizes["50x30"];
+    const isSmall = size === "50x30";
 
     useEffect(() => {
         if (barcodeRef.current && product?.barcode) {
@@ -61,7 +66,7 @@ export default function BarcodeLabel({
 
     return (
         <div
-            className="barcode-label bg-white border border-slate-300 p-2 flex flex-col items-center justify-center"
+            className={`barcode-label bg-white border border-slate-300 ${isSmall ? "p-1" : "p-2"} flex flex-col items-center justify-center`}
             style={{
                 width: currentSize.width,
                 height: currentSize.height,
@@ -70,7 +75,7 @@ export default function BarcodeLabel({
         >
             {/* Product Name */}
             <p
-                className="text-center font-semibold text-slate-800 leading-tight mb-1 line-clamp-2"
+                className={`text-center font-semibold text-slate-800 leading-tight mb-1 ${isSmall ? "line-clamp-1" : "line-clamp-2"}`}
                 style={{ fontSize: size === "50x30" ? "10px" : "12px" }}
             >
                 {product.title}
@@ -83,7 +88,7 @@ export default function BarcodeLabel({
             {showPrice && (
                 <p
                     className="font-bold text-slate-900 mt-1"
-                    style={{ fontSize: size === "50x30" ? "12px" : "14px" }}
+                    style={{ fontSize: size === "50x30" ? "11px" : "14px" }}
                 >
                     {formatCurrency(product.sell_price)}
                 </p>

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { BarcodeLabelGrid } from "./BarcodeLabel";
 import {
     IconPrinter,
@@ -12,6 +12,18 @@ import Input from "@/Components/UI/Input";
 import Label from "@/Components/UI/Label";
 import Modal from "@/Components/UI/Modal";
 import Select from "@/Components/UI/Select";
+
+const MM_TO_PX = 96 / 25.4;
+
+// Lebar alami grid label dalam mm (kolom + gap 2mm): 50x30 -> 4x50+6,
+// 70x50 -> 3x70+4, 100x50 -> 2x100+2. Grid ini lebih lebar (~764-809px)
+// dari isi modal 3xl (~720px), jadi tanpa skala grid akan meluber
+// keluar dari area preview.
+const GRID_WIDTH_MM = {
+    "50x30": 206,
+    "70x50": 214,
+    "100x50": 202,
+};
 
 /**
  * BarcodePrintModal - Modal for printing barcode labels
@@ -28,8 +40,37 @@ export default function BarcodePrintModal({
     const [ongkirAmount, setOngkirAmount] = useState(0);
     const [copies, setCopies] = useState(1);
     const printRef = useRef(null);
+    const previewBoxRef = useRef(null);
+    // Skala preview agar seluruh grid muat selebar modal tanpa terpotong
+    // (transform tidak memengaruhi layout, jadi tinggi box ikut disetel).
+    const [previewScale, setPreviewScale] = useState(1);
+    const [previewHeight, setPreviewHeight] = useState(null);
 
     const productsToPrint = singleProduct ? [singleProduct] : products;
+
+    useEffect(() => {
+        const box = previewBoxRef.current;
+        const grid = printRef.current;
+        if (!box || !grid || typeof ResizeObserver === "undefined") {
+            return undefined;
+        }
+        const update = () => {
+            const available = box.clientWidth;
+            const natural =
+                grid.offsetWidth ||
+                (GRID_WIDTH_MM[size] || 206) * MM_TO_PX;
+            if (available <= 0 || natural <= 0) return;
+            const scale = Math.min(1, available / natural);
+            setPreviewScale(scale);
+            if (grid.offsetHeight > 0) {
+                setPreviewHeight(grid.offsetHeight * scale);
+            }
+        };
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(box);
+        return () => observer.disconnect();
+    }, [size, copies, showPrice, showOngkir, ongkirAmount, productsToPrint.length]);
 
     const handlePrint = () => {
         const printContent = printRef.current;
@@ -179,20 +220,38 @@ export default function BarcodePrintModal({
                     </Field>
                 )}
 
-                <div className="max-h-[400px] overflow-auto">
-                    <p className="mb-3 text-xs text-slate-500">Preview:</p>
+                {/* Preview tanpa card: sebelumnya grid label (764-809px)
+                    dibungkus card berbatas di dalam modal yang lebih sempit,
+                    sehingga card tidak bisa meng-cover barcode dan label
+                    meluber terpotong. Sekarang grid diskalakan agar muat
+                    selebar modal; transform ada di luar printRef sehingga
+                    hasil cetak tetap memakai ukuran mm aslinya. */}
+                <p className="mb-3 text-xs text-slate-500">Preview:</p>
+                <div
+                    ref={previewBoxRef}
+                    className="overflow-x-hidden overflow-y-auto"
+                    style={{
+                        maxHeight: 480,
+                        height: previewHeight ?? undefined,
+                    }}
+                >
                     <div
-                        ref={printRef}
-                        className="rounded-lg border border-dashed border-slate-300 bg-white p-4"
+                        style={{
+                            transform: `scale(${previewScale})`,
+                            transformOrigin: "top left",
+                            width: "max-content",
+                        }}
                     >
-                        <BarcodeLabelGrid
-                            products={productsToPrint}
-                            size={size}
-                            showPrice={showPrice}
-                            showOngkir={showOngkir}
-                            ongkirAmount={ongkirAmount}
-                            copies={copies}
-                        />
+                        <div ref={printRef}>
+                            <BarcodeLabelGrid
+                                products={productsToPrint}
+                                size={size}
+                                showPrice={showPrice}
+                                showOngkir={showOngkir}
+                                ongkirAmount={ongkirAmount}
+                                copies={copies}
+                            />
+                        </div>
                     </div>
                 </div>
             </div>
