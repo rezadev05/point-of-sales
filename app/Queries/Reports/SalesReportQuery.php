@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Queries\Reports\Concerns\CompletedReturns;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class SalesReportQuery
 {
@@ -55,8 +56,55 @@ class SalesReportQuery
 
         return [
             'rows' => $rows,
+            'productRows' => $this->productRows($filters, $warehouseIds),
             'summary' => $this->summary($filters, $warehouseIds),
         ];
+    }
+
+    /**
+     * Baris produk terjual untuk sheet "Produk": satu baris per detail
+     * transaksi, dengan filter/cakupan yang sama dengan halaman
+     * laporan. Retur selesai di-net-kan per detail (draft diabaikan);
+     * profit per baris memakai rumus margin Insights (harga jual -
+     * alokasi diskon manual - HPP, dikurangi margin retur), konsisten
+     * dengan total profit per transaksi di tabel profits. Perhatian:
+     * alokasi diskon memakai `* 1.0` supaya pembagiannya desimal —
+     * di SQLite int/int terpotong (4363) sedangkan di MySQL hasilnya
+     * desimal (4363,64); tanpa ini alokasi berbeda antara tes dan
+     * produksi.
+     */
+    protected function productRows(array $filters, Collection $warehouseIds): Collection
+    {
+        $transactionIds = $this->applyFilters(Transaction::query(), $filters, $warehouseIds)->select('id');
+
+        return TransactionDetail::query()
+            ->join('transactions as t', 't.id', '=', 'transaction_details.transaction_id')
+            ->join('products as p', 'p.id', '=', 'transaction_details.product_id')
+            ->leftJoin('customers as cust', 'cust.id', '=', 't.customer_id')
+            ->leftJoin('users as cashier', 'cashier.id', '=', 't.cashier_id')
+            ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'transaction_details.id'))
+            ->joinSub(
+                DB::table('transaction_details')->selectRaw('transaction_id, SUM(price) as subtotal_after_promo')->groupBy('transaction_id'),
+                'tx',
+                fn ($join) => $join->on('tx.transaction_id', '=', 'transaction_details.transaction_id')
+            )
+            ->whereIn('transaction_details.transaction_id', $transactionIds)
+            ->selectRaw('
+                transaction_details.id as detail_id,
+                t.invoice as invoice,
+                t.created_at as created_at,
+                cust.name as customer_name,
+                cashier.name as cashier_name,
+                p.title as product_title,
+                transaction_details.qty as qty,
+                transaction_details.price as total,
+                COALESCE(ret.returned_total, 0) as returned_total,
+                COALESCE(ret.qty_returned, 0) as qty_returned,
+                (transaction_details.price - ROUND((COALESCE(t.discount, 0) * transaction_details.price * 1.0) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * transaction_details.qty) - (COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit
+            ')
+            ->orderByDesc('t.created_at')
+            ->orderBy('transaction_details.id')
+            ->get();
     }
 
     /**

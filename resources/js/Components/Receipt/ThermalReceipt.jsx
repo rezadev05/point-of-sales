@@ -59,7 +59,13 @@ export default function ThermalReceipt({
         xendit: "XENDIT",
         qris: "QRIS",
         split: "SPLIT PEMBAYARAN",
+        pay_later: "PIUTANG",
     };
+    // Bayar = uang yang benar-benar diterima. Tanpa tender, `cash` hanya
+    // terisi untuk tunai: QRIS Dinamis/transfer/gateway yang lunas
+    // mencatat cash = 0, jadi tampilkan grand_total (aturan yang sama
+    // dipakai Bluetooth di escpos.js dan ThermalPrintService).
+    const paidAmount = cash > 0 ? cash : total;
     const paymentMethod =
         paymentLabels[transaction?.payment_method?.toLowerCase()] || "TUNAI";
 
@@ -270,7 +276,7 @@ export default function ThermalReceipt({
                     <>
                         <div className="flex justify-between">
                             <span>Bayar ({paymentMethod})</span>
-                            <span>{formatCurrency(cash)}</span>
+                            <span>{formatCurrency(paidAmount)}</span>
                         </div>
                         {change > 0 && (
                             <div className="flex justify-between font-bold">

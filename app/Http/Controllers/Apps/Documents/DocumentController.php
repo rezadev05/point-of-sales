@@ -120,7 +120,7 @@ class DocumentController extends Controller
     {
         $this->ensureFontDirectory();
 
-        $transaction = Transaction::with(['details.product', 'details.modifiers', 'cashier', 'customer', 'warehouse.outlet', 'adjustments'])
+        $transaction = Transaction::with(['details.product', 'details.modifiers', 'cashier', 'customer', 'warehouse.outlet', 'adjustments', 'tenders'])
             ->where('invoice', $invoice)
             ->firstOrFail();
         $this->ensureWarehouseAccess($transaction->warehouse);
@@ -194,7 +194,15 @@ class DocumentController extends Controller
             + $transaction->adjustments->count()
             + (($transaction->shipping_cost ?? 0) > 0 ? 1 : 0)
             + (($transaction->tax_total ?? 0) > 0 ? 1 : 0);
-        $lines += 1 + (($transaction->change ?? 0) > 0 ? 1 : 0); // Bayar/Kembali
+        // Bayar/Kembali: satu baris per tender bila split, kalau tidak
+        // satu baris Bayar (+ Kembali bila ada).
+        $tenders = $transaction->relationLoaded('tenders')
+            ? $transaction->tenders
+            : $transaction->tenders()->get();
+        $cashTenderChange = (int) ($tenders->firstWhere('method', 'cash')?->change ?? 0);
+        $lines += $tenders->isNotEmpty()
+            ? $tenders->count() + ($cashTenderChange > 0 ? 1 : 0)
+            : 1 + (($transaction->change ?? 0) > 0 ? 1 : 0);
         $footer = trim((string) ($receipt['footer_text'] ?? ''));
         $lines += $footer !== '' ? collect(explode("\n", $footer))->sum(fn ($l) => $wrap($l)) : 1;
 
