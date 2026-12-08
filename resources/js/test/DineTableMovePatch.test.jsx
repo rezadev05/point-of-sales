@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@inertiajs/react', () => ({
     Head: () => null,
+    usePage: () => ({ props: { flash: {} } }),
     router: {
         patch: (...args) => mocks.routerPatch(...args),
         get: (...args) => mocks.routerGet(...args),
@@ -141,6 +142,9 @@ describe('Seret meja mengirim posisi baru ke server (Index handleMoveTable)', ()
             pos_y: 3,
             sort_order: 0,
             is_active: true,
+            // Seret punya toast sendiri; server tidak ikut flash sukses
+            // agar toast "Meja berhasil diperbarui." tidak tampil dobel.
+            silent: true,
         });
         expect(options.preserveScroll).toBe(true);
         expect(typeof options.onSuccess).toBe('function');

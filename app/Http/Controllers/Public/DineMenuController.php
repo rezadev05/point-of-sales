@@ -30,23 +30,26 @@ class DineMenuController extends Controller
 
         $selfOrderEnabled = Setting::getBool('dine_in_self_order_enabled', true);
 
-        $categories = Category::where('is_active', true)
-            ->orderBy('sort_order')
+        // Kategori & produk tidak punya kolom is_active (kategori juga
+        // tidak punya sort_order): memfilter kolom itu membuat query
+        // error 500 di MySQL, walau di SQLite tes diam-diam kosong.
+        $categories = Category::orderBy('name')
             ->get();
 
-        $products = Product::where('is_active', true)
-            ->where(function ($query) use ($outlet) {
-                $query->where('track_stock', false)
-                    ->orWhere(function ($inStock) use ($outlet) {
-                        $inStock->where('stock', '>', 0);
-                        if ($outlet) {
-                            $inStock->orWhereHas('warehouses', fn ($warehouse) => $warehouse
-                                ->where('outlet_id', $outlet->id)
-                                ->where('stock', '>', 0));
-                        }
-                    });
-            })
-            ->with(['category', 'units.unit'])
+        $products = Product::where(function ($query) use ($outlet) {
+            $query->where('track_stock', false)
+                ->orWhere(function ($inStock) use ($outlet) {
+                    $inStock->where('stock', '>', 0);
+                    if ($outlet) {
+                        $inStock->orWhereHas('warehouses', fn ($warehouse) => $warehouse
+                            ->where('outlet_id', $outlet->id)
+                            ->where('stock', '>', 0));
+                    }
+                });
+        })
+            // 'units.unit' bukan relasi yang ada (Unit tidak punya
+            // relasi unit) dan payload menu tidak memakai unit.
+            ->with(['category'])
             ->get();
 
         // ponytail: previewProducts() returns arrays keyed by product id (pricing fields only) — merge the effective price back onto model-shaped payloads the menu page expects

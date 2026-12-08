@@ -124,6 +124,22 @@ class DineBillRoutesTest extends TestCase
             ->assertRedirect(route('transactions.print', Transaction::firstOrFail()->invoice));
     }
 
+    public function test_settle_empty_bill_is_rejected_with_clear_error_and_creates_no_transaction(): void
+    {
+        // Bill dari setUp sudah dibuka tetapi belum memiliki item.
+        $this->actingAs($this->cashier)
+            ->post(route('dine-bills.settle', $this->bill), [
+                'cash' => 0,
+                'discount' => 0,
+                'redeem_points' => 0,
+                'pay_later' => false,
+            ])
+            ->assertSessionHasErrors(['bill' => 'Bill tidak memiliki item aktif.']);
+
+        $this->assertDatabaseCount('transactions', 0);
+        $this->assertSame(DineBill::STATUS_OPEN, $this->bill->fresh()->status->value);
+    }
+
     public function test_submit_cart_and_void_item_routes(): void
     {
         Cart::create([

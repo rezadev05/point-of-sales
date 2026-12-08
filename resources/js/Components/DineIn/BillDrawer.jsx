@@ -55,13 +55,22 @@ export default function BillDrawer({
 
     const voidItem = (item) => setVoidTarget(item);
 
+    const openSettle = () => {
+        const activeItems = (selectedBill?.items ?? []).filter((item) => !item.voided_at);
+        if (activeItems.length === 0) {
+            toast.error("Meja belum memiliki item.");
+            return;
+        }
+        setSettleOpen(true);
+    };
+
     const confirmVoid = (reason) => {
         if (!voidTarget) return;
 
         router.delete(route("dine-bills.void-item", [selectedBill.id, voidTarget.id]), {
             data: { reason },
             preserveScroll: true,
-            onSuccess: () => toast.success("Item di-void."),
+            // Toast sukses/gagal dari flash controller di halaman meja.
             onError: () => toast.error("Gagal void item."),
             onFinish: () => setVoidTarget(null),
         });
@@ -97,7 +106,7 @@ export default function BillDrawer({
                             <Button variant="secondary" onClick={() => setMergeOpen(true)}>
                                 Gabung
                             </Button>
-                            <Button onClick={() => setSettleOpen(true)}>
+                            <Button onClick={openSettle}>
                                 <IconCash size={16} /> Bayar
                             </Button>
                         </div>

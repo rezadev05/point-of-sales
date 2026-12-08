@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import PageHeader from "@/Components/UI/PageHeader";
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import Button, { IconButton } from "@/Components/UI/Button";
 import {
     IconCirclePlus,
@@ -40,6 +40,17 @@ export default function Index({
     filters,
 }) {
     const { can } = useAuthorization();
+    const { flash } = usePage().props;
+
+    // Info berhasil/gagal datang dari flash controller. Penolakan server
+    // (mis. hapus meja yang sudah dibuka, bayar bill saat shift belum
+    // dibuka) adalah redirect back + flash error yang bagi Inertia tetap
+    // kunjungan sukses, jadi toast tidak boleh hardcoded di onSuccess.
+    useEffect(() => {
+        if (flash?.success) toast.success(flash.success);
+        if (flash?.error) toast.error(flash.error);
+    }, [flash]);
+
     const canCreate = can("dine-tables-create");
     const canUpdate = can("dine-tables-update");
     const canDelete = can("dine-tables-delete");
@@ -125,6 +136,9 @@ export default function Index({
                     pos_y: clampedY,
                     sort_order: table.sort_order,
                     is_active: table.is_active,
+                    // Toast posisi dari sini; server tidak ikut flash
+                    // "Meja berhasil diperbarui." agar tidak dobel.
+                    silent: true,
                 },
                 {
                     onSuccess: () => toast.success("Posisi meja diperbarui."),
@@ -181,7 +195,6 @@ export default function Index({
     const submit = (e) => {
         e.preventDefault();
         const onSuccess = () => {
-            toast.success(editingTable ? "Meja berhasil diperbarui." : "Meja berhasil ditambahkan.");
             setModalOpen(false);
         };
         const onError = () => toast.error("Gagal menyimpan meja.");
@@ -196,7 +209,6 @@ export default function Index({
     const handleDelete = () => {
         if (!confirmingTable) return;
         router.delete(route("dine-tables.destroy", confirmingTable.id), {
-            onSuccess: () => toast.success("Meja berhasil dihapus."),
             onError: () => toast.error("Gagal menghapus meja."),
             onFinish: () => setConfirmingTable(null),
         });
