@@ -70,7 +70,17 @@ export default function SalesReturnForm({
                 restock_to_inventory: true,
             };
             const qtyReturn = Number(current.qty_return || 0);
-            const subtotal = qtyReturn * Number(detail.price || 0);
+            // detail.price adalah total baris, bukan harga satuan.
+            // Nominal retur proporsional dan kumulatif terhadap retur
+            // selesai sebelumnya, sama persis dengan hitungan server
+            // (SalesReturnService) agar pratinjau = nilai tersimpan.
+            const qtySold = Math.max(1, Number(detail.qty || 0));
+            const lineTotal = Number(detail.price || 0);
+            const returnedBefore = Number(detail.returned_completed_qty || 0);
+            const subtotal =
+                Math.round(
+                    (lineTotal * (returnedBefore + qtyReturn)) / qtySold
+                ) - Math.round((lineTotal * returnedBefore) / qtySold);
 
             return {
                 ...detail,

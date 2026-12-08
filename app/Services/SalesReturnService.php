@@ -58,14 +58,25 @@ class SalesReturnService
                     ]);
                 }
 
+                // transaction_details.price adalah total baris, bukan harga
+                // satuan. Nominal retur proporsional: total baris x qty retur
+                // / qty beli, dihitung kumulatif terhadap retur selesai
+                // sebelumnya agar retur bertahap berjumlah tepat total baris
+                // dan tidak pernah melebihinya. Diskon promo/modifier yang
+                // sudah membentuk total baris ikut terbagi proporsional.
+                $qtySold = max(1, (int) $detail->qty);
+                $lineTotal = (int) $detail->price;
+                $subtotal = (int) round($lineTotal * ($qtyReturnedBefore + $qtyReturn) / $qtySold)
+                    - (int) round($lineTotal * $qtyReturnedBefore / $qtySold);
+
                 return [
                     'transaction_detail_id' => $detail->id,
                     'product_id' => $detail->product_id,
                     'qty_sold' => (int) $detail->qty,
                     'qty_returned_before' => $qtyReturnedBefore,
                     'qty_return' => $qtyReturn,
-                    'unit_price' => (int) $detail->price,
-                    'subtotal' => $qtyReturn * (int) $detail->price,
+                    'unit_price' => (int) round($lineTotal / $qtySold),
+                    'subtotal' => $subtotal,
                     'return_reason' => trim($item->returnReason),
                     'restock_to_inventory' => $item->restockToInventory,
                 ];

@@ -480,6 +480,159 @@ class SalesReturnTest extends TestCase
         ]);
     }
 
+    public function test_return_one_of_two_same_product_uses_unit_price_not_line_total(): void
+    {
+        $user = $this->createUserWithPermissions([
+            'transactions-access',
+            'sales-returns-access',
+            'sales-returns-create',
+        ]);
+
+        // 2 produk sama @ Rp9.000, total baris Rp18.000.
+        [$transaction, $detail] = $this->createTransaction($user, qty: 2, unitPrice: 9000, buyPrice: 5000);
+
+        $this->actingAs($user)->post(route('sales-returns.store', $transaction), [
+            'return_type' => 'refund_cash',
+            'items' => [
+                [
+                    'transaction_detail_id' => $detail->id,
+                    'qty_return' => 1,
+                    'return_reason' => 'Salah ukuran',
+                    'restock_to_inventory' => true,
+                ],
+            ],
+        ])->assertSessionDoesntHaveErrors();
+
+        $salesReturn = SalesReturn::first();
+        $item = $salesReturn->items()->first();
+
+        $this->assertSame(9000, $item->unit_price);
+        $this->assertSame(9000, $item->subtotal);
+        $this->assertSame(9000, $salesReturn->total_return_amount);
+        $this->assertSame(9000, $salesReturn->refund_amount);
+    }
+
+    public function test_return_all_of_two_same_product_equals_line_total(): void
+    {
+        $user = $this->createUserWithPermissions([
+            'transactions-access',
+            'sales-returns-access',
+            'sales-returns-create',
+        ]);
+
+        [$transaction, $detail] = $this->createTransaction($user, qty: 2, unitPrice: 9000, buyPrice: 5000);
+
+        $this->actingAs($user)->post(route('sales-returns.store', $transaction), [
+            'return_type' => 'refund_cash',
+            'items' => [
+                [
+                    'transaction_detail_id' => $detail->id,
+                    'qty_return' => 2,
+                    'return_reason' => 'Batal beli',
+                    'restock_to_inventory' => true,
+                ],
+            ],
+        ])->assertSessionDoesntHaveErrors();
+
+        $salesReturn = SalesReturn::first();
+        $item = $salesReturn->items()->first();
+
+        $this->assertSame(9000, $item->unit_price);
+        $this->assertSame(18000, $item->subtotal);
+        $this->assertSame(18000, $salesReturn->total_return_amount);
+        $this->assertSame(18000, $salesReturn->refund_amount);
+    }
+
+    public function test_staged_partial_returns_sum_to_line_total_and_never_exceed_it(): void
+    {
+        $user = $this->createUserWithPermissions([
+            'transactions-access',
+            'sales-returns-access',
+            'sales-returns-create',
+            'sales-returns-complete',
+        ]);
+
+        // Total baris Rp10.000 untuk qty 3 tidak habis dibagi per unit,
+        // retur bertahap 1+1+1 harus berjumlah tepat Rp10.000.
+        [$transaction, $detail] = $this->createTransaction($user, qty: 3, unitPrice: 3333, buyPrice: 2000);
+        $detail->update(['price' => 10000]);
+        $transaction->update(['grand_total' => 10000, 'cash' => 10000]);
+        $this->openShiftFor($user);
+
+        $amounts = [];
+
+        foreach ([1, 1, 1] as $qtyReturn) {
+            $this->actingAs($user)->post(route('sales-returns.store', $transaction), [
+                'return_type' => 'refund_cash',
+                'items' => [
+                    [
+                        'transaction_detail_id' => $detail->id,
+                        'qty_return' => $qtyReturn,
+                        'return_reason' => 'Retur bertahap',
+                        'restock_to_inventory' => true,
+                    ],
+                ],
+            ])->assertSessionDoesntHaveErrors();
+
+            $salesReturn = SalesReturn::latest('id')->first();
+            $amounts[] = $salesReturn->total_return_amount;
+
+            $this->actingAs($user)
+                ->post(route('sales-returns.complete', $salesReturn))
+                ->assertSessionDoesntHaveErrors();
+
+            $this->assertSame($salesReturn->total_return_amount, $salesReturn->fresh()->refund_amount);
+        }
+
+        $this->assertSame([3333, 3334, 3333], $amounts);
+        $this->assertSame(10000, array_sum($amounts));
+    }
+
+    public function test_completed_partial_return_refund_and_profit_reversal_use_unit_price(): void
+    {
+        $user = $this->createUserWithPermissions([
+            'transactions-access',
+            'sales-returns-access',
+            'sales-returns-create',
+            'sales-returns-complete',
+        ]);
+
+        // 2 @ Rp9.000 (modal Rp5.000); retur 1 selesai:
+        // refund tersimpan Rp9.000 (dipakai laporan shift) dan
+        // pembalikan margin -(9.000 - 5.000) = -Rp4.000.
+        [$transaction, $detail] = $this->createTransaction($user, qty: 2, unitPrice: 9000, buyPrice: 5000);
+        $this->openShiftFor($user);
+
+        $this->actingAs($user)->post(route('sales-returns.store', $transaction), [
+            'return_type' => 'refund_cash',
+            'items' => [
+                [
+                    'transaction_detail_id' => $detail->id,
+                    'qty_return' => 1,
+                    'return_reason' => 'Salah ukuran',
+                    'restock_to_inventory' => true,
+                ],
+            ],
+        ])->assertSessionDoesntHaveErrors();
+
+        $salesReturn = SalesReturn::first();
+
+        $this->actingAs($user)
+            ->post(route('sales-returns.complete', $salesReturn))
+            ->assertSessionDoesntHaveErrors();
+
+        $this->assertDatabaseHas('sales_returns', [
+            'id' => $salesReturn->id,
+            'status' => 'completed',
+            'total_return_amount' => 9000,
+            'refund_amount' => 9000,
+        ]);
+        $this->assertDatabaseHas('profits', [
+            'transaction_id' => $transaction->id,
+            'total' => -4000,
+        ]);
+    }
+
     private function createUserWithPermissions(array $permissions): User
     {
         $user = User::factory()->create();
@@ -496,7 +649,9 @@ class SalesReturnTest extends TestCase
         string $paymentMethod = 'cash',
         string $paymentStatus = 'paid',
         bool $withReceivable = false,
-        int $conversionFactor = 1
+        int $conversionFactor = 1,
+        int $unitPrice = 60000,
+        int $buyPrice = 45000
     ): array {
         $category = Category::create([
             'name' => 'Kategori '.Str::upper(Str::random(5)),
@@ -511,8 +666,8 @@ class SalesReturnTest extends TestCase
             'sku' => 'SKU-'.Str::upper(Str::random(10)),
             'title' => 'Produk Uji '.Str::upper(Str::random(4)),
             'description' => 'Deskripsi produk uji.',
-            'buy_price' => 45000,
-            'sell_price' => 60000,
+            'buy_price' => $buyPrice,
+            'sell_price' => $unitPrice,
             'stock' => $stock,
             'tax_rate' => 0,
         ]);
@@ -530,11 +685,11 @@ class SalesReturnTest extends TestCase
             'cashier_shift_id' => null,
             'customer_id' => $customer?->id,
             'invoice' => 'TRX-'.Str::upper(Str::random(8)),
-            'cash' => 60000 * $qty,
+            'cash' => $unitPrice * $qty,
             'change' => 0,
             'discount' => 0,
             'shipping_cost' => 0,
-            'grand_total' => 60000 * $qty,
+            'grand_total' => $unitPrice * $qty,
             'payment_method' => $paymentMethod,
             'payment_status' => $paymentStatus,
             'payment_reference' => null,
@@ -542,15 +697,17 @@ class SalesReturnTest extends TestCase
             'bank_account_id' => null,
         ]);
 
+        // transaction_details.price adalah total baris (harga satuan x qty),
+        // sama seperti yang disimpan checkout.
         $detail = $transaction->details()->create([
             'product_id' => $product->id,
             'qty' => $qty,
             'conversion_factor' => $conversionFactor,
-            'price' => 60000 * $conversionFactor,
+            'price' => $unitPrice * $qty * $conversionFactor,
         ]);
 
         $transaction->profits()->create([
-            'total' => 15000 * $qty,
+            'total' => ($unitPrice - $buyPrice) * $qty,
         ]);
 
         if ($withReceivable) {
