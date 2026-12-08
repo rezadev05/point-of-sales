@@ -64,6 +64,25 @@ class WhatsappConnectionTest extends TestCase
             ->assertJsonPath('message', fn ($message) => str_contains($message, 'WA_SERVICE_TOKEN'));
     }
 
+    public function test_start_reports_chrome_not_found_with_service_message(): void
+    {
+        Http::fake(['*/start' => Http::response(
+            [
+                'status' => false,
+                'reason' => 'chrome not found',
+                'message' => 'Chrome tidak ditemukan, jadi WhatsApp belum bisa dihubungkan. Pasang Google Chrome atau Microsoft Edge.',
+            ],
+            503
+        )]);
+
+        $this->actingAs($this->userWith(['whatsapp-settings-update']))
+            ->postJson(route('settings.whatsapp.start'))
+            ->assertOk()
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Chrome tidak ditemukan')
+                && str_contains($message, 'Microsoft Edge'));
+    }
+
     public function test_start_success_returns_status_true(): void
     {
         Http::fake(['*/start' => Http::response(['status' => true, 'message' => 'starting'])]);

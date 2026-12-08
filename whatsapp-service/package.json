@@ -2,7 +2,8 @@
   "name": "whatsapp-service",
   "private": true,
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test chrome.test.js"
   },
   "dependencies": {
     "express": "^4.21.0",

@@ -72,6 +72,10 @@ class WhatsAppService
             $response->status() === 503 && $reason === 'service token not configured' => 'whatsapp-service berjalan, tetapi WA_SERVICE_TOKEN belum diatur di service tersebut. '
                 .'Atur token yang sama di .env POS dan environment whatsapp-service, lalu restart keduanya.',
             $response->status() === 401 => 'Token whatsapp-service tidak cocok. Pastikan WA_SERVICE_TOKEN di .env POS sama dengan di whatsapp-service.',
+            $reason === 'chrome not found' => filled($response->json('message'))
+                ? (string) $response->json('message')
+                : 'Chrome tidak ditemukan di komputer whatsapp-service. Pasang Google Chrome atau Microsoft Edge, '
+                    .'atau jalankan "npx puppeteer browsers install chrome" di folder whatsapp-service, lalu coba lagi.',
             $reason === 'not connected' => 'WhatsApp belum terhubung. Klik "Hubungkan WhatsApp" lalu scan QR yang muncul.',
             filled($reason) => 'whatsapp-service menolak permintaan: '.$reason,
             default => 'whatsapp-service menjawab error (HTTP '.$response->status().').',
