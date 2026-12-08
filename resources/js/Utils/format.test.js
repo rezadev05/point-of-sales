@@ -3,7 +3,9 @@ import {
     formatCurrency,
     formatDate,
     formatDateTime,
+    formatLongDate,
     formatNumber,
+    formatPartialDate,
     formatTime,
 } from "./format";
 
@@ -52,5 +54,19 @@ describe("format utilities", () => {
         expect(formatTime("2026-11-29T14:30:00", { hour: "2-digit" })).toMatch(
             /14/
         );
+    });
+
+    it("formats partial release dates in Indonesian and English", () => {
+        expect(formatPartialDate("2026", "id")).toBe("2026");
+        expect(formatPartialDate("2026-08", "id")).toBe("Agu 2026");
+        expect(formatPartialDate("2026-08", "en")).toBe("Aug 2026");
+        expect(formatPartialDate("2026-11-29", "id")).toBe("29 Nov 2026");
+        expect(formatPartialDate("2026-11-29", "en")).toBe("Nov 29, 2026");
+    });
+
+    it("formats long dates and falls back to partial dates", () => {
+        expect(formatLongDate("2026-11-29", "id")).toBe("29 November 2026");
+        expect(formatLongDate("2026-11-29", "en")).toBe("November 29, 2026");
+        expect(formatLongDate("2026-08", "id")).toBe("Agu 2026");
     });
 });

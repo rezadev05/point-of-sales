@@ -218,14 +218,16 @@ export default function Login({ status, canResetPassword, canRegister, botGuard 
                                 <div className="mt-3 grid gap-1.5">
                                     {Array.isArray(demoAccounts) &&
                                         demoAccounts.map((account) => (
-                                            <button
+                                            <Button
                                                 key={account.email}
                                                 type="button"
+                                                variant="ghost"
+                                                fullWidth
                                                 onClick={() => {
                                                     setData("email", account.email);
                                                     setData("password", "password");
                                                 }}
-                                                className="flex items-center justify-between gap-3 rounded-lg bg-white dark:bg-slate-800 px-3 py-2 text-left text-sm ring-1 ring-slate-200 dark:ring-slate-700 hover:ring-primary-400 dark:hover:ring-primary-500 transition"
+                                                className="!h-auto justify-between gap-3 rounded-lg bg-white dark:bg-slate-800 px-3 py-2 text-left text-sm font-normal ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-white hover:ring-primary-400 dark:hover:bg-slate-800 dark:hover:ring-primary-500 transition"
                                             >
                                                 <span className="font-medium text-slate-700 dark:text-slate-200">
                                                     {account.email}
@@ -233,7 +235,7 @@ export default function Login({ status, canResetPassword, canRegister, botGuard 
                                                 <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
                                                     {account.label}
                                                 </span>
-                                            </button>
+                                            </Button>
                                         ))}
                                 </div>
                                 <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
