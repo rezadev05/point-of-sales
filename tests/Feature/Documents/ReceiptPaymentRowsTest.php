@@ -13,13 +13,18 @@ use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 /**
- * Baris Bayar di struk PDF 58/80mm.
+ * Baris Bayar + Tipe pesanan di struk PDF 58/80mm.
  *
  * Regresi laporan Reza 2026-12-08: transaksi QRIS Dinamis lunas
  * (cash 0, tanpa tender) menampilkan "Bayar (QRIS) Rp 0" di halaman
- * print; PDF punya masalah sekelas: transfer bank menampilkan
- * "Bayar (BANK_TRANSFER) Rp 0", dan split payment hanya menampilkan
- * satu baris "Bayar (SPLIT)" tanpa rincian tipe pembayarannya.
+ * print. Perbaikan jumlahnya (cash > 0 ? cash : total) dipertahankan.
+ * Koreksi Reza di hari yang sama: "tidak ada tipe" maksudnya TIPE
+ * PESANAN (seperti baris "Tipe:" di struk Bluetooth), bukan tipe
+ * pembayaran — label/rincian tipe pembayaran dikembalikan ke awal
+ * (satu baris Bayar, label mentah untuk bank_transfer/split), baris
+ * "Tipe:" ditambahkan, dan nomor transaksi di bawah barcode
+ * dihilangkan (gambar barcode PDF memang tanpa teks; nomor hanya
+ * tampil sekali di baris "No:").
  */
 class ReceiptPaymentRowsTest extends TestCase
 {
@@ -79,19 +84,21 @@ class ReceiptPaymentRowsTest extends TestCase
         }
     }
 
-    public function test_bank_transfer_paid_without_tenders_shows_total_and_proper_label(): void
+    public function test_bank_transfer_paid_without_tenders_shows_total_with_original_label(): void
     {
         $tx = $this->makeTransaction(['payment_method' => 'bank_transfer', 'cash' => 0]);
 
         foreach (['58', '80'] as $size) {
             $html = $this->renderReceipt($tx, $size);
-            $this->assertStringContainsString('Bayar (TRANSFER BANK)', $html);
+            // Label kembali ke awal (mentah), jumlah tetap total.
+            $this->assertStringContainsString('Bayar (BANK_TRANSFER)', $html);
             $this->assertStringContainsString($this->price(9000, $size), $html);
-            $this->assertStringNotContainsString('BANK_TRANSFER', $html);
+            $this->assertStringNotContainsString($this->price(0, $size), $html);
+            $this->assertStringNotContainsString('TRANSFER BANK', $html);
         }
     }
 
-    public function test_split_with_tenders_lists_each_payment_type(): void
+    public function test_split_shows_single_bayar_row_like_original(): void
     {
         $tx = $this->makeTransaction(['payment_method' => 'split', 'cash' => 5000]);
         $tx->tenders()->createMany([
@@ -102,11 +109,11 @@ class ReceiptPaymentRowsTest extends TestCase
 
         foreach (['58', '80'] as $size) {
             $html = $this->renderReceipt($tx, $size);
-            $this->assertStringContainsString('TUNAI', $html);
+            // Kembali ke awal: satu baris Bayar (SPLIT), tanpa rincian tender.
+            $this->assertStringContainsString('Bayar (SPLIT)', $html);
             $this->assertStringContainsString($this->price(5000, $size), $html);
-            $this->assertStringContainsString('QRIS', $html);
-            $this->assertStringContainsString($this->price(4000, $size), $html);
-            $this->assertStringNotContainsString('Bayar (SPLIT)', $html);
+            $this->assertStringNotContainsString($this->price(4000, $size), $html);
+            $this->assertStringNotContainsString('SPLIT PEMBAYARAN', $html);
         }
     }
 
@@ -135,6 +142,54 @@ class ReceiptPaymentRowsTest extends TestCase
             ->get(route('pdf.transactions.receipt', [$tx->invoice, '80']))
             ->assertOk();
         $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    public function test_order_type_shows_as_tipe_row_like_bluetooth(): void
+    {
+        $tx = $this->makeTransaction(['order_type' => 'takeaway']);
+
+        foreach (['58', '80'] as $size) {
+            $html = $this->renderReceipt($tx, $size);
+            $this->assertStringContainsString('Tipe:', $html);
+            $this->assertStringContainsString('Bawa Pulang', $html);
+            // Urutan sama seperti Bluetooth: setelah Pelanggan.
+            $this->assertLessThan(
+                strpos($html, 'Tipe:'),
+                strpos($html, 'Pelanggan:'),
+            );
+        }
+    }
+
+    public function test_order_type_labels_match_bluetooth_mapping(): void
+    {
+        foreach (['in_store' => 'Di Tempat', 'delivery' => 'Diantar'] as $type => $label) {
+            $tx = $this->makeTransaction(['order_type' => $type]);
+            $html = $this->renderReceipt($tx, '80');
+            $this->assertStringContainsString('Tipe:', $html);
+            $this->assertStringContainsString($label, $html);
+        }
+    }
+
+    public function test_without_order_type_tipe_row_is_hidden(): void
+    {
+        $tx = $this->makeTransaction(['order_type' => null]);
+
+        foreach (['58', '80'] as $size) {
+            $html = $this->renderReceipt($tx, $size);
+            $this->assertStringNotContainsString('Tipe:', $html);
+        }
+    }
+
+    public function test_invoice_number_appears_once_not_under_barcode(): void
+    {
+        $tx = $this->makeTransaction(['order_type' => 'in_store']);
+
+        foreach (['58', '80'] as $size) {
+            $html = $this->renderReceipt($tx, $size);
+            // Hanya di baris "No:"; gambar barcode PDF tanpa teks nomor.
+            $this->assertSame(1, substr_count($html, $tx->invoice));
+            $this->assertStringContainsString('alt="barcode"', $html);
+        }
     }
 
     private function makeTransaction(array $attrs): Transaction

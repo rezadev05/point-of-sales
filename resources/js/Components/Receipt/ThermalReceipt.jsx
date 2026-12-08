@@ -59,7 +59,6 @@ export default function ThermalReceipt({
         xendit: "XENDIT",
         qris: "QRIS",
         split: "SPLIT PEMBAYARAN",
-        pay_later: "PIUTANG",
     };
     // Bayar = uang yang benar-benar diterima. Tanpa tender, `cash` hanya
     // terisi untuk tunai: QRIS Dinamis/transfer/gateway yang lunas
@@ -68,6 +67,15 @@ export default function ThermalReceipt({
     const paidAmount = cash > 0 ? cash : total;
     const paymentMethod =
         paymentLabels[transaction?.payment_method?.toLowerCase()] || "TUNAI";
+    // Tipe pesanan seperti struk Bluetooth (escpos.js): label "Tipe:",
+    // nilai dari order_type, hanya tampil bila ada.
+    const orderTypeLabels = {
+        in_store: "Di Tempat",
+        takeaway: "Bawa Pulang",
+        delivery: "Diantar",
+    };
+    const orderTypeLabel =
+        orderTypeLabels[transaction?.order_type] ?? transaction?.order_type;
 
     // Garis pemisah gaya POS lama. Ukuran font dihitung dari lebar konten:
     // 80mm: (80 - 2*4mm) / 32 karakter; 58mm: (58 - 2*2mm) / 24 karakter.
@@ -130,6 +138,12 @@ export default function ThermalReceipt({
                     <span>Pelanggan:</span>
                     <span>{transaction?.customer?.name || "Umum"}</span>
                 </div>
+                {orderTypeLabel && (
+                    <div className="flex justify-between">
+                        <span>Tipe:</span>
+                        <span>{orderTypeLabel}</span>
+                    </div>
+                )}
             </div>
 
             <div className={separatorClassName} style={separatorStyle}>{line}</div>
@@ -327,7 +341,9 @@ export default function ThermalReceipt({
                     </>
                 )}
                 {receiptSettings?.showBarcode !== false && (
-                    <InvoiceBarcode value={transaction?.invoice} width={barcodeWidth} height={40} fontSize={10} />
+                    // Tanpa nomor transaksi di bawah barcode (permintaan
+                    // Reza); barcode tetap mengkodekan nomor yang sama.
+                    <InvoiceBarcode value={transaction?.invoice} width={barcodeWidth} height={40} fontSize={10} displayValue={false} />
                 )}
             </div>
 

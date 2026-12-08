@@ -26,14 +26,16 @@
     $taxRate = $transaction->tax_rate ?? 0;
     $cash = $transaction->cash ?? 0;
     $change = $transaction->change ?? 0;
-    $paymentLabels = ['qris' => 'QRIS', 'cash' => 'TUNAI', 'midtrans' => 'MIDTRANS', 'xendit' => 'XENDIT', 'bank_transfer' => 'TRANSFER BANK', 'split' => 'SPLIT PEMBAYARAN', 'pay_later' => 'PIUTANG'];
+    $paymentLabels = ['qris' => 'QRIS', 'cash' => 'TUNAI', 'midtrans' => 'MIDTRANS', 'xendit' => 'XENDIT'];
     $paymentMethod = $paymentLabels[strtolower($transaction->payment_method ?? '')] ?? strtoupper($transaction->payment_method ?? 'TUNAI');
-    $tenders = $transaction->tenders ?? collect();
     // Bayar = uang yang benar-benar diterima. Tanpa tender, `cash` hanya
     // terisi untuk tunai: QRIS/transfer/gateway yang lunas mencatat cash
     // = 0, jadi tampilkan total (aturan yang sama dipakai halaman print
     // ThermalReceipt, Bluetooth escpos.js, dan ThermalPrintService).
     $paidAmount = $cash > 0 ? $cash : $total;
+    // Tipe pesanan seperti struk Bluetooth (escpos.js): label "Tipe:",
+    // nilai dari order_type, hanya tampil bila ada.
+    $orderTypeLabel = $transaction->order_type?->label();
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -94,6 +96,9 @@
         <tr><td>Tgl:</td><td class="r">{{ \Carbon\Carbon::parse($transaction->created_at)->setTimezone($timezone ?? 'Asia/Jakarta')->format('d/m/Y H:i') }}</td></tr>
         <tr><td>Kasir:</td><td class="r">{{ $transaction->cashier->name ?? '-' }}</td></tr>
         <tr><td>Pelanggan:</td><td class="r">{{ $transaction->customer->name ?? 'Umum' }}</td></tr>
+        @if($orderTypeLabel)
+            <tr><td>Tipe:</td><td class="r">{{ $orderTypeLabel }}</td></tr>
+        @endif
     </table>
 
     <div class="sep">{{ $line }}</div>
@@ -156,19 +161,9 @@
     </table>
 
     <table class="rows" style="margin-top:4px;">
-        @if($tenders->isNotEmpty())
-            {{-- Split: tiap tipe pembayaran tampil seperti di halaman print. --}}
-            @foreach($tenders as $tender)
-                <tr><td>{{ $paymentLabels[strtolower($tender->method)] ?? strtoupper($tender->method) }}</td><td class="r">{{ $formatPrice($tender->amount) }}</td></tr>
-                @if($tender->method === 'cash' && ($tender->change ?? 0) > 0)
-                    <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($tender->change) }}</td></tr>
-                @endif
-            @endforeach
-        @else
-            <tr><td>Bayar ({{ $paymentMethod }})</td><td class="r">{{ $formatPrice($paidAmount) }}</td></tr>
-            @if($change > 0)
-                <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($change) }}</td></tr>
-            @endif
+        <tr><td>Bayar ({{ $paymentMethod }})</td><td class="r">{{ $formatPrice($paidAmount) }}</td></tr>
+        @if($change > 0)
+            <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($change) }}</td></tr>
         @endif
     </table>
 

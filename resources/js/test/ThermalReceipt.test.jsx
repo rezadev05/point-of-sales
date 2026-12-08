@@ -110,11 +110,13 @@ describe('ThermalReceipt dark mode', () => {
         expect(screen.getByAltText('QRIS')).toHaveClass('bg-white');
         expect(receipt.querySelectorAll('.bg-black').length).toBe(0);
         // Barcode asli CODE128 (bukan garis dekoratif): SVG dengan rect bar
-        // hitam dan nilai invoice tercetak di bawahnya, di atas latar putih.
+        // hitam di atas latar putih, TANPA nomor transaksi di bawahnya
+        // (permintaan Reza); nomor hanya tampil sekali di baris "No:".
         const barcodeSvg = receipt.querySelector('svg');
         expect(barcodeSvg).not.toBeNull();
         expect(barcodeSvg.querySelectorAll('rect').length).toBeGreaterThan(20);
-        expect(barcodeSvg.querySelector('text')?.textContent).toBe('TRX-1');
+        expect(barcodeSvg.querySelector('text')).toBeNull();
+        expect(receipt.textContent.split('TRX-1').length - 1).toBe(1);
         expect(barcodeSvg.parentElement.style.backgroundColor).toBe(
             'rgb(255, 255, 255)',
         );
@@ -240,7 +242,7 @@ describe('ThermalReceipt baris Bayar', () => {
         ['80mm', ThermalReceipt],
         ['58mm', ThermalReceipt58mm],
     ])(
-        'Piutang: label PIUTANG (bukan TUNAI) dan jumlah total — %s',
+        'Piutang: label kembali ke awal (TUNAI, bukan PIUTANG) dan jumlah total — %s',
         (paperSize, Receipt) => {
             render(
                 <Receipt
@@ -248,7 +250,74 @@ describe('ThermalReceipt baris Bayar', () => {
                     receiptSettings={{ footerText: 'Terima kasih' }}
                 />,
             );
-            expect(paymentRowText('Bayar (PIUTANG)')).toContain('Rp 9.000');
+            expect(paymentRowText('Bayar (TUNAI)')).toContain('Rp 9.000');
+            expect(screen.queryByText(/PIUTANG/)).not.toBeInTheDocument();
         },
     );
+});
+
+describe('ThermalReceipt Tipe pesanan', () => {
+    const baseItem = {
+        id: 1,
+        qty: 1,
+        price: 9000,
+        unit_price: 9000,
+        base_unit_price: 9000,
+        discount_total: 0,
+        product: { title: 'Ayam Crispy Original' },
+    };
+    const makeTx = (overrides = {}) => ({
+        invoice: 'TRX-TIPE',
+        created_at: '2026-12-08T10:38:00+07:00',
+        cashier: { name: 'John Doe' },
+        customer: { name: 'Lina' },
+        grand_total: 9000,
+        cash: 0,
+        change: 0,
+        payment_method: 'qris',
+        payment_status: 'paid',
+        details: [baseItem],
+        ...overrides,
+    });
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])('order_type tampil sebagai baris "Tipe:" seperti Bluetooth — %s', (paperSize, Receipt) => {
+        render(
+            <Receipt
+                transaction={makeTx({ order_type: 'takeaway' })}
+                receiptSettings={{ footerText: 'Terima kasih' }}
+            />,
+        );
+        const row = screen.getByText('Tipe:').closest('div');
+        expect(row.textContent).toContain('Bawa Pulang');
+        // Urutan sama seperti Bluetooth: setelah Pelanggan.
+        const text = document.body.textContent;
+        expect(text.indexOf('Pelanggan:')).toBeLessThan(text.indexOf('Tipe:'));
+        expect(text.indexOf('Tipe:')).toBeLessThan(text.indexOf('Ayam Crispy Original'));
+    });
+
+    it.each([
+        ['in_store', 'Di Tempat'],
+        ['delivery', 'Diantar'],
+    ])('order_type %s tampil "%s"', (orderType, label) => {
+        render(
+            <ThermalReceipt
+                transaction={makeTx({ order_type: orderType })}
+                receiptSettings={{ footerText: 'Terima kasih' }}
+            />,
+        );
+        expect(screen.getByText('Tipe:').closest('div').textContent).toContain(label);
+    });
+
+    it('tanpa order_type: baris Tipe tidak tampil (sama seperti Bluetooth)', () => {
+        render(
+            <ThermalReceipt
+                transaction={makeTx({ order_type: null })}
+                receiptSettings={{ footerText: 'Terima kasih' }}
+            />,
+        );
+        expect(screen.queryByText('Tipe:')).not.toBeInTheDocument();
+    });
 });
