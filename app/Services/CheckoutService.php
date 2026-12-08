@@ -125,6 +125,8 @@ class CheckoutService
                 'note' => $ctx->note,
                 'tax_rate' => data_get($checkoutPreview, 'summary.tax_rate'),
                 'tax_total' => data_get($checkoutPreview, 'summary.tax_total', 0),
+                'tax_exclusive_total' => data_get($checkoutPreview, 'summary.tax_exclusive_total', 0),
+                'tax_inclusive_total' => data_get($checkoutPreview, 'summary.tax_inclusive_total', 0),
                 'customer_npwp' => $ctx->customerNpwp,
                 'price_list_id' => $this->priceListService->getApplicablePriceList($ctx->customer, $ctx->outlet)?->id,
                 'client_uuid' => $ctx->clientUuid,
@@ -140,7 +142,7 @@ class CheckoutService
                 $transaction->adjustments()->createMany($snapshots);
             }
 
-            $this->processCartItems($transaction, $carts, $pricingPreview, $activeShift->warehouse_id, $ctx->userId);
+            $this->processCartItems($transaction, $carts, $pricingPreview, $activeShift->warehouse_id, $ctx->userId, $checkoutPreview);
 
             // Profit non-produk (ongkir/kolom penambah masuk profit)
             // sebagai satu baris penyesuaian, terpisah dari profit baris.
@@ -203,8 +205,12 @@ class CheckoutService
         array $pricingPreview,
         ?int $warehouseId,
         int $userId,
+        array $checkoutPreview = [],
     ): void {
         $pricingItems = collect($pricingPreview['items']);
+        $itemTaxes = collect(data_get($checkoutPreview, 'item_taxes', []))
+            ->filter(fn ($tax) => ($tax['cart_id'] ?? null) !== null)
+            ->keyBy('cart_id');
         $transaction->loadMissing('adjustments');
 
         // Komponen profit semua baris dulu, agar alokasi seluruh
@@ -221,11 +227,18 @@ class CheckoutService
             $modifierCost = $cart->modifiers->sum(
                 fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
             );
+            $itemTax = $itemTaxes->get($cart->id, []);
             $lineComponents[$cart->id] = [
                 'line_total' => (int) data_get($pricingItem, 'line_total', $cart->price),
                 'product_cost' => $unitCost * $cart->qty,
                 'modifier_cost' => $modifierCost,
+                'inclusive_tax' => ($itemTax['tax_type'] ?? null) === 'inclusive'
+                    ? (int) ($itemTax['tax_amount'] ?? 0)
+                    : 0,
                 'unit_cost' => (int) round($unitCost),
+                'tax_type' => $itemTax['tax_type'] ?? ($product->tax_type ?? 'exclusive'),
+                'tax_rate' => $itemTax['tax_rate'] ?? (float) ($product->tax_rate ?? 0),
+                'tax_amount' => (int) ($itemTax['tax_amount'] ?? 0),
             ];
         }
         $lineProfits = $this->profitCalculator->lineProfits(
@@ -258,6 +271,9 @@ class CheckoutService
                 'pricing_group_key' => data_get($pricingItem, 'pricing_group_key'),
                 'pricing_group_label' => data_get($pricingItem, 'pricing_group_label'),
                 'unit_cost' => $lineComponents[$cart->id]['unit_cost'],
+                'tax_type' => $lineComponents[$cart->id]['tax_type'],
+                'tax_rate' => $lineComponents[$cart->id]['tax_rate'],
+                'tax_amount' => $lineComponents[$cart->id]['tax_amount'],
             ]);
 
             $detail->modifiers()->createMany(

@@ -52,9 +52,10 @@ export default function TransactionDetail({ transaction, token, store = {}, rece
                         </div>
 
                         <div className="border-t border-slate-100 pt-4 space-y-1.5 text-sm">
-                            <div className="flex justify-between text-slate-500"><span>Subtotal</span><span>{formatCurrency(transaction.grand_total + transaction.discount - (transaction.shipping_cost || 0) - (transaction.tax_total || 0))}</span></div>
+                            <div className="flex justify-between text-slate-500"><span>Subtotal</span><span>{formatCurrency(transaction.grand_total + transaction.discount - (transaction.shipping_cost || 0) - (transaction.tax_exclusive_total ?? transaction.tax_total ?? 0))}</span></div>
                             {transaction.discount > 0 && <div className="flex justify-between text-slate-500"><span>Diskon</span><span>-{formatCurrency(transaction.discount)}</span></div>}
-                            {transaction.tax_total > 0 && <div className="flex justify-between text-slate-500"><span>PPN</span><span>{formatCurrency(transaction.tax_total)}</span></div>}
+                            {(transaction.tax_exclusive_total ?? transaction.tax_total ?? 0) > 0 && <div className="flex justify-between text-slate-500"><span>PPN</span><span>+{formatCurrency(transaction.tax_exclusive_total ?? transaction.tax_total)}</span></div>}
+                            {(transaction.tax_inclusive_total ?? 0) > 0 && <div className="flex justify-between text-slate-500"><span>Termasuk PPN</span><span>{formatCurrency(transaction.tax_inclusive_total)}</span></div>}
                             {transaction.shipping_cost > 0 && <div className="flex justify-between text-slate-500"><span>Ongkir</span><span>{formatCurrency(transaction.shipping_cost)}</span></div>}
                             <div className="flex justify-between font-bold text-lg pt-2 border-t border-slate-200">
                                 <span>Total</span>

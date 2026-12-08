@@ -11,6 +11,9 @@ use App\Models\TransactionDetail;
  *
  * Profit baris = harga baris (setelah promo: harga satuan produk
  * x qty produk + delta modifier x qty modifier total per baris)
+ *   - porsi PPN inclusive yang sudah termasuk harga baris
+ *     (profit dari nilai bersih tanpa PPN; exclusive tidak dikurang
+ *     karena pajaknya di luar harga baris)
  *   - alokasi proporsional seluruh potongan yang mengurangi profit
  *   - modal produk x qty
  *   - modal modifier x qty modifier total per baris
@@ -52,7 +55,7 @@ class ProfitCalculator
     /**
      * Profit per baris.
      *
-     * @param  array<int, array{line_total:int, product_cost:int|float, modifier_cost:int|float}>  $lines
+     * @param  array<int, array{line_total:int, product_cost:int|float, modifier_cost:int|float, inclusive_tax?:int}>  $lines
      * @return array<int, int> sejajar dengan $lines
      */
     public function lineProfits(array $lines, int $profitDiscountTotal): array
@@ -67,6 +70,7 @@ class ProfitCalculator
         foreach ($lines as $index => $line) {
             $profits[$index] = (int) round(
                 (int) $line['line_total']
+                - (int) ($line['inclusive_tax'] ?? 0)
                 - $allocations[$index]
                 - (float) $line['product_cost']
                 - (float) ($line['modifier_cost'] ?? 0)
@@ -81,7 +85,7 @@ class ProfitCalculator
      * (untuk retur & hitung ulang). Modal produk memakai snapshot
      * unit_cost bila ada, selain itu buy_price produk saat ini.
      *
-     * @return array{line_total:int, product_cost:float, modifier_cost:int}
+     * @return array{line_total:int, product_cost:float, modifier_cost:int, inclusive_tax:int}
      */
     public function lineComponents(TransactionDetail $detail): array
     {
@@ -96,10 +100,25 @@ class ProfitCalculator
             $modifierCost += (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1));
         }
 
+        // PPN inclusive dari snapshot detail; detail lama tanpa
+        // snapshot diturunkan dari tipe/tarif produk saat ini agar
+        // profit:recalculate memperbaiki profit inclusive lama.
+        $taxType = $detail->tax_type ?? $detail->product?->tax_type ?? 'exclusive';
+        $inclusiveTax = $taxType === 'inclusive'
+            ? ($detail->tax_type !== null
+                ? (int) ($detail->tax_amount ?? 0)
+                : app(TaxService::class)->inclusiveTaxAmount(
+                    (int) $detail->price,
+                    'inclusive',
+                    (float) ($detail->product?->tax_rate ?? 0)
+                ))
+            : 0;
+
         return [
             'line_total' => (int) $detail->price,
             'product_cost' => $unitCost * $qty,
             'modifier_cost' => $modifierCost,
+            'inclusive_tax' => $inclusiveTax,
         ];
     }
 

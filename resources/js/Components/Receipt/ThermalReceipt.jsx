@@ -34,12 +34,19 @@ export default function ThermalReceipt({
         transaction?.customer_voucher_discount || 0
     );
 
+    // PPN exclusive ditambah ke total; inclusive sudah termasuk
+    // harga produk (hanya keterangan). Transaksi lama tanpa
+    // rincian diperlakukan exclusive seperti sebelumnya.
+    const taxExclusive = Number(
+        transaction?.tax_exclusive_total ?? transaction?.tax_total ?? 0
+    );
+    const taxInclusive = Number(transaction?.tax_inclusive_total ?? 0);
     // Calculate totals
     const subtotal =
         (transaction?.grand_total || 0) +
         (transaction?.discount || 0) -
         (transaction?.shipping_cost || 0) -
-        (transaction?.tax_total || 0) +
+        taxExclusive +
         Number(transaction?.custom_reducing_total || 0) -
         Number(transaction?.custom_additive_total || 0) +
         promoDiscount +
@@ -264,10 +271,16 @@ export default function ThermalReceipt({
                         <span>{formatCurrency(shipping)}</span>
                     </div>
                 )}
-                {Number(transaction?.tax_total || 0) > 0 && (
+                {taxExclusive > 0 && (
                     <div className="flex justify-between">
                         <span>PPN {Number(transaction?.tax_rate || 11).toFixed(0)}%</span>
-                        <span>{formatCurrency(transaction?.tax_total)}</span>
+                        <span>+{formatCurrency(taxExclusive)}</span>
+                    </div>
+                )}
+                {taxInclusive > 0 && (
+                    <div className="flex justify-between">
+                        <span>Termasuk PPN {Number(transaction?.tax_rate || 11).toFixed(0)}%</span>
+                        <span>{formatCurrency(taxInclusive)}</span>
                     </div>
                 )}
                 <div className="flex justify-between font-bold text-sm">

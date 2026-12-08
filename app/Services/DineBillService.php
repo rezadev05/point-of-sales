@@ -59,7 +59,7 @@ class DineBillService
 
         $bill->update([
             'subtotal' => $subtotal,
-            'grand_total' => max(0, $subtotal - (int) $bill->discount_total) + (int) $bill->tax_total,
+            'grand_total' => max(0, $subtotal - (int) $bill->discount_total) + (int) ($bill->tax_exclusive_total ?? $bill->tax_total),
         ]);
 
         return $bill->fresh();

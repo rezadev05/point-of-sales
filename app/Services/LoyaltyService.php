@@ -227,30 +227,49 @@ class LoyaltyService
 
         $effectiveRate = 0;
         $taxTotal = 0;
-        $taxableItems = [];
+        $taxExclusiveTotal = 0;
+        $taxInclusiveTotal = 0;
+        $itemTaxes = [];
 
         foreach ($items as $item) {
             $pid = $item['product_id'] ?? null;
             $lineTotal = (int) ($item['line_total'] ?? 0);
-            if ($pid && $lineTotal > 0) {
-                $rate = (float) ($productTaxes[$pid] ?? $defaultTaxRate);
-                $type = $productTaxTypes[$pid] ?? 'exclusive';
-                $taxResult = $taxService->calculateLineItem($lineTotal, $type, $rate);
-                $taxTotal += $taxResult['tax_amount'];
-                if ($rate > 0) {
-                    $effectiveRate = $rate;
-                }
-                $taxableItems[] = ['product_id' => $pid, 'line_total' => $lineTotal, 'tax_amount' => $taxResult['tax_amount']];
+            $rate = $pid ? (float) ($productTaxes[$pid] ?? $defaultTaxRate) : 0.0;
+            $type = $pid ? ($productTaxTypes[$pid] ?? 'exclusive') : 'exclusive';
+            $taxResult = $pid && $lineTotal > 0
+                ? $taxService->calculateLineItem($lineTotal, $type, $rate)
+                : ['tax_amount' => 0];
+            $taxAmount = (int) $taxResult['tax_amount'];
+            $taxTotal += $taxAmount;
+            // Inclusive sudah termasuk harga baris: hanya dicatat,
+            // tidak ditambahkan lagi ke grand total (konsisten
+            // dengan settlement dine-in).
+            if ($type === 'inclusive') {
+                $taxInclusiveTotal += $taxAmount;
+            } else {
+                $taxExclusiveTotal += $taxAmount;
             }
+            if ($rate > 0 && $lineTotal > 0) {
+                $effectiveRate = $rate;
+            }
+            $itemTaxes[] = [
+                'cart_id' => $item['cart_id'] ?? null,
+                'product_id' => $pid,
+                'tax_type' => $type,
+                'tax_rate' => $rate,
+                'tax_amount' => $taxAmount,
+            ];
         }
 
-        // Also tax shipping if needed (simple: apply effective tax rate)
+        // Pajak ongkir bersifat exclusive: ditambah ke total bayar.
+        $shippingTax = 0;
         if ($shippingCost > 0 && $effectiveRate > 0) {
             $shippingTax = (int) round($shippingCost * $effectiveRate / 100);
             $taxTotal += $shippingTax;
+            $taxExclusiveTotal += $shippingTax;
         }
 
-        $grandTotal = $baseGrandTotal + $taxTotal + $customAdditiveTotal;
+        $grandTotal = $baseGrandTotal + $taxExclusiveTotal + $customAdditiveTotal;
         $pointsEarnedPreview = $this->calculateEarnPoints(
             $customer,
             max(0, $grandTotal - $shippingCost),
@@ -273,6 +292,9 @@ class LoyaltyService
                 'custom_additive_total' => $customAdditiveTotal,
                 'shipping_cost' => $shippingCost,
                 'tax_total' => $taxTotal,
+                'tax_exclusive_total' => $taxExclusiveTotal,
+                'tax_inclusive_total' => $taxInclusiveTotal,
+                'shipping_tax_total' => $shippingTax,
                 'tax_rate' => $effectiveRate ?: null,
                 'grand_total' => $grandTotal,
                 'available_loyalty_points' => $availablePoints,
@@ -281,6 +303,7 @@ class LoyaltyService
                 'points_value' => $redeemPointValue,
                 'points_earned_preview' => $pointsEarnedPreview,
             ],
+            'item_taxes' => $itemTaxes,
             'customer' => $customer ? [
                 'id' => $customer->id,
                 'is_loyalty_member' => (bool) $customer->is_loyalty_member,

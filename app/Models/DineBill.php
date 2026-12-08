@@ -28,6 +28,8 @@ class DineBill extends Model
         'subtotal',
         'discount_total',
         'tax_total',
+        'tax_exclusive_total',
+        'tax_inclusive_total',
         'grand_total',
         'transaction_id',
         'settled_at',
@@ -42,6 +44,8 @@ class DineBill extends Model
             'subtotal' => 'integer',
             'discount_total' => 'integer',
             'tax_total' => 'integer',
+            'tax_exclusive_total' => 'integer',
+            'tax_inclusive_total' => 'integer',
             'grand_total' => 'integer',
             'settled_at' => 'datetime',
         ];

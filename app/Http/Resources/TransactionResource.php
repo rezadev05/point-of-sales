@@ -33,6 +33,8 @@ class TransactionResource extends JsonResource
             'custom_additive_total' => (float) ($this->custom_additive_total ?? 0),
             'tax_rate' => (float) $this->tax_rate,
             'tax_total' => (float) $this->tax_total,
+            'tax_exclusive_total' => (float) ($this->tax_exclusive_total ?? $this->tax_total),
+            'tax_inclusive_total' => (float) ($this->tax_inclusive_total ?? 0),
             'loyalty_discount_total' => (float) $this->loyalty_discount_total,
             'customer_voucher_discount' => (float) $this->customer_voucher_discount,
             'grand_total' => (float) $this->grand_total,

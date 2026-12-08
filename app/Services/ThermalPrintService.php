@@ -98,7 +98,9 @@ class ThermalPrintService
         $promoDiscount = (int) $transaction->details->sum('discount_total');
         $voucherDiscount = (int) ($transaction->customer_voucher_discount ?? 0);
         $loyaltyDiscount = (int) ($transaction->loyalty_discount_total ?? 0);
-        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0)
+        $taxExclusive = (int) ($transaction->tax_exclusive_total ?? $transaction->tax_total ?? 0);
+        $taxInclusive = (int) ($transaction->tax_inclusive_total ?? 0);
+        $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - $taxExclusive
             + (int) ($transaction->custom_reducing_total ?? 0) - (int) ($transaction->custom_additive_total ?? 0)
             + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
         $lines[] = $this->leftRight('Subtotal', number_format($subtotal, 0, ',', '.'), $maxWidth);
@@ -123,8 +125,11 @@ class ThermalPrintService
                 $maxWidth
             );
         }
-        if (($transaction->tax_total ?? 0) > 0) {
-            $lines[] = $this->leftRight('PPN', number_format((int) $transaction->tax_total, 0, ',', '.'), $maxWidth);
+        if ($taxExclusive > 0) {
+            $lines[] = $this->leftRight('PPN', '+'.number_format($taxExclusive, 0, ',', '.'), $maxWidth);
+        }
+        if ($taxInclusive > 0) {
+            $lines[] = $this->leftRight('Termasuk PPN', number_format($taxInclusive, 0, ',', '.'), $maxWidth);
         }
         if (($transaction->shipping_cost ?? 0) > 0) {
             $lines[] = $this->leftRight('Ongkir', number_format((int) $transaction->shipping_cost, 0, ',', '.'), $maxWidth);

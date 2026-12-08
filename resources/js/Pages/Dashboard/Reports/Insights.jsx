@@ -6,6 +6,7 @@ import InsightsSummary from "@/Components/Reports/InsightsSummary";
 import InsightsCustomerSummary from "@/Components/Reports/InsightsCustomerSummary";
 import InsightsCharts from "@/Components/Reports/InsightsCharts";
 import PaymentMethodSummaryCards from "@/Components/Dashboard/PaymentMethodSummaryCards";
+import InsightsFinancialBreakdown from "@/Components/Reports/InsightsFinancialBreakdown";
 import { useAuthorization } from "@/Utils/authorization";
 import InsightsTables from "@/Components/Reports/InsightsTables";
 import InsightsRepeatCustomers from "@/Components/Reports/InsightsRepeatCustomers";
@@ -34,6 +35,7 @@ export default function Insights({
     salesByHour,
     salesByDay,
     paymentMethodSummary = null,
+    financialBreakdown = null,
     topSellingProducts,
     lowPerformingProducts,
     marginByProduct,
@@ -171,6 +173,14 @@ export default function Insights({
                                 data={paymentMethodSummary}
                             />
                         </div>
+                    )}
+
+                {/* Rincian keuangan seluruh komponen, di bawah grafik
+                    metode pembayaran, mengikuti filter aktif. Hanya
+                    untuk pemegang permission-nya. */}
+                {can("insights-financial-breakdown-access") &&
+                    financialBreakdown && (
+                        <InsightsFinancialBreakdown data={financialBreakdown} />
                     )}
 
                 <InsightsCustomerSummary

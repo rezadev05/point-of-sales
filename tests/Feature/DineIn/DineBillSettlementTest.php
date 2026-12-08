@@ -155,11 +155,15 @@ class DineBillSettlementTest extends TestCase
         $this->assertSame(2200, $result->taxTotal);
         $this->assertSame(22200, $result->grandTotal);
         $this->assertSame(2200, (int) $result->transaction->tax_total);
+        $this->assertSame(2200, (int) $result->transaction->tax_exclusive_total);
+        $this->assertSame(0, (int) $result->transaction->tax_inclusive_total);
+        // Profit dari harga bersih: 20.000 - modal 5.000.
+        $this->assertSame(15000, (int) $result->transaction->profits()->sum('total'));
     }
 
     public function test_inclusive_tax_is_not_added_again_to_grand_total(): void
     {
-        [$bill] = $this->makeBill(qty: 1, price: 11100, taxType: 'inclusive', taxRate: 11);
+        [$bill] = $this->makeBill(qty: 1, price: 11100, buyPrice: 6000, taxType: 'inclusive', taxRate: 11);
 
         $result = app(DineBillSettlementService::class)
             ->settleCash($bill, $this->cashier->id, 20000);
@@ -167,5 +171,12 @@ class DineBillSettlementTest extends TestCase
         $this->assertSame(1100, $result->taxTotal);
         $this->assertSame(11100, $result->grandTotal);
         $this->assertSame(1100, (int) $result->transaction->tax_total);
+        $this->assertSame(0, (int) $result->transaction->tax_exclusive_total);
+        $this->assertSame(1100, (int) $result->transaction->tax_inclusive_total);
+        // Profit dari nilai bersih tanpa PPN: 10.000 - 6.000.
+        $this->assertSame(4000, (int) $result->transaction->profits()->sum('total'));
+        $detail = $result->transaction->details()->first();
+        $this->assertSame('inclusive', $detail->tax_type);
+        $this->assertSame(1100, (int) $detail->tax_amount);
     }
 }

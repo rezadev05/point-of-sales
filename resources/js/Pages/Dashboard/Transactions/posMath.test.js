@@ -22,6 +22,24 @@ describe('posMath', () => {
 
         expect(totals.baseSubtotal).toBe(100000);
         expect(totals.payable).toBe(105450);
+        // Preview lama tanpa rincian: pajak diperlakukan exclusive.
+        expect(totals.taxExclusiveTotal).toBe(10450);
+        expect(totals.taxInclusiveTotal).toBe(0);
+    });
+
+    it('memisahkan PPN exclusive dan inclusive', () => {
+        const totals = summarizePricing({
+            summary: {
+                tax_total: 2750,
+                tax_exclusive_total: 1650,
+                tax_inclusive_total: 1100,
+                grand_total: 27750,
+            },
+        });
+
+        expect(totals.taxExclusiveTotal).toBe(1650);
+        expect(totals.taxInclusiveTotal).toBe(1100);
+        expect(totals.payable).toBe(27750);
     });
 
     it('falls back to the cart total when the preview is empty', () => {

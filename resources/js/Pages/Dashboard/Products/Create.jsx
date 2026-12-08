@@ -4,7 +4,7 @@ import PageHeader from "@/Components/UI/PageHeader";
 import ProductForm from "@/Components/Products/ProductForm";
 import { IconArrowLeft } from "@tabler/icons-react";
 
-export default function Create({ categories, products, units = [], modifierGroups = [] }) {
+export default function Create({ categories, products, units = [], modifierGroups = [], defaultTaxRate = 11 }) {
     return (
         <>
             <Head title="Tambah Produk" />
@@ -26,6 +26,7 @@ export default function Create({ categories, products, units = [], modifierGroup
                 products={products}
                 units={units}
                 modifierGroups={modifierGroups}
+                defaultTaxRate={defaultTaxRate}
             />
         </>
     );

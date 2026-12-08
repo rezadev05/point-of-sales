@@ -21,6 +21,7 @@ export default function ProductForm({
     modifierGroups = [],
     productModifierGroups = [],
     productModifierOverrides = {},
+    defaultTaxRate = 11,
 }) {
     const { t } = useTranslation();
     const isEdit = mode === "edit";
@@ -74,7 +75,9 @@ export default function ProductForm({
               min_stock: "",
               max_stock: "",
               tax_type: "exclusive",
-              tax_rate: "11",
+              // Tarif awal dari Pengaturan Toko (data toko), tetap
+              // bisa diubah per produk sebelum simpan.
+              tax_rate: String(defaultTaxRate ?? 11),
               is_composite: false,
               components: [],
               units: [],
