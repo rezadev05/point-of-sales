@@ -19,6 +19,7 @@ class PermissionSeeder extends Seeder
 
         // dashboard permissions
         $create('dashboard-access');
+        $create('dashboard-payment-methods-access');
 
         // users permissions
         $create('users-access');

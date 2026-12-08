@@ -233,11 +233,28 @@ class ThermalPrintService
             $lines[] = $this->left('Tutup: '.$shift->closed_at->copy()->setTimezone($timezone)->format('d/m/Y H:i'), $maxWidth);
         }
 
+        // Kolom ringkasan di cashier_shifts baru terisi saat shift ditutup.
+        // Untuk shift yang masih berjalan (Laporan X) angka harus dihitung
+        // langsung dari transaksi shift ini, kalau tidak semuanya nol.
+        // Shift yang sudah ditutup memakai snapshot final saat penutupan
+        // (Laporan Z).
+        $summary = $shift->isOpen()
+            ? app(CashierShiftService::class)->calculateSummary($shift)
+            : [
+                'cash_sales_total' => (int) $shift->cash_sales_total,
+                'non_cash_sales_total' => (int) $shift->non_cash_sales_total,
+                'cash_refund_total' => (int) $shift->cash_refund_total,
+                'non_cash_refund_total' => (int) $shift->non_cash_refund_total,
+                'transactions_count' => (int) $shift->transactions_count,
+                'sales_returns_count' => (int) $shift->sales_returns_count,
+                'expected_cash' => (int) $shift->expected_cash,
+            ];
+
         $lines[] = $this->line($maxWidth);
-        $lines[] = $this->leftRight('Penjualan Tunai', number_format((int) $shift->cash_sales_total, 0, ',', '.'), $maxWidth);
-        $lines[] = $this->leftRight('Penjualan Non Tunai', number_format((int) $shift->non_cash_sales_total, 0, ',', '.'), $maxWidth);
-        $lines[] = $this->leftRight('Retur Tunai', '-'.number_format((int) $shift->cash_refund_total, 0, ',', '.'), $maxWidth);
-        $lines[] = $this->leftRight('Retur Non Tunai', '-'.number_format((int) $shift->non_cash_refund_total, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('Penjualan Tunai', number_format((int) $summary['cash_sales_total'], 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('Penjualan Non Tunai', number_format((int) $summary['non_cash_sales_total'], 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('Retur Tunai', '-'.number_format((int) $summary['cash_refund_total'], 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('Retur Non Tunai', '-'.number_format((int) $summary['non_cash_refund_total'], 0, ',', '.'), $maxWidth);
 
         if ($shift->relationLoaded('cashMovements')) {
             $movements = $shift->cashMovements;
@@ -254,11 +271,11 @@ class ThermalPrintService
         }
 
         $lines[] = $this->line($maxWidth);
-        $lines[] = $this->leftRight('Total Transaksi', (string) $shift->transactions_count, $maxWidth);
-        $lines[] = $this->leftRight('Total Retur', (string) $shift->sales_returns_count, $maxWidth);
+        $lines[] = $this->leftRight('Total Transaksi', (string) $summary['transactions_count'], $maxWidth);
+        $lines[] = $this->leftRight('Total Retur', (string) $summary['sales_returns_count'], $maxWidth);
         $lines[] = $this->line($maxWidth);
         $lines[] = $this->leftRight('MODAL AWAL', number_format((int) $shift->opening_cash, 0, ',', '.'), $maxWidth);
-        $lines[] = $this->leftRight('EXPECTED CASH', number_format((int) $shift->expected_cash, 0, ',', '.'), $maxWidth);
+        $lines[] = $this->leftRight('EXPECTED CASH', number_format((int) $summary['expected_cash'], 0, ',', '.'), $maxWidth);
 
         if ($shift->actual_cash !== null) {
             $lines[] = $this->leftRight('KAS FISIK', number_format((int) $shift->actual_cash, 0, ',', '.'), $maxWidth);

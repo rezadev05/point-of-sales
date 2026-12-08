@@ -20,6 +20,7 @@ class RoleSeeder extends Seeder
 
         $this->normalizeLegacyPermissionRole();
 
+        $this->createRoleWithPermissions('dashboard-payment-methods-access', 'dashboard-payment-methods-access');
         $this->createRoleWithPermissions('users-access', '%users%');
         $this->createRoleWithPermissions('roles-access', '%roles%');
         $this->createRoleWithPermissions('permissions-access', '%permissions%');

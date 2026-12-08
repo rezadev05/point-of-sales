@@ -26,6 +26,8 @@ import {
     IconWallet,
 } from "@tabler/icons-react";
 import { formatCurrency } from "@/Utils/format";
+import PaymentMethodSummaryCards from "@/Components/Dashboard/PaymentMethodSummaryCards";
+import { useAuthorization } from "@/Utils/authorization";
 
 // Stat Card Component
 function StatCard({ title, value, subtitle, icon: Icon, gradient, trend }) {
@@ -150,10 +152,12 @@ export default function Dashboard({
     recentTransactions = [],
     topCustomers = [],
     topLocations = [],
+    paymentMethodSummary = null,
     lowStockProducts = [],
     activeShifts = [],
     setupChecklist = {},
 }) {
+    const { can } = useAuthorization();
     const chartRef = useRef(null);
     const chartInstance = useRef(null);
 
@@ -540,6 +544,16 @@ export default function Dashboard({
                             </ul>
                         )}
                     </ListCard>
+
+                    {/* Grafik bulat + rincian dana masuk per metode
+                        pembayaran, di sebelah Lokasi Terbanyak.
+                        Hanya untuk pemegang permission-nya. */}
+                    {can("dashboard-payment-methods-access") &&
+                        paymentMethodSummary && (
+                            <PaymentMethodSummaryCards
+                                data={paymentMethodSummary}
+                            />
+                        )}
                 </div>
 
                 {/* Recent Transactions */}
