@@ -120,7 +120,7 @@ class DocumentController extends Controller
     {
         $this->ensureFontDirectory();
 
-        $transaction = Transaction::with(['details.product', 'details.modifiers', 'cashier', 'customer', 'warehouse.outlet', 'adjustments', 'tenders'])
+        $transaction = Transaction::with(['details.product', 'details.modifiers', 'cashier', 'customer', 'warehouse.outlet', 'adjustments'])
             ->where('invoice', $invoice)
             ->firstOrFail();
         $this->ensureWarehouseAccess($transaction->warehouse);
@@ -165,6 +165,7 @@ class DocumentController extends Controller
 
         $lines = 4; // garis pemisah
         $lines += 4; // No/Tgl/Kasir/Pelanggan
+        $lines += $transaction->order_type ? 1 : 0; // Tipe pesanan
         if (($receipt['receipt_show_store_name'] ?? true) && ! empty($header['name'])) {
             $lines += $wrap($header['name']) + 0.5;
         }
@@ -194,15 +195,7 @@ class DocumentController extends Controller
             + $transaction->adjustments->count()
             + (($transaction->shipping_cost ?? 0) > 0 ? 1 : 0)
             + (($transaction->tax_total ?? 0) > 0 ? 1 : 0);
-        // Bayar/Kembali: satu baris per tender bila split, kalau tidak
-        // satu baris Bayar (+ Kembali bila ada).
-        $tenders = $transaction->relationLoaded('tenders')
-            ? $transaction->tenders
-            : $transaction->tenders()->get();
-        $cashTenderChange = (int) ($tenders->firstWhere('method', 'cash')?->change ?? 0);
-        $lines += $tenders->isNotEmpty()
-            ? $tenders->count() + ($cashTenderChange > 0 ? 1 : 0)
-            : 1 + (($transaction->change ?? 0) > 0 ? 1 : 0);
+        $lines += 1 + (($transaction->change ?? 0) > 0 ? 1 : 0); // Bayar/Kembali
         $footer = trim((string) ($receipt['footer_text'] ?? ''));
         $lines += $footer !== '' ? collect(explode("\n", $footer))->sum(fn ($l) => $wrap($l)) : 1;
 
