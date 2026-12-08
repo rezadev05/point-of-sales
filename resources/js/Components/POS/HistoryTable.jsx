@@ -106,11 +106,10 @@ export default function HistoryTable({
                                         ) : null}
                                         <a
                                             href={`https://wa.me/?text=${encodeURIComponent(
-                                                `Invoice ${transaction.invoice}: ${route(
-                                                    "transactions.public",
-                                                    transaction.invoice,
-                                                    { token: transaction.access_token }
-                                                )}`
+                                                `Invoice ${transaction.invoice}: ${route("transactions.public", {
+                                                    invoice: transaction.invoice,
+                                                    token: transaction.access_token,
+                                                })}`
                                             )}`}
                                             target="_blank"
                                             rel="noopener noreferrer"

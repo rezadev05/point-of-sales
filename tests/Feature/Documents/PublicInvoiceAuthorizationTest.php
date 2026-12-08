@@ -8,10 +8,12 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\CashierShiftService;
+use App\Services\CrmAutomationService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PublicInvoiceAuthorizationTest extends TestCase
@@ -102,5 +104,31 @@ class PublicInvoiceAuthorizationTest extends TestCase
             'invoice' => 'INV-NOT-EXIST',
             'token' => $this->transaction->access_token,
         ]))->assertNotFound();
+    }
+
+    public function test_public_invoice_legacy_null_token_is_not_open_without_token(): void
+    {
+        // Transaksi lama access_token-nya kosong: tanpa token harus
+        // tetap 404, bukan terbuka (where null) dan bukan 500.
+        DB::table('transactions')
+            ->where('id', $this->transaction->id)
+            ->update(['access_token' => null]);
+
+        $this->get(route('transactions.public', $this->transaction->invoice))
+            ->assertNotFound();
+        $this->get('/share/transactions/'.$this->transaction->invoice.'?token=')
+            ->assertNotFound();
+    }
+
+    public function test_invoice_share_campaign_link_carries_access_token(): void
+    {
+        $campaign = app(CrmAutomationService::class)
+            ->createInvoiceShareCampaignForTransaction($this->transaction, $this->transaction->cashier_id);
+
+        $payload = $campaign->logs->first()->payload;
+        $this->assertStringContainsString(
+            '/share/transactions/'.$this->transaction->invoice.'?token='.$this->transaction->access_token,
+            $payload['message']
+        );
     }
 }
