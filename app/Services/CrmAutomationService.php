@@ -9,7 +9,6 @@ use App\Models\CustomerCampaign;
 use App\Models\CustomerCampaignLog;
 use App\Models\Outlet;
 use App\Models\Receivable;
-use App\Models\Setting;
 use App\Models\Transaction;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -146,8 +145,7 @@ class CrmAutomationService
         ])->values()->all();
 
         $outlet = $campaign->outlet_id ? Outlet::find($campaign->outlet_id) : null;
-        $waAvailable = Setting::getBoolForOutlet('wa_enabled', $outlet, false)
-            && Setting::getForOutlet('wa_service_url', $outlet)
+        $waAvailable = ($this->whatsAppService?->isAvailable($outlet) ?? false)
             && ($this->whatsAppService?->status($outlet)['connected'] ?? false);
 
         foreach ($audience as $customer) {

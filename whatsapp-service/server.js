@@ -6,6 +6,8 @@ const app = express();
 app.use(express.json());
 
 const SERVICE_TOKEN = process.env.WA_SERVICE_TOKEN || '';
+const HOST = process.env.HOST || '127.0.0.1';
+const IS_LOOPBACK = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
 
 function timingSafeEqual(a, b) {
     const bufA = Buffer.from(String(a));
@@ -16,6 +18,10 @@ function timingSafeEqual(a, b) {
 
 function requireServiceToken(req, res, next) {
     if (!SERVICE_TOKEN) {
+        // Local-only use (default bind 127.0.0.1) works without a token so a
+        // fresh `npm start` can connect; anything exposed beyond loopback
+        // must set WA_SERVICE_TOKEN (matching the POS .env).
+        if (IS_LOOPBACK) return next();
         return res.status(503).json({ status: false, reason: 'service token not configured' });
     }
 
@@ -119,5 +125,9 @@ app.post('/disconnect', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3001;
-const HOST = process.env.HOST || '127.0.0.1';
-app.listen(PORT, HOST, () => console.log(`WA service running on ${HOST}:${PORT}`));
+app.listen(PORT, HOST, () => {
+    console.log(`WA service running on ${HOST}:${PORT}`);
+    if (!SERVICE_TOKEN && IS_LOOPBACK) {
+        console.log('WA_SERVICE_TOKEN not set: accepting local (loopback) requests only. Set WA_SERVICE_TOKEN here and in the POS .env to require a token.');
+    }
+});
