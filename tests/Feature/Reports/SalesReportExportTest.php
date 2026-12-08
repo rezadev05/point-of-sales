@@ -79,7 +79,7 @@ class SalesReportExportTest extends TestCase
 
         $spreadsheet = $this->parseExport();
 
-        $this->assertSame(['Ringkasan', 'Detail'], $spreadsheet->getSheetNames());
+        $this->assertSame(['Ringkasan', 'Detail', 'Produk'], $spreadsheet->getSheetNames());
 
         $summaryRows = $spreadsheet->getSheetByName('Ringkasan')->toArray();
         $summary = [];
@@ -109,6 +109,26 @@ class SalesReportExportTest extends TestCase
         $this->assertEquals(20_000, $rowsByInvoice[$first->invoice][9]);
         $this->assertEquals(20_000, $rowsByInvoice[$second->invoice][6]);
         $this->assertEquals(10_000, $rowsByInvoice[$second->invoice][9]);
+
+        $produk = $spreadsheet->getSheetByName('Produk')->toArray();
+        $this->assertSame(
+            ['No', 'Invoice', 'Tanggal', 'Pelanggan', 'Kasir', 'Nama Produk', 'Item / Qty', 'Total', 'Retur', 'Total Bersih', 'Profit'],
+            $produk[0]
+        );
+        $produkByInvoice = collect(array_slice($produk, 1))->keyBy(fn ($row) => $row[1]);
+        $this->assertCount(2, $produkByInvoice);
+        $this->assertSame('2026-05-01 08:00:00', $produkByInvoice[$first->invoice][2]);
+        $this->assertSame('Pelanggan Export', $produkByInvoice[$first->invoice][3]);
+        $this->assertSame('Kasir Export', $produkByInvoice[$first->invoice][4]);
+        $this->assertSame('Produk Export', $produkByInvoice[$first->invoice][5]);
+        $this->assertEquals(2, $produkByInvoice[$first->invoice][6]);
+        $this->assertEquals(40_000, $produkByInvoice[$first->invoice][7]);
+        $this->assertEquals(0, $produkByInvoice[$first->invoice][8]);
+        $this->assertEquals(40_000, $produkByInvoice[$first->invoice][9]);
+        $this->assertEquals(20_000, $produkByInvoice[$first->invoice][10]);
+        $this->assertEquals(1, $produkByInvoice[$second->invoice][6]);
+        $this->assertEquals(20_000, $produkByInvoice[$second->invoice][7]);
+        $this->assertEquals(10_000, $produkByInvoice[$second->invoice][10]);
     }
 
     public function test_sales_report_export_respects_date_and_cashier_filters(): void
@@ -141,6 +161,13 @@ class SalesReportExportTest extends TestCase
         $this->assertCount(2, $detail);
         $this->assertSame($second->invoice, $detail[1][1]);
         $this->assertSame('Kasir B', $detail[1][4]);
+
+        // Sheet Produk ikut filter yang sama: hanya produk transaksi kedua.
+        $produk = $spreadsheet->getSheetByName('Produk')->toArray();
+        $this->assertCount(2, $produk);
+        $this->assertSame($second->invoice, $produk[1][1]);
+        $this->assertSame('Produk Filter', $produk[1][5]);
+        $this->assertEquals(1, $produk[1][6]);
 
         $summaryRows = $spreadsheet->getSheetByName('Ringkasan')->toArray();
         $summary = [];
@@ -197,6 +224,69 @@ class SalesReportExportTest extends TestCase
         $this->assertEquals(20_000, $summary['Total Profit']);
         $this->assertEquals(2, $summary['Item Terjual']);
         $this->assertEquals(2, $summary['Jumlah Transaksi']);
+    }
+
+    public function test_sales_report_export_produk_sheet_lists_each_sold_product_with_returns_discount_and_profit(): void
+    {
+        $category = Category::create(['name' => 'Kategori Produk', 'description' => 'Testing', 'image' => 'category.png']);
+        $customer = Customer::create(['name' => 'Pelanggan Produk', 'no_telp' => '628182222222', 'address' => 'Jl. Produk 1']);
+        $cashier = User::factory()->create(['name' => 'Kasir Produk']);
+        $productA = $this->createProduct($category, 'Produk A', 'EXP-A', 10_000, 20_000);
+        $productB = $this->createProduct($category, 'Produk B', 'EXP-B', 5_000, 15_000);
+
+        // Satu transaksi, dua produk, diskon manual 6.000.
+        $tx = $this->createTransactionWithItems($cashier, $customer, Carbon::parse('2026-05-10 09:00:00'), [
+            [$productA, 2],
+            [$productB, 1],
+        ], 6000);
+
+        // Retur selesai 1x Produk A + reversal profit seperti
+        // CompleteSalesReturnAction: -(harga jual - HPP) x qty.
+        $detailA = $tx->refresh()->details->firstWhere('product_id', $productA->id);
+        $this->createSalesReturn($tx, $detailA, 1, SalesReturnStatus::Completed);
+        $tx->profits()->create(['total' => -10_000]);
+
+        // Retur draft Produk B: diabaikan.
+        $detailB = $tx->refresh()->details->firstWhere('product_id', $productB->id);
+        $this->createSalesReturn($tx, $detailB, 1, SalesReturnStatus::Draft);
+
+        $spreadsheet = $this->parseExport();
+
+        $produk = $spreadsheet->getSheetByName('Produk')->toArray();
+        $this->assertSame(
+            ['No', 'Invoice', 'Tanggal', 'Pelanggan', 'Kasir', 'Nama Produk', 'Item / Qty', 'Total', 'Retur', 'Total Bersih', 'Profit'],
+            $produk[0]
+        );
+        $rows = collect(array_slice($produk, 1))->keyBy(fn ($row) => $row[1].'|'.$row[5]);
+        $this->assertCount(2, $rows);
+
+        // Produk A: Total 40.000, Retur 20.000, Bersih 20.000.
+        // Profit = (40.000 - 4.364 diskon) - (10.000 x 2) - (20.000 - 10.000 x 1) = 5.636.
+        $rowA = $rows[$tx->invoice.'|Produk A'];
+        $this->assertSame('2026-05-10 09:00:00', $rowA[2]);
+        $this->assertSame('Pelanggan Produk', $rowA[3]);
+        $this->assertSame('Kasir Produk', $rowA[4]);
+        $this->assertEquals(2, $rowA[6]);
+        $this->assertEquals(40_000, $rowA[7]);
+        $this->assertEquals(20_000, $rowA[8]);
+        $this->assertEquals(20_000, $rowA[9]);
+        $this->assertEquals(5_636, $rowA[10]);
+
+        // Produk B: Total 15.000, tanpa retur.
+        // Profit = (15.000 - 1.636 diskon) - (5.000 x 1) = 8.364.
+        $rowB = $rows[$tx->invoice.'|Produk B'];
+        $this->assertEquals(1, $rowB[6]);
+        $this->assertEquals(15_000, $rowB[7]);
+        $this->assertEquals(0, $rowB[8]);
+        $this->assertEquals(15_000, $rowB[9]);
+        $this->assertEquals(8_364, $rowB[10]);
+
+        // Jumlah profit per produk sama dengan Profit transaksi di Detail.
+        $detail = collect($spreadsheet->getSheetByName('Detail')->toArray())
+            ->slice(1)
+            ->keyBy(fn ($row) => $row[1]);
+        $this->assertEquals(14_000, $detail[$tx->invoice][9]);
+        $this->assertEquals($detail[$tx->invoice][9], $rowA[10] + $rowB[10]);
     }
 
     public function test_sales_report_export_forbidden_without_permission(): void
@@ -296,6 +386,61 @@ class SalesReportExportTest extends TestCase
             'created_at' => $createdAt,
             'updated_at' => $createdAt,
         ])->saveQuietly();
+
+        return $transaction;
+    }
+
+    /**
+     * Transaksi multi-produk dengan diskon manual; baris profit dibuat
+     * dengan rumus yang sama seperti CheckoutService (alokasi diskon
+     * proporsional per baris).
+     */
+    private function createTransactionWithItems(User $cashier, Customer $customer, Carbon $createdAt, array $items, int $discount = 0): Transaction
+    {
+        $lines = [];
+        $subtotal = 0;
+        foreach ($items as [$product, $qty]) {
+            $lineTotal = $product->sell_price * $qty;
+            $lines[] = [$product, $qty, $lineTotal];
+            $subtotal += $lineTotal;
+        }
+        $grandTotal = $subtotal - $discount;
+
+        $transaction = Transaction::create([
+            'cashier_id' => $cashier->id,
+            'warehouse_id' => $this->warehouse->id,
+            'customer_id' => $customer->id,
+            'invoice' => 'TRX-'.strtoupper((string) str()->random(8)),
+            'cash' => $grandTotal,
+            'change' => 0,
+            'discount' => $discount,
+            'grand_total' => $grandTotal,
+            'payment_method' => 'cash',
+            'payment_status' => 'paid',
+        ]);
+        $transaction->forceFill([
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ])->saveQuietly();
+
+        foreach ($lines as [$product, $qty, $lineTotal]) {
+            $detail = $transaction->details()->create([
+                'product_id' => $product->id,
+                'qty' => $qty,
+                'base_unit_price' => $product->sell_price,
+                'unit_price' => $product->sell_price,
+                'price' => $lineTotal,
+            ]);
+            $detail->forceFill([
+                'created_at' => $createdAt,
+                'updated_at' => $createdAt,
+            ])->saveQuietly();
+
+            $allocated = (int) round($discount * $lineTotal / max(1, $subtotal));
+            $transaction->profits()->create([
+                'total' => ($lineTotal - $allocated) - ($product->buy_price * $qty),
+            ]);
+        }
 
         return $transaction;
     }

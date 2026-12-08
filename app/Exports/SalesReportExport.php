@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -13,13 +14,16 @@ use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
 /**
- * Export Laporan Penjualan (.xlsx, dua sheet).
+ * Export Laporan Penjualan (.xlsx, tiga sheet).
  *
  * Sheet "Ringkasan" memuat angka yang sama dengan kartu ringkasan di
  * halaman (pendapatan sudah neto dari retur penjualan yang selesai).
  * Sheet "Detail" memuat baris transaksi yang sama dengan tabel halaman,
  * ditambah kolom Retur dan Total Bersih supaya jumlah kolom Total Bersih
  * cocok dengan Pendapatan Bersih di ringkasan.
+ * Sheet "Produk" memuat satu baris per produk terjual (detail
+ * transaksi) dengan kolom Retur, Total Bersih, dan Profit per baris;
+ * jumlah Profit per transaksi sama dengan kolom Profit di Detail.
  */
 class SalesReportExport implements WithMultipleSheets
 {
@@ -108,6 +112,51 @@ class SalesReportExport implements WithMultipleSheets
             }
         };
 
-        return [$summarySheet, $detailSheet];
+        $productSheet = new class($exportData['productRows'] ?? collect()) implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStrictNullComparison, WithTitle
+        {
+            protected int $rowNumber = 0;
+
+            public function __construct(
+                protected Collection $rows,
+            ) {}
+
+            public function collection(): Collection
+            {
+                return $this->rows;
+            }
+
+            public function headings(): array
+            {
+                return ['No', 'Invoice', 'Tanggal', 'Pelanggan', 'Kasir', 'Nama Produk', 'Item / Qty', 'Total', 'Retur', 'Total Bersih', 'Profit'];
+            }
+
+            public function map($row): array
+            {
+                $this->rowNumber++;
+                $total = (int) round($row->total ?? 0);
+                $returned = (int) round($row->returned_total ?? 0);
+
+                return [
+                    $this->rowNumber,
+                    $row->invoice,
+                    Carbon::parse($row->created_at)->format('Y-m-d H:i:s'),
+                    $row->customer_name ?? 'Umum',
+                    $row->cashier_name ?? '',
+                    $row->product_title,
+                    (int) ($row->qty ?? 0),
+                    $total,
+                    $returned,
+                    $total - $returned,
+                    (int) round($row->profit ?? 0),
+                ];
+            }
+
+            public function title(): string
+            {
+                return 'Produk';
+            }
+        };
+
+        return [$summarySheet, $detailSheet, $productSheet];
     }
 }

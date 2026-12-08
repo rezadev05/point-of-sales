@@ -26,8 +26,14 @@
     $taxRate = $transaction->tax_rate ?? 0;
     $cash = $transaction->cash ?? 0;
     $change = $transaction->change ?? 0;
-    $paymentLabels = ['qris' => 'QRIS', 'cash' => 'TUNAI', 'midtrans' => 'MIDTRANS', 'xendit' => 'XENDIT'];
+    $paymentLabels = ['qris' => 'QRIS', 'cash' => 'TUNAI', 'midtrans' => 'MIDTRANS', 'xendit' => 'XENDIT', 'bank_transfer' => 'TRANSFER BANK', 'split' => 'SPLIT PEMBAYARAN', 'pay_later' => 'PIUTANG'];
     $paymentMethod = $paymentLabels[strtolower($transaction->payment_method ?? '')] ?? strtoupper($transaction->payment_method ?? 'TUNAI');
+    $tenders = $transaction->tenders ?? collect();
+    // Bayar = uang yang benar-benar diterima. Tanpa tender, `cash` hanya
+    // terisi untuk tunai: QRIS/transfer/gateway yang lunas mencatat cash
+    // = 0, jadi tampilkan total (aturan yang sama dipakai halaman print
+    // ThermalReceipt, Bluetooth escpos.js, dan ThermalPrintService).
+    $paidAmount = $cash > 0 ? $cash : $total;
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -150,9 +156,19 @@
     </table>
 
     <table class="rows" style="margin-top:4px;">
-        <tr><td>Bayar ({{ $paymentMethod }})</td><td class="r">{{ $formatPrice($paymentMethod === 'QRIS' && $cash <= 0 ? $total : $cash) }}</td></tr>
-        @if($change > 0)
-            <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($change) }}</td></tr>
+        @if($tenders->isNotEmpty())
+            {{-- Split: tiap tipe pembayaran tampil seperti di halaman print. --}}
+            @foreach($tenders as $tender)
+                <tr><td>{{ $paymentLabels[strtolower($tender->method)] ?? strtoupper($tender->method) }}</td><td class="r">{{ $formatPrice($tender->amount) }}</td></tr>
+                @if($tender->method === 'cash' && ($tender->change ?? 0) > 0)
+                    <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($tender->change) }}</td></tr>
+                @endif
+            @endforeach
+        @else
+            <tr><td>Bayar ({{ $paymentMethod }})</td><td class="r">{{ $formatPrice($paidAmount) }}</td></tr>
+            @if($change > 0)
+                <tr class="bold"><td>Kembali</td><td class="r">{{ $formatPrice($change) }}</td></tr>
+            @endif
         @endif
     </table>
 

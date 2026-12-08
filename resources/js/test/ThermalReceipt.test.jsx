@@ -131,3 +131,124 @@ describe('ThermalReceipt dark mode', () => {
         });
     });
 });
+
+describe('ThermalReceipt baris Bayar', () => {
+    const baseItem = {
+        id: 1,
+        qty: 1,
+        price: 9000,
+        unit_price: 9000,
+        base_unit_price: 9000,
+        discount_total: 0,
+        product: { title: 'Ayam Crispy Original' },
+    };
+    const makeTx = (overrides = {}) => ({
+        invoice: 'TRX-BAYAR',
+        created_at: '2026-12-08T10:38:00+07:00',
+        cashier: { name: 'John Doe' },
+        customer: { name: 'Lina' },
+        grand_total: 9000,
+        cash: 0,
+        change: 0,
+        payment_method: 'qris',
+        payment_status: 'paid',
+        details: [baseItem],
+        ...overrides,
+    });
+    // formatCurrency memakai spasi non-breaking (Intl id-ID): normalisasi
+    // supaya ekspektasi 'Rp 9.000' bisa dicocokkan.
+    const paymentRowText = (label) =>
+        screen
+            .getByText(label)
+            .closest('div')
+            .textContent.replace(/\u00A0/g, ' ');
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])(
+        'QRIS lunas tanpa tender (cash 0): Bayar (QRIS) menampilkan total, bukan Rp 0 — %s',
+        (paperSize, Receipt) => {
+            render(
+                <Receipt
+                    transaction={makeTx({ payment_method: 'qris', cash: 0 })}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+            expect(paymentRowText('Bayar (QRIS)')).toContain('Rp 9.000');
+        },
+    );
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])(
+        'Transfer bank lunas tanpa tender (cash 0): Bayar (TRANSFER BANK) menampilkan total — %s',
+        (paperSize, Receipt) => {
+            render(
+                <Receipt
+                    transaction={makeTx({ payment_method: 'bank_transfer', cash: 0 })}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+            expect(paymentRowText('Bayar (TRANSFER BANK)')).toContain('Rp 9.000');
+        },
+    );
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])(
+        'Tunai: Bayar menampilkan uang diterima dan Kembali tampil bila ada — %s',
+        (paperSize, Receipt) => {
+            render(
+                <Receipt
+                    transaction={makeTx({ payment_method: 'cash', cash: 15000, change: 6000 })}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+            expect(paymentRowText('Bayar (TUNAI)')).toContain('Rp 15.000');
+            expect(paymentRowText('Kembali')).toContain('Rp 6.000');
+        },
+    );
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])(
+        'Split dengan tender: tiap tipe pembayaran tampil dengan jumlahnya — %s',
+        (paperSize, Receipt) => {
+            render(
+                <Receipt
+                    transaction={makeTx({
+                        payment_method: 'split',
+                        cash: 5000,
+                        tenders: [
+                            { id: 1, method: 'cash', amount: 5000, cash_received: 5000, change: 0 },
+                            { id: 2, method: 'qris', amount: 4000 },
+                        ],
+                    })}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+            expect(paymentRowText('TUNAI')).toContain('Rp 5.000');
+            expect(paymentRowText('QRIS')).toContain('Rp 4.000');
+        },
+    );
+
+    it.each([
+        ['80mm', ThermalReceipt],
+        ['58mm', ThermalReceipt58mm],
+    ])(
+        'Piutang: label PIUTANG (bukan TUNAI) dan jumlah total — %s',
+        (paperSize, Receipt) => {
+            render(
+                <Receipt
+                    transaction={makeTx({ payment_method: 'pay_later', payment_status: 'unpaid', cash: 0 })}
+                    receiptSettings={{ footerText: 'Terima kasih' }}
+                />,
+            );
+            expect(paymentRowText('Bayar (PIUTANG)')).toContain('Rp 9.000');
+        },
+    );
+});
