@@ -343,7 +343,8 @@
       "warehouses": "Gudang / Cabang",
       "outlets": "Outlet",
       "units": "Satuan",
-      "whatsApp": "WhatsApp"
+      "whatsApp": "WhatsApp",
+      "whatsappReceiptLogs": "Log Struk WhatsApp"
     },
     "menu": {
       "overview": "Overview",

@@ -20,6 +20,7 @@ const baseProps = {
     paymentMethodKey: 'cash',
     paymentStatusKey: 'paid',
     onOpenConfirm: vi.fn(),
+    onSendWhatsapp: vi.fn(),
 };
 
 describe('PrintToolbar', () => {
@@ -51,7 +52,7 @@ describe('PrintToolbar', () => {
         expect(screen.queryByRole('link', { name: /Unduh QR QRIS/ })).not.toBeInTheDocument();
     });
 
-    it('urutan tombol Bluetooth, PDF, Unduh QRIS, lalu Share', () => {
+    it('urutan tombol Bluetooth, PDF, Unduh QRIS, lalu Kirim WhatsApp', () => {
         render(
             <PrintToolbar
                 {...baseProps}
@@ -64,7 +65,7 @@ describe('PrintToolbar', () => {
             screen.getByRole('button', { name: /Bluetooth 58mm/ }),
             screen.getByRole('link', { name: /PDF Struk 58mm/ }),
             screen.getByRole('link', { name: /Unduh QR QRIS/ }),
-            screen.getByRole('button', { name: /Share/ }),
+            screen.getByRole('button', { name: /Kirim WhatsApp/ }),
         ];
 
         controls.slice(0, -1).forEach((control, index) => {
@@ -75,27 +76,18 @@ describe('PrintToolbar', () => {
         });
     });
 
-    it('teks Share memuat nama outlet, sosmed, dan link invoice', () => {
-        const writeText = vi.fn();
-        Object.defineProperty(navigator, 'clipboard', {
-            value: { writeText },
-            configurable: true,
-        });
-
+    it('tombol Kirim WhatsApp menggantikan Share dan memanggil handler kirim struk', () => {
+        const onSendWhatsapp = vi.fn();
         render(
             <PrintToolbar
                 {...baseProps}
                 printMode="invoice"
-                storeName="Outlet Bogor Tengah"
-                storeWebsite="@dcc.kth"
+                onSendWhatsapp={onSendWhatsapp}
             />,
         );
-        fireEvent.click(screen.getByRole('button', { name: /Share/ }));
 
-        expect(writeText).toHaveBeenCalledTimes(1);
-        const text = writeText.mock.calls[0][0];
-        expect(text).toContain('Outlet Bogor Tengah — Invoice TRX-1');
-        expect(text).toContain('@dcc.kth');
-        expect(text).toContain('/portal.transaction/');
+        expect(screen.queryByRole('button', { name: /^Share$/ })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: /Kirim WhatsApp/ }));
+        expect(onSendWhatsapp).toHaveBeenCalledTimes(1);
     });
 });

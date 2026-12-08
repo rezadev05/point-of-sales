@@ -1,3 +1,7 @@
+// Muat .env di folder ini sebelum membaca variabel apa pun di bawah.
+// .env dibuat otomatis dari .env.example bila belum ada.
+require('./env').loadServiceEnv();
+
 const express = require('express');
 const crypto = require('crypto');
 const { Client, LocalAuth } = require('whatsapp-web.js');

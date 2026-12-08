@@ -15,6 +15,7 @@ use App\Http\Requests\Settings\UpdateTransactionIdSettingsRequest;
 use App\Http\Requests\Settings\UpdateWhatsappSettingsRequest;
 use App\Models\QuickCashNominal;
 use App\Models\Setting;
+use App\Models\WhatsappReceiptLog;
 use App\Services\AuditLogService;
 use App\Services\FinancialFlowService;
 use App\Services\LoyaltyService;
@@ -446,8 +447,10 @@ class SettingController extends Controller
                 'wa_enabled' => Setting::getBoolForOutlet('wa_enabled', $outlet, false),
                 'wa_auto_reminder' => Setting::getBoolForOutlet('wa_auto_reminder', $outlet, false),
                 'wa_auto_invoice' => Setting::getBoolForOutlet('wa_auto_invoice', $outlet, false),
+                'wa_auto_receipt' => Setting::getBoolForOutlet('wa_auto_receipt', $outlet, false),
             ],
             'waStatus' => $waStatus,
+            'canViewReceiptLogs' => request()->user()?->can('whatsapp-receipt-logs-access') ?? false,
         ]);
     }
 
@@ -459,9 +462,40 @@ class SettingController extends Controller
         Setting::setForOutlet('wa_service_url', $validated['wa_service_url'] ?? '', $outlet, 'URL service WhatsApp');
         Setting::setForOutlet('wa_enabled', ($validated['wa_enabled'] ?? false) ? '1' : '0', $outlet, 'WhatsApp gateway aktif');
         Setting::setForOutlet('wa_auto_reminder', ($validated['wa_auto_reminder'] ?? false) ? '1' : '0', $outlet, 'Auto-kirim reminder via WA');
-        Setting::setForOutlet('wa_auto_invoice', ($validated['wa_auto_invoice'] ?? false) ? '1' : '0', $outlet, 'Auto-kirim invoice via WA');
+        if (array_key_exists('wa_auto_invoice', $validated)) {
+            Setting::setForOutlet('wa_auto_invoice', $validated['wa_auto_invoice'] ? '1' : '0', $outlet, 'Auto-kirim invoice via WA');
+        }
+        Setting::setForOutlet('wa_auto_receipt', ($validated['wa_auto_receipt'] ?? false) ? '1' : '0', $outlet, 'Kirim struk 58mm otomatis ke WhatsApp setelah transaksi berhasil');
 
         return back()->with('success', 'Pengaturan WhatsApp disimpan.');
+    }
+
+    /**
+     * Log aktivitas pengiriman struk WhatsApp (otomatis/manual,
+     * sukses/gagal beserta respons service), terbaru dulu.
+     */
+    public function whatsappReceiptLogs(Request $request)
+    {
+        $outlet = $this->outletAccessService->activeOutlet($request);
+
+        $logs = WhatsappReceiptLog::query()
+            ->with(['transaction:id,invoice,grand_total', 'customer:id,name'])
+            ->when($outlet, fn ($query) => $query->where(
+                fn ($q) => $q->where('outlet_id', $outlet->id)->orWhereNull('outlet_id')
+            ))
+            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
+            ->when($request->filled('type'), fn ($query) => $query->where('type', $request->string('type')))
+            ->latest()
+            ->paginate(25)
+            ->withQueryString();
+
+        return Inertia::render('Dashboard/Settings/WhatsappLogs', [
+            'logs' => $logs,
+            'filters' => [
+                'status' => $request->string('status')->toString(),
+                'type' => $request->string('type')->toString(),
+            ],
+        ]);
     }
 
     public function testWhatsapp(SendWhatsappTestRequest $request)

@@ -7,12 +7,11 @@ import {
     IconFileInvoice,
     IconTruck,
     IconCheck,
-    IconShare,
+    IconBrandWhatsapp,
     IconBluetooth,
     IconDownload,
 } from "@tabler/icons-react";
 import Button from "@/Components/UI/Button";
-import toast from "react-hot-toast";
 
 export default function PrintToolbar({
     transaction,
@@ -28,8 +27,8 @@ export default function PrintToolbar({
     paymentMethodKey,
     paymentStatusKey,
     onOpenConfirm,
-    storeName = "",
-    storeWebsite = "",
+    onSendWhatsapp,
+    whatsappSending = false,
 }) {
     return (
         <div className="flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -204,25 +203,18 @@ export default function PrintToolbar({
                     </a>
                 )}
 
-                <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => {
-                        const url = route("portal.transaction", [transaction.invoice, { token: transaction.access_token }]);
-                        const link = window.location.origin + "/" + url.replace(/^\/+/, "");
-                        const text = [
-                            storeName ? `${storeName} — Invoice ${transaction.invoice}` : `Invoice ${transaction.invoice}`,
-                            storeWebsite || null,
-                            link,
-                        ].filter(Boolean).join("\n");
-                        navigator.clipboard?.writeText(text);
-                        toast.success("Link invoice disalin");
-                    }}
-                    className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
-                >
-                    <IconShare size={18} />
-                    Share
-                </Button>
+                {onSendWhatsapp && (
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={onSendWhatsapp}
+                        disabled={whatsappSending}
+                        className="px-3 py-2.5 !h-auto rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors w-full sm:w-auto"
+                    >
+                        <IconBrandWhatsapp size={18} />
+                        {whatsappSending ? "Mengirim…" : "Kirim WhatsApp"}
+                    </Button>
+                )}
 
                 {paymentMethodKey === "bank_transfer" &&
                     paymentStatusKey === "pending" &&
