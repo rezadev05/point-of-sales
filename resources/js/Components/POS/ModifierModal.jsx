@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/Components/UI/Button";
 import Radio from "@/Components/UI/Radio";
 import Checkbox from "@/Components/UI/Checkbox";
@@ -21,9 +21,21 @@ export default function ModifierModal({
     const groups = useMemo(() => groupsFor(product), [product]);
     const [selected, setSelected] = useState({});
     const [note, setNote] = useState("");
+    const initializedForRef = useRef(null);
 
     useEffect(() => {
-        if (!show || !product) return;
+        if (!show || !product) {
+            initializedForRef.current = null;
+            return;
+        }
+
+        // Inisialisasi hanya saat modal dibuka / produk berganti.
+        // Tanpa guard ini, pemanggil yang tidak mengirim
+        // initialModifierIds (menu tamu) membuat default [] baru di
+        // tiap render, efek berjalan terus, dan pilihan checkbox +
+        // catatan pengguna langsung ter-reset (tidak bisa diklik).
+        if (initializedForRef.current === product.id) return;
+        initializedForRef.current = product.id;
 
         const initial = {};
         const preselected = initialModifierIds || [];
@@ -193,6 +205,7 @@ export default function ModifierModal({
                                                     />
                                                 ) : (
                                                     <Checkbox
+                                                        aria-label={option.name}
                                                         checked={checked}
                                                         disabled={atLimit}
                                                         onChange={() => toggle(group, option.id)}
