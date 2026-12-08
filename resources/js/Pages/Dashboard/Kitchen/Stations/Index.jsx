@@ -214,8 +214,7 @@ export default function Index({
                                 value={defaultOutletId ?? ""}
                                 onChange={changeOutlet}
                                 fullWidth={false}
-                                chevronDirection="right"
-                                className="block w-48 min-w-0 max-w-full sm:w-64"
+                                className="w-48 min-w-0 max-w-full sm:w-64"
                             >
                                 <option value="">Tanpa outlet (legacy)</option>
                                 {outlets.map((outlet) => (

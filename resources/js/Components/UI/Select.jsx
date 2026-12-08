@@ -1,5 +1,5 @@
 import { Listbox } from '@headlessui/react';
-import { IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown } from '@tabler/icons-react';
 import { Children, Fragment, isValidElement, useMemo, useState } from 'react';
 import { cn } from './cn';
 
@@ -31,11 +31,14 @@ function collectOptions(children, options = []) {
 
 function controlClasses({ size, fullWidth, invalid, className }) {
     return cn(
-        'relative flex items-center justify-between gap-2 rounded-lg border bg-white text-left text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-primary-400 dark:disabled:bg-slate-900 dark:disabled:text-slate-500',
+        'relative rounded-lg border bg-white text-left text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20 disabled:bg-slate-50 disabled:text-slate-500 dark:bg-slate-800 dark:text-slate-100 dark:focus:border-primary-400 dark:disabled:bg-slate-900 dark:disabled:text-slate-500',
         sizes[size] ?? sizes.md,
         fullWidth && 'w-full',
         invalid ? 'border-danger-400 dark:border-danger-400' : 'border-slate-300 dark:border-slate-600',
         className,
+        // Layout inti diterapkan terakhir agar tidak tertimpa kelas display
+        // dari pemakaian (mis. "block" yang membuat chevron turun ke bawah teks).
+        'flex flex-nowrap items-center justify-between gap-2',
     );
 }
 
@@ -44,7 +47,6 @@ export default function Select({
     invalid = false,
     size = 'md',
     fullWidth = true,
-    chevronDirection = 'down',
     children,
     multiple = false,
     value,
@@ -92,8 +94,6 @@ export default function Select({
         });
     };
 
-    const ChevronIcon = chevronDirection === 'right' ? IconChevronRight : IconChevronDown;
-
     return (
         <Listbox
             value={selectedOption ?? null}
@@ -109,20 +109,12 @@ export default function Select({
                 aria-required={required || undefined}
                 className={controlClasses({ size, fullWidth, invalid, className })}
             >
-                {({ open }) => (
-                    <>
-                        <span className="block truncate">{selectedOption?.label ?? ''}</span>
-                        <ChevronIcon
-                            size={16}
-                            aria-hidden="true"
-                            data-chevron-direction={chevronDirection}
-                            className={cn(
-                                'shrink-0 text-slate-400 transition-transform',
-                                chevronDirection === 'right' && open && 'rotate-90',
-                            )}
-                        />
-                    </>
-                )}
+                <span className="min-w-0 flex-1 truncate">{selectedOption?.label ?? ''}</span>
+                <IconChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className="shrink-0 text-slate-400"
+                />
             </Listbox.Button>
             <Listbox.Options
                 anchor="bottom start"

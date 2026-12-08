@@ -73,13 +73,24 @@ describe('Kitchen stations layout', () => {
         expect(outletFilter).toHaveTextContent('Outlet Pusat (PST)');
         expect(screen.queryByText('Outlet')).not.toBeInTheDocument();
 
-        const chevron = outletFilter.querySelector('[data-chevron-direction="right"]');
+        // Panah harus sebaris di kanan teks: tombol flex tanpa wrap,
+        // bukan block yang membuat chevron turun ke baris berikutnya.
+        expect(outletFilter).toHaveClass('flex');
+        expect(outletFilter).toHaveClass('flex-nowrap');
+        expect(outletFilter).not.toHaveClass('block');
+        expect(outletFilter.querySelector('span')).toHaveClass('min-w-0');
+        expect(outletFilter.querySelector('span')).toHaveClass('truncate');
+
+        // Panah mengarah ke bawah, diam di kanan sebaris teks,
+        // tidak berputar saat dropdown dibuka maupun ditutup.
+        const chevron = outletFilter.querySelector('.tabler-icon-chevron-down');
         expect(chevron).not.toBeNull();
+        expect(outletFilter.querySelector('.tabler-icon-chevron-right')).toBeNull();
         expect(outletFilter.lastElementChild).toBe(chevron);
         expect(chevron).not.toHaveClass('rotate-90');
 
         fireEvent.click(outletFilter);
-        expect(chevron).toHaveClass('rotate-90');
+        expect(chevron).not.toHaveClass('rotate-90');
         expect(outletFilter.lastElementChild).toBe(chevron);
 
         fireEvent.click(screen.getByRole('option', { name: 'Outlet Cabang (CBN)' }));
