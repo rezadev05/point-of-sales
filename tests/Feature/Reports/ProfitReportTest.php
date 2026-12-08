@@ -14,6 +14,7 @@ use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -117,6 +118,65 @@ class ProfitReportTest extends TestCase
             $this->assertSame('2026-05-02', $props['filters']['start_date']);
             $this->assertSame('2026-05-02', $props['filters']['end_date']);
         });
+    }
+
+    public function test_profit_report_empty_summary_is_zero(): void
+    {
+        $this->actingAs($this->user)
+            ->get(route('reports.profits.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.profit_total', 0)
+                ->where('summary.revenue_total', 0)
+                ->where('summary.orders_count', 0)
+                ->where('summary.items_sold', 0)
+                ->where('summary.best_invoice', null)
+                ->where('summary.best_profit', 0)
+                ->where('transactions.total', 0));
+    }
+
+    public function test_best_transaction_is_highest_profit_not_newest(): void
+    {
+        $category = Category::create([
+            'name' => 'Profit Category',
+            'description' => 'Testing',
+            'image' => 'category.png',
+        ]);
+        $customer = Customer::create([
+            'name' => 'Profit Customer',
+            'no_telp' => '628180000002',
+            'address' => 'Jl. Profit 1',
+        ]);
+        $product = $this->createProduct($category, 'Profit Product', 'PRF-002', 10_000, 20_000);
+
+        // Transaksi lama profit besar, transaksi terbaru profit kecil.
+        $older = $this->createTransaction($this->user, $customer, Carbon::parse('2026-05-01 08:00:00'), $product, 3);
+        $this->createTransaction($this->user, $customer, Carbon::parse('2026-05-03 08:00:00'), $product, 1);
+
+        // Query agregat tidak boleh mencampur `transactions.*` dengan
+        // SUM(...) tanpa GROUP BY: MySQL strict menolaknya (error
+        // 1055 -> halaman 500) walau SQLite menerimanya.
+        DB::enableQueryLog();
+        $response = $this->actingAs($this->user)->get(route('reports.profits.index'));
+        $queries = collect(DB::getQueryLog())->pluck('query');
+        DB::disableQueryLog();
+
+        foreach ($queries as $sql) {
+            $this->assertDoesNotMatchRegularExpression(
+                '/select\s+`?transactions`?\.\*.*\bsum\s*\(/is',
+                $sql,
+                "Query agregat tidak valid di MySQL strict: {$sql}"
+            );
+        }
+
+        $response
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('summary.orders_count', 2)
+                ->where('summary.profit_total', 40_000)
+                ->where('summary.revenue_total', 80_000)
+                ->where('summary.best_invoice', $older->invoice)
+                ->where('summary.best_profit', 30_000));
     }
 
     private function createProduct(Category $category, string $title, string $sku, int $buyPrice, int $sellPrice): Product

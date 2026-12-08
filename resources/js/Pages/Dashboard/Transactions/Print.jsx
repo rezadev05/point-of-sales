@@ -390,7 +390,11 @@ export default function Print({ transaction }) {
     // Share lama). Endpoint JSON via axios; hasil sukses/gagal tampil
     // di modal dan tercatat di log pengiriman.
     const handleOpenWhatsapp = () => {
-        setWhatsappTarget(transaction.customer?.no_telp || "");
+        // no_telp tersimpan sebagai angka (bigInteger) dan datang
+        // sebagai number JSON; state modal harus selalu string agar
+        // tidak terkirim sebagai angka dan ditolak validasi server.
+        const stored = transaction.customer?.no_telp;
+        setWhatsappTarget(stored === null || stored === undefined ? "" : String(stored));
         setWhatsappResult(null);
         setShowWhatsappModal(true);
     };
@@ -401,7 +405,7 @@ export default function Print({ transaction }) {
         try {
             const res = await httpPost(
                 route("transactions.send-whatsapp-receipt", transaction.invoice),
-                { target: whatsappTarget || null }
+                { target: whatsappTarget ? String(whatsappTarget) : null }
             );
             setWhatsappResult(res.data);
             if (res.data.status) {

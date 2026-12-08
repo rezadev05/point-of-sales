@@ -729,8 +729,18 @@ class TransactionController extends Controller
      */
     public function sendWhatsappReceipt(Request $request, $invoice, WhatsappReceiptService $receiptService)
     {
+        // Nomor pelanggan tersimpan sebagai bigInteger, jadi modal bisa
+        // mengirim target sebagai angka JSON (82317687359) bukan string.
+        // Cast aman dulu agar tidak gagal validasi "must be a string".
+        if (is_numeric($request->input('target'))) {
+            $request->merge(['target' => (string) (int) $request->input('target')]);
+        }
+
         $validated = $request->validate([
             'target' => ['nullable', 'string', 'max:32'],
+        ], [
+            'target.string' => 'Nomor WhatsApp tidak valid. Isi nomor yang benar, contoh 0812xxxxxxx.',
+            'target.max' => 'Nomor WhatsApp terlalu panjang. Isi nomor yang benar, contoh 0812xxxxxxx.',
         ]);
 
         $transaction = $this->transactionIndexQuery->findByInvoice($invoice, [

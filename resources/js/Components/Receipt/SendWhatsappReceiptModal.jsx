@@ -71,13 +71,14 @@ export default function SendWhatsappReceiptModal({
                         label="Nomor WhatsApp Pelanggan"
                         hint={
                             transaction.customer?.no_telp
-                                ? `Nomor tersimpan: ${transaction.customer.no_telp}. Bisa diganti untuk pengiriman ini saja.`
+                                ? `Nomor tersimpan: ${String(transaction.customer.no_telp)}. Bisa diganti untuk pengiriman ini saja.`
                                 : "Pelanggan belum punya nomor tersimpan, isi nomor tujuan di sini."
                         }
                     >
                         <Input
                             type="text"
-                            value={target}
+                            inputMode="tel"
+                            value={target === null || target === undefined ? "" : String(target)}
                             onChange={(e) => setTarget(e.target.value)}
                             placeholder="0812xxxxxxx"
                             className="h-11"
