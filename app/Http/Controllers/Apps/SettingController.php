@@ -16,6 +16,7 @@ use App\Http\Requests\Settings\UpdateWhatsappSettingsRequest;
 use App\Models\QuickCashNominal;
 use App\Models\Setting;
 use App\Services\AuditLogService;
+use App\Services\FinancialFlowService;
 use App\Services\LoyaltyService;
 use App\Services\OutletAccessService;
 use App\Services\ReceiptDisplayService;
@@ -174,6 +175,8 @@ class SettingController extends Controller
                 'favicon' => $this->brandingUrl(Setting::get('favicon')),
                 'transaction_id_prefix' => Setting::get('transaction_id_prefix') ?: '',
                 'timezone' => Timezone::current(),
+                'shipping_in_revenue' => app(FinancialFlowService::class)->shippingFlags()['in_revenue'],
+                'shipping_in_profit' => app(FinancialFlowService::class)->shippingFlags()['in_profit'],
             ],
             'quickCashNominals' => QuickCashNominal::ordered()->get()
                 ->map(fn (QuickCashNominal $nominal) => [
@@ -196,6 +199,8 @@ class SettingController extends Controller
                 'transactionIdUpdate' => $user->can('settings-transaction-id-update'),
                 'timezoneAccess' => $user->can('settings-timezone-access'),
                 'timezoneUpdate' => $user->can('settings-timezone-update'),
+                'financialFlowAccess' => $user->can('settings-financial-flow-access'),
+                'financialFlowUpdate' => $user->can('settings-financial-flow-update'),
             ],
         ]);
     }
@@ -226,6 +231,21 @@ class SettingController extends Controller
         );
 
         return back()->with('success', 'Branding berhasil diperbarui');
+    }
+
+    public function updateFinancialFlow(Request $request, FinancialFlowService $financialFlowService)
+    {
+        $request->validate([
+            'shipping_in_revenue' => 'nullable|boolean',
+            'shipping_in_profit' => 'nullable|boolean',
+        ]);
+
+        $financialFlowService->updateShippingFlags(
+            $request->boolean('shipping_in_revenue', true),
+            $request->boolean('shipping_in_profit', false)
+        );
+
+        return back()->with('success', 'Aliran keuangan ongkir disimpan. Berlaku untuk transaksi baru.');
     }
 
     public function updateTransactionId(UpdateTransactionIdSettingsRequest $request)

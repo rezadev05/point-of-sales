@@ -17,7 +17,7 @@ class Profit extends Model
      * @var array
      */
     protected $fillable = [
-        'transaction_id', 'total',
+        'transaction_id', 'transaction_detail_id', 'kind', 'total',
     ];
 
     /**

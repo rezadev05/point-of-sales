@@ -18,7 +18,14 @@ import Input from "@/Components/UI/Input";
 import Select from "@/Components/UI/Select";
 import PageHeader from "@/Components/UI/PageHeader";
 
-const emptyForm = { name: "", type: "add", value_mode: "both", is_visible: true };
+const emptyForm = {
+    name: "",
+    type: "add",
+    value_mode: "both",
+    is_visible: true,
+    masuk_pendapatan: true,
+    masuk_profit: false,
+};
 
 const typeLabels = { add: "Penambahan (+)", subtract: "Pengurangan (-)" };
 const modeLabels = { nominal: "Rupiah (Rp)", percent: "Persen (%)", both: "Rp / % (toggle)" };
@@ -55,6 +62,8 @@ export default function TransactionFields({ fields = [], can = {} }) {
             type: field.type,
             value_mode: field.value_mode,
             is_visible: Boolean(field.is_visible),
+            masuk_pendapatan: field.masuk_pendapatan !== false,
+            masuk_profit: Boolean(field.masuk_profit),
         });
         setErrors({});
         setShowForm(true);
@@ -162,6 +171,14 @@ export default function TransactionFields({ fields = [], can = {} }) {
                                         </div>
                                         <p className="text-sm text-slate-500 dark:text-slate-400">
                                             {typeLabels[field.type]} • {modeLabels[field.value_mode]}
+                                            {" • "}
+                                            {field.masuk_pendapatan !== false
+                                                ? "masuk pendapatan"
+                                                : "tidak masuk pendapatan"}
+                                            {" • "}
+                                            {field.masuk_profit
+                                                ? "masuk profit"
+                                                : "tidak masuk profit"}
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-1">
@@ -222,7 +239,14 @@ export default function TransactionFields({ fields = [], can = {} }) {
                         <Field label="Jenis" error={errors.type}>
                             <Select
                                 value={form.type}
-                                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                                onChange={(e) =>
+                                    setForm({
+                                        ...form,
+                                        type: e.target.value,
+                                        // Default aliran keuangan per jenis kolom.
+                                        masuk_profit: e.target.value === "subtract",
+                                    })
+                                }
                                 className="h-10 w-full"
                             >
                                 <option value="add">Penambahan (+)</option>
@@ -247,6 +271,38 @@ export default function TransactionFields({ fields = [], can = {} }) {
                             />
                             Tampilkan di checkout
                         </label>
+                        <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                                Aliran keuangan
+                            </p>
+                            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                <Checkbox
+                                    checked={form.masuk_pendapatan}
+                                    disabled={!can.financialFlow}
+                                    onChange={(e) =>
+                                        setForm({ ...form, masuk_pendapatan: e.target.checked })
+                                    }
+                                />
+                                Masuk pendapatan laporan
+                            </label>
+                            <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                                <Checkbox
+                                    checked={form.masuk_profit}
+                                    disabled={!can.financialFlow}
+                                    onChange={(e) =>
+                                        setForm({ ...form, masuk_profit: e.target.checked })
+                                    }
+                                />
+                                {form.type === "subtract"
+                                    ? "Mengurangi profit laporan"
+                                    : "Menambah profit laporan"}
+                            </label>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Berlaku untuk transaksi baru; laporan transaksi lama tidak berubah.
+                                {!can.financialFlow &&
+                                    " Hanya manager/super-admin yang dapat mengubah aliran keuangan."}
+                            </p>
+                        </div>
                         <div className="flex gap-2">
                             <Button type="submit" size="sm">
                                 Simpan

@@ -29,6 +29,8 @@ class CheckoutService
         private readonly TransactionTenderService $tenderService,
         private readonly StockMutationService $stockMutationService,
         private readonly KitchenTicketService $kitchenTicketService,
+        private readonly FinancialFlowService $financialFlowService,
+        private readonly ProfitCalculator $profitCalculator,
     ) {}
 
     public function execute(CheckoutContext $ctx): CheckoutResult
@@ -110,6 +112,9 @@ class CheckoutService
                 'customer_voucher_code' => data_get($checkoutPreview, 'voucher.code'),
                 'customer_voucher_name' => data_get($checkoutPreview, 'voucher.name'),
                 'shipping_cost' => $ctx->shippingCost,
+                // Snapshot flag aliran keuangan ongkir saat checkout.
+                'shipping_in_revenue' => $this->financialFlowService->shippingFlags()['in_revenue'],
+                'shipping_in_profit' => $this->financialFlowService->shippingFlags()['in_profit'],
                 'custom_reducing_total' => (int) data_get($checkoutPreview, 'summary.custom_reducing_total', 0),
                 'custom_additive_total' => (int) data_get($checkoutPreview, 'summary.custom_additive_total', 0),
                 'grand_total' => $grandTotal,
@@ -135,7 +140,19 @@ class CheckoutService
                 $transaction->adjustments()->createMany($snapshots);
             }
 
-            $this->processCartItems($transaction, $carts, $pricingPreview, $ctx->outlet, $subtotalAfterPromo, $appliedManualDiscount, $activeShift->warehouse_id, $ctx->userId);
+            $this->processCartItems($transaction, $carts, $pricingPreview, $activeShift->warehouse_id, $ctx->userId);
+
+            // Profit non-produk (ongkir/kolom penambah masuk profit)
+            // sebagai satu baris penyesuaian, terpisah dari profit baris.
+            $transaction->load('adjustments');
+            $additiveProfit = $this->financialFlowService->additiveProfitTotal($transaction);
+            if ($additiveProfit !== 0) {
+                $transaction->profits()->create([
+                    'transaction_id' => $transaction->id,
+                    'kind' => 'adjustment',
+                    'total' => $additiveProfit,
+                ]);
+            }
 
             if (in_array($ctx->orderType, ['takeaway', 'delivery'], true)) {
                 $this->kitchenTicketService->createForTransaction($transaction);
@@ -184,13 +201,37 @@ class CheckoutService
         Transaction $transaction,
         $carts,
         array $pricingPreview,
-        $outlet,
-        int $subtotalAfterPromo,
-        int $appliedManualDiscount,
         ?int $warehouseId,
         int $userId,
     ): void {
         $pricingItems = collect($pricingPreview['items']);
+        $transaction->loadMissing('adjustments');
+
+        // Komponen profit semua baris dulu, agar alokasi seluruh
+        // potongan (manual + voucher + loyalitas + kolom pengurang
+        // masuk profit) proporsional dan berjumlah tepat.
+        $lineComponents = [];
+        foreach ($carts as $cart) {
+            $pricingItem = $pricingItems->firstWhere('cart_id', $cart->id);
+            $product = Product::find($cart->product_id);
+            $unitCost = $product->is_composite
+                ? $product->components->sum(fn ($component) => $component->buy_price * (float) $component->pivot->qty)
+                : $product->buy_price * (float) ($cart->conversion_factor ?? 1);
+            $modifierCostPerUnit = $cart->modifiers->sum(
+                fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
+            );
+            $lineComponents[$cart->id] = [
+                'line_total' => (int) data_get($pricingItem, 'line_total', $cart->price),
+                'product_cost' => $unitCost * $cart->qty,
+                'modifier_cost' => $modifierCostPerUnit * $cart->qty,
+                'unit_cost' => (int) round($unitCost),
+            ];
+        }
+        $lineProfits = $this->profitCalculator->lineProfits(
+            array_values($lineComponents),
+            $this->financialFlowService->profitDiscountTotal($transaction)
+        );
+        $lineProfitsByCartId = array_combine(array_keys($lineComponents), $lineProfits);
 
         foreach ($carts as $cart) {
             $pricingItem = $pricingItems->firstWhere('cart_id', $cart->id);
@@ -215,6 +256,7 @@ class CheckoutService
                 'pricing_rule_kind' => data_get($pricingItem, 'pricing_rule.kind'),
                 'pricing_group_key' => data_get($pricingItem, 'pricing_group_key'),
                 'pricing_group_label' => data_get($pricingItem, 'pricing_group_label'),
+                'unit_cost' => $lineComponents[$cart->id]['unit_cost'],
             ]);
 
             $detail->modifiers()->createMany(
@@ -224,27 +266,18 @@ class CheckoutService
                     'group_name' => $modifier->group_name,
                     'name' => $modifier->name,
                     'price_delta' => $modifier->price_delta,
+                    'cost_delta' => (int) ($modifier->cost_delta ?? 0),
+                    'qty' => max(1, (int) ($modifier->qty ?? 1)),
                 ])->all()
             );
 
             $product = Product::find($cart->product_id);
 
-            // HPP follows base-unit cost: cart qty is in the selling unit, buy_price is per base unit.
-            if ($product->is_composite) {
-                $totalBuyPrice = $product->components->sum(
-                    fn ($component) => $component->buy_price * (float) $component->pivot->qty
-                ) * $cart->qty;
-            } else {
-                $totalBuyPrice = $product->buy_price * $cart->qty * (float) ($cart->conversion_factor ?? 1);
-            }
-            $lineShare = $subtotalAfterPromo > 0 ? $lineTotal / $subtotalAfterPromo : 0;
-            $allocatedManualDiscount = (int) round($appliedManualDiscount * $lineShare);
-            $netSellPrice = max(0, $lineTotal - $allocatedManualDiscount);
-            $profits = $netSellPrice - $totalBuyPrice;
-
             $transaction->profits()->create([
                 'transaction_id' => $transaction->id,
-                'total' => $profits,
+                'transaction_detail_id' => $detail->id,
+                'kind' => 'line',
+                'total' => $lineProfitsByCartId[$cart->id],
             ]);
 
             if ($product->is_composite) {

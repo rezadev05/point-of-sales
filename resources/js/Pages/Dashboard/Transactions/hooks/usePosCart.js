@@ -52,6 +52,7 @@ export default function usePosCart({ products, carts }) {
                 qty: 1,
                 unit_id: unit ? unit.unit_id : undefined,
                 modifier_ids: extras.modifier_ids ?? [],
+                modifiers: extras.modifiers ?? [],
                 note: extras.note ?? null,
             },
             {
@@ -72,8 +73,8 @@ export default function usePosCart({ products, carts }) {
         setModifierTarget({ product, unit, modifierIds: [], note: null });
     };
 
-    const handleConfirmModifiers = ({ product, unit, modifierIds, note }) => {
-        handleAddToCart(product, unit, { modifier_ids: modifierIds, note });
+    const handleConfirmModifiers = ({ product, unit, modifierIds, modifiers, note }) => {
+        handleAddToCart(product, unit, { modifier_ids: modifierIds, modifiers, note });
         setModifierTarget(null);
     };
 
@@ -96,6 +97,11 @@ export default function usePosCart({ products, carts }) {
         const modifierIds = (item.modifiers || [])
             .map((modifier) => Number(modifier.modifier_id))
             .filter(Boolean);
+        const modifierQuantities = Object.fromEntries(
+            (item.modifiers || [])
+                .filter((modifier) => modifier.modifier_id)
+                .map((modifier) => [Number(modifier.modifier_id), Math.max(1, Number(modifier.qty || 1))])
+        );
 
         setRemovingItemId(item.id);
 
@@ -107,6 +113,7 @@ export default function usePosCart({ products, carts }) {
                     product: fullProduct,
                     unit,
                     modifierIds,
+                    modifierQuantities,
                     note: item.note || null,
                 });
             },

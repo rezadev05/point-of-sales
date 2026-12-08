@@ -52,6 +52,7 @@ export default function Index({ groups }) {
         modifier_group_id: null,
         name: "",
         price_delta: 0,
+        cost_delta: 0,
         is_default: false,
         sort_order: 0,
         is_active: true,
@@ -110,6 +111,7 @@ export default function Index({ groups }) {
             modifier_group_id: group.id,
             name: option.name,
             price_delta: option.price_delta,
+            cost_delta: option.cost_delta ?? 0,
             is_default: option.is_default,
             sort_order: option.sort_order,
             is_active: option.is_active,
@@ -250,6 +252,9 @@ export default function Index({ groups }) {
                                                 </span>
                                                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                                                     {formatDelta(option.price_delta)}
+                                                    {Number(option.cost_delta || 0) > 0
+                                                        ? ` · modal Rp${new Intl.NumberFormat("id-ID").format(option.cost_delta)}`
+                                                        : ""}
                                                 </span>
                                                 {option.is_default && (
                                                     <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-300">
@@ -421,6 +426,19 @@ export default function Index({ groups }) {
                             value={optionForm.data.price_delta}
                             onChange={(event) => optionForm.setData("price_delta", parseInt(event.target.value) || 0)}
                             placeholder="Contoh: 5000 atau -2000"
+                        />
+                    </Field>
+                    <Field
+                        label="Modal / Biaya Modifier (Rp)"
+                        error={optionForm.errors.cost_delta}
+                        hint="Biaya bahan per modifier; mengurangi profit. Kosongkan/0 bila tidak ada biaya."
+                    >
+                        <Input
+                            type="number"
+                            min="0"
+                            value={optionForm.data.cost_delta}
+                            onChange={(event) => optionForm.setData("cost_delta", parseInt(event.target.value) || 0)}
+                            placeholder="Contoh: 1000"
                         />
                     </Field>
                     <Field label="Urutan" error={optionForm.errors.sort_order}>

@@ -158,11 +158,11 @@ class TransactionController extends Controller
             return redirect()->back()->withErrors(['message' => 'Product not found.'])->with('error', 'Product not found.');
         }
 
-        $modifierIds = $validated['modifier_ids'] ?? [];
-        $snapshot = $this->modifierService->selectionSnapshot($product, $modifierIds);
+        [$modifierIds, $modifierQuantities] = $this->modifierService->normalizeSelectionInput($validated);
+        $snapshot = $this->modifierService->selectionSnapshot($product, $modifierIds, $modifierQuantities);
         $modifierDelta = $this->modifierService->deltaFor($snapshot);
         $note = $validated['note'] ?? null;
-        $lineSignature = CartLineSignature::make(array_column($snapshot, 'modifier_id'), $note);
+        $lineSignature = CartLineSignature::make(array_column($snapshot, 'modifier_id'), $note, $modifierQuantities);
 
         // ponytail: composite branch skips unit logic; null unit_id is fine for composite carts
         $unitId = null;
@@ -312,7 +312,7 @@ class TransactionController extends Controller
 
         $cart->loadMissing('modifiers');
 
-        $modifierDelta = (int) $cart->modifiers->sum('price_delta');
+        $modifierDelta = (int) $cart->modifiers->sum(fn ($m) => (int) $m->price_delta * max(1, (int) ($m->qty ?? 1)));
 
         if ($product->is_composite) {
             $product->load('components');

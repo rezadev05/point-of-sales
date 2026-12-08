@@ -10,6 +10,8 @@ use App\Models\SalesReturn;
 use App\Models\User;
 use App\Services\AuditLogService;
 use App\Services\CashierShiftService;
+use App\Services\FinancialFlowService;
+use App\Services\ProfitCalculator;
 use App\Services\SalesReturnService;
 use App\Services\StockMutationService;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +24,8 @@ class CompleteSalesReturnAction
         private readonly CashierShiftService $cashierShiftService,
         private readonly StockMutationService $stockMutationService,
         private readonly AuditLogService $auditLogService,
+        private readonly FinancialFlowService $financialFlowService,
+        private readonly ProfitCalculator $profitCalculator,
     ) {}
 
     public function execute(SalesReturn $salesReturn, User $actor): SalesReturn
@@ -37,9 +41,19 @@ class CompleteSalesReturnAction
 
             $salesReturn->load([
                 'transaction.receivable',
+                'transaction.adjustments',
+                'transaction.details.modifiers',
+                'transaction.details.product',
                 'items.product',
                 'items.transactionDetail',
             ]);
+
+            // Profit baris transaksi asal (termasuk alokasi potongan
+            // dan modal modifier) untuk dibalik proporsional.
+            $lineProfits = $this->profitCalculator->transactionLineProfits(
+                $salesReturn->transaction,
+                $this->financialFlowService
+            );
 
             if ($salesReturn->items->isEmpty()) {
                 throw ValidationException::withMessages([
@@ -108,14 +122,18 @@ class CompleteSalesReturnAction
                     }
                 }
 
-                // Reverse margin proportionally: (unit sell - unit cost) x returned qty.
-                $buyPrice = (int) ($item->product?->buy_price ?? 0);
-                $unitSellPrice = (int) round((int) $detail->price / max(1, (int) $detail->qty));
-                $unitCost = (int) round($buyPrice * (float) ($detail->conversion_factor ?? 1));
-                $margin = ($unitSellPrice - $unitCost) * (int) $item->qty_return;
+                $returnedBefore = (int) ($returnedQtyMap[$detail->id] ?? 0);
+                $margin = $this->profitCalculator->returnReversal(
+                    $lineProfits[$detail->id] ?? 0,
+                    (int) $detail->qty,
+                    $returnedBefore,
+                    (int) $item->qty_return
+                );
 
                 Profit::create([
                     'transaction_id' => $salesReturn->transaction_id,
+                    'transaction_detail_id' => $detail->id,
+                    'kind' => 'return',
                     'total' => -$margin,
                 ]);
             }

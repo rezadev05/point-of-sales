@@ -304,6 +304,7 @@ export default function Index({
                 product={modifierTarget?.product}
                 unit={modifierTarget?.unit}
                 initialModifierIds={modifierTarget?.modifierIds}
+                initialModifierQuantities={modifierTarget?.modifierQuantities}
                 initialNote={modifierTarget?.note}
                 onClose={() => setModifierTarget(null)}
                 onConfirm={handleConfirmModifiers}

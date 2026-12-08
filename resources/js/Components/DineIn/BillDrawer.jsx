@@ -169,6 +169,7 @@ export default function BillDrawer({
                                                     >
                                                         + {modifier.group_name ? `${modifier.group_name}: ` : ""}
                                                         {modifier.name}
+                                                        {Number(modifier.qty || 1) > 1 ? ` x${Number(modifier.qty)}` : ""}
                                                     </p>
                                                 ))}
                                                 {item.note && (

@@ -183,7 +183,7 @@ class PricingService
 
         $items = $carts->map(function (Cart $cart) use ($customer, $outlet) {
             // ponytail: composite sell_price is 0; unit price = stored cart price / qty
-            $modifierDelta = (int) $cart->modifiers->sum('price_delta');
+            $modifierDelta = (int) $cart->modifiers->sum(fn ($m) => (int) $m->price_delta * max(1, (int) ($m->qty ?? 1)));
 
             $baseUnitPrice = $cart->product->is_composite
                 ? (int) round($cart->price / max(1, (int) $cart->qty))

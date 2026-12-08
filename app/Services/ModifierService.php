@@ -49,7 +49,7 @@ class ModifierService
         return (int) ($override?->price_delta ?? $modifier->price_delta);
     }
 
-    public function selectionSnapshot(Product $product, array $modifierIds): array
+    public function selectionSnapshot(Product $product, array $modifierIds, array $quantities = []): array
     {
         $groups = $this->attachableGroups($product);
         $selectedIds = collect($modifierIds)->map(fn ($id) => (int) $id)->unique()->values();
@@ -88,8 +88,15 @@ class ModifierService
         }
 
         return $selectedIds
-            ->map(function (int $id) use ($allowed) {
+            ->map(function (int $id) use ($allowed, $quantities) {
                 $row = $allowed->get($id);
+                $qty = $quantities[$id] ?? $quantities[(string) $id] ?? 1;
+
+                if (! is_numeric($qty) || (int) $qty < 1 || (int) $qty > 99) {
+                    throw ValidationException::withMessages([
+                        'modifiers' => "Qty modifier {$row['modifier']->name} harus antara 1 dan 99.",
+                    ]);
+                }
 
                 return [
                     'modifier_id' => $row['modifier']->id,
@@ -97,6 +104,8 @@ class ModifierService
                     'group_name' => $row['group']->name,
                     'name' => $row['modifier']->name,
                     'price_delta' => (int) $row['modifier']->effective_price_delta,
+                    'cost_delta' => (int) ($row['modifier']->cost_delta ?? 0),
+                    'qty' => (int) $qty,
                 ];
             })
             ->sortBy(fn (array $item) => $item['modifier_group_id'].'-'.$item['modifier_id'])
@@ -104,9 +113,47 @@ class ModifierService
             ->all();
     }
 
+    /** Total delta harga per satuan produk (delta x qty modifier). */
     public function deltaFor(array $snapshot): int
     {
-        return (int) array_sum(array_column($snapshot, 'price_delta'));
+        return (int) collect($snapshot)->sum(
+            fn (array $row) => (int) $row['price_delta'] * max(1, (int) ($row['qty'] ?? 1))
+        );
+    }
+
+    /** Total modal modifier per satuan produk (modal x qty modifier). */
+    public function costFor(array $snapshot): int
+    {
+        return (int) collect($snapshot)->sum(
+            fn (array $row) => (int) ($row['cost_delta'] ?? 0) * max(1, (int) ($row['qty'] ?? 1))
+        );
+    }
+
+    /**
+     * Normalisasi input modifier dari request: format baru
+     * modifiers=[{id, qty}] dan/atau format lama modifier_ids=[id]
+     * (qty 1). Mengembalikan [ids, quantitiesById].
+     *
+     * @return array{0: array<int,int>, 1: array<int,int>}
+     */
+    public function normalizeSelectionInput(array $validated): array
+    {
+        $quantities = [];
+
+        foreach ($validated['modifiers'] ?? [] as $row) {
+            if (is_array($row) && isset($row['id'])) {
+                $quantities[(int) $row['id']] = (int) ($row['qty'] ?? 1);
+            }
+        }
+
+        $ids = collect($validated['modifier_ids'] ?? [])
+            ->merge(array_keys($quantities))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        return [$ids, $quantities];
     }
 
     public function syncProductGroups(Product $product, array $groupIds): void

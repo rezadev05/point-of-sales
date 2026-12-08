@@ -12,6 +12,7 @@ import {
     IconPlus,
     IconTrash,
     IconWallet,
+    IconTruckDelivery,
 } from "@tabler/icons-react";
 import Button, { IconButton } from "@/Components/UI/Button";
 import Field from "@/Components/UI/Field";
@@ -444,6 +445,54 @@ function TimezoneSection({ settings, timezoneOptions, canUpdate }) {
     );
 }
 
+function FinancialFlowSection({ settings, canUpdate }) {
+    const form = useForm({
+        shipping_in_revenue: settings.shipping_in_revenue !== false,
+        shipping_in_profit: Boolean(settings.shipping_in_profit),
+    });
+
+    const submit = (e) => {
+        e.preventDefault();
+        form.post(route("settings.general.financial-flow.update"), {
+            preserveScroll: true,
+        });
+    };
+
+    return (
+        <Section
+            icon={<IconTruckDelivery size={20} className="text-primary-500" />}
+            title="Aliran Keuangan Ongkir"
+            description="Menentukan ongkir masuk angka pendapatan dan/atau profit laporan. Total bayar pelanggan tidak berubah; berlaku untuk transaksi baru."
+        >
+            <form onSubmit={submit} className="space-y-3">
+                <Switch
+                    checked={form.data.shipping_in_revenue}
+                    disabled={!canUpdate}
+                    onChange={(e) => form.setData("shipping_in_revenue", e.target.checked)}
+                    label="Ongkir masuk pendapatan"
+                />
+                <Switch
+                    checked={form.data.shipping_in_profit}
+                    disabled={!canUpdate}
+                    onChange={(e) => form.setData("shipping_in_profit", e.target.checked)}
+                    label="Ongkir masuk profit"
+                />
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Matikan pendapatan bila ongkir hanya titipan untuk kurir. Nyalakan profit
+                    bila pengantaran memakai driver sendiri dan ongkir menjadi pemasukan toko.
+                    Flag kolom transaksi kustom diatur di halaman Kolom Transaksi.
+                </p>
+                {canUpdate && (
+                    <Button type="submit" disabled={form.processing} loading={form.processing}>
+                        <IconDeviceFloppy size={18} />
+                        Simpan Aliran Keuangan
+                    </Button>
+                )}
+            </form>
+        </Section>
+    );
+}
+
 export default function General({
     settings = {},
     quickCashNominals = [],
@@ -470,6 +519,12 @@ export default function General({
                 )}
                 {can.quickNominalsAccess && (
                     <QuickNominalsSection nominals={quickCashNominals} can={can} />
+                )}
+                {can.financialFlowAccess && (
+                    <FinancialFlowSection
+                        settings={settings}
+                        canUpdate={can.financialFlowUpdate}
+                    />
                 )}
                 {(can.transactionIdAccess || can.timezoneAccess) && (
                     <div

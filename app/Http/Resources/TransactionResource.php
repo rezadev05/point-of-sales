@@ -80,6 +80,7 @@ class TransactionResource extends JsonResource
                         'name' => $m->name,
                         'group_name' => $m->group_name,
                         'price_delta' => (int) $m->price_delta,
+                        'qty' => max(1, (int) ($m->qty ?? 1)),
                     ])->values()
                     : [],
             ])),

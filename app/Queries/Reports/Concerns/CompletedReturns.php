@@ -3,6 +3,7 @@
 namespace App\Queries\Reports\Concerns;
 
 use App\Enums\SalesReturnStatus;
+use App\Services\FinancialFlowService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -39,5 +40,73 @@ trait CompletedReturns
             ->where('sales_returns.status', SalesReturnStatus::Completed->value)
             ->selectRaw('sri.transaction_detail_id, COALESCE(SUM(sri.qty_return * (rtd.price * 1.0 / NULLIF(rtd.qty, 0))), 0) as returned_total, COALESCE(SUM(sri.qty_return), 0) as qty_returned')
             ->groupBy('sri.transaction_detail_id');
+    }
+
+    /** Subquery penyesuaian pendapatan snapshot kolom kustom (alias adj). */
+    protected function revenueAdjustmentSubquery()
+    {
+        return app(FinancialFlowService::class)->revenueAdjustmentSubquery();
+    }
+
+    /** Ekspresi SQL pendapatan transaksi; query wajib join alias adj. */
+    protected function revenueExpression(string $alias = 'transactions'): string
+    {
+        return app(FinancialFlowService::class)->revenueExpression($alias);
+    }
+
+    /**
+     * Agregat per transaksi untuk alokasi potongan profit:
+     * subtotal baris + total potongan yang mengurangi profit
+     * (manual + voucher + loyalitas + kolom pengurang masuk profit).
+     */
+    protected function transactionTotalsSubquery()
+    {
+        return DB::table('transaction_details as td2')
+            ->join('transactions as t2', 't2.id', '=', 'td2.transaction_id')
+            ->leftJoinSub(
+                DB::table('transaction_adjustments')
+                    ->where('field_type', 'subtract')
+                    ->whereRaw('COALESCE(masuk_profit, 1) = 1')
+                    ->selectRaw('transaction_id, COALESCE(SUM(amount), 0) as amount')
+                    ->groupBy('transaction_id'),
+                'adj_red',
+                fn ($join) => $join->on('adj_red.transaction_id', '=', 't2.id')
+            )
+            ->selectRaw(
+                'td2.transaction_id, SUM(td2.price) as subtotal_after_promo, '
+                .'(COALESCE(t2.discount, 0) + COALESCE(t2.customer_voucher_discount, 0) '
+                .'+ COALESCE(t2.loyalty_discount_total, 0) + COALESCE(adj_red.amount, 0)) as discount_profit_total'
+            )
+            ->groupBy('td2.transaction_id', 't2.discount', 't2.customer_voucher_discount', 't2.loyalty_discount_total', 'adj_red.amount');
+    }
+
+    /** Modal modifier per satuan produk per detail (alias modc). */
+    protected function modifierCostSubquery()
+    {
+        return DB::table('transaction_detail_modifiers')
+            ->selectRaw('transaction_detail_id, COALESCE(SUM(COALESCE(cost_delta, 0) * COALESCE(qty, 1)), 0) as modifier_cost_per_unit')
+            ->groupBy('transaction_detail_id');
+    }
+
+    /**
+     * Rumus profit baris SQL, sama dengan ProfitCalculator:
+     * harga baris - alokasi seluruh potongan - modal produk
+     * - modal modifier. Butuh join tx (transactionTotalsSubquery)
+     * dan modc (modifierCostSubquery), alias td/t/p.
+     */
+    protected function lineProfitExpression(string $detail = 'td', string $product = 'p'): string
+    {
+        return "({$detail}.price"
+            ." - ROUND((tx.discount_profit_total * {$detail}.price * 1.0) / NULLIF(tx.subtotal_after_promo, 0))"
+            ." - COALESCE({$detail}.unit_cost, {$product}.buy_price * COALESCE({$detail}.conversion_factor, 1)) * {$detail}.qty"
+            ." - COALESCE(modc.modifier_cost_per_unit, 0) * {$detail}.qty)";
+    }
+
+    /** Profit baris neto retur selesai (butuh join ret per detail). */
+    protected function netLineProfitExpression(string $detail = 'td', string $product = 'p'): string
+    {
+        $lineProfit = $this->lineProfitExpression($detail, $product);
+
+        return "({$lineProfit} - ROUND({$lineProfit} * COALESCE(ret.qty_returned, 0) * 1.0 / NULLIF({$detail}.qty, 0)))";
     }
 }

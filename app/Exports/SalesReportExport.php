@@ -101,7 +101,7 @@ class SalesReportExport implements WithMultipleSheets
                     (int) ($transaction->total_items ?? 0),
                     (int) $transaction->grand_total,
                     $returned,
-                    (int) $transaction->grand_total - $returned,
+                    (int) round($transaction->revenue_total ?? $transaction->grand_total) - $returned,
                     (int) ($transaction->total_profit ?? 0),
                 ];
             }

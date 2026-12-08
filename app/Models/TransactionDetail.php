@@ -31,6 +31,7 @@ class TransactionDetail extends Model
         'pricing_group_key',
         'pricing_group_label',
         'note',
+        'unit_cost',
     ];
 
     protected $casts = [
@@ -42,6 +43,7 @@ class TransactionDetail extends Model
         'pricing_rule_id' => 'integer',
         'pricing_rule_kind' => 'string',
         'conversion_factor' => 'decimal:4',
+        'unit_cost' => 'integer',
     ];
 
     /**

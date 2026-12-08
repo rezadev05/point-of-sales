@@ -29,6 +29,8 @@ class DineBillSettlementService
         private readonly PaymentGatewayManager $paymentGatewayManager,
         private readonly DineBillService $billService,
         private readonly DineSessionService $sessionService,
+        private readonly FinancialFlowService $financialFlowService,
+        private readonly ProfitCalculator $profitCalculator,
     ) {}
 
     public function settleCash(
@@ -129,6 +131,9 @@ class DineBillSettlementService
                 'customer_voucher_name' => data_get($preview, 'voucher.name'),
                 'custom_reducing_total' => $customReducingTotal,
                 'custom_additive_total' => $customAdditiveTotal,
+                'shipping_cost' => 0,
+                'shipping_in_revenue' => $this->financialFlowService->shippingFlags()['in_revenue'],
+                'shipping_in_profit' => $this->financialFlowService->shippingFlags()['in_profit'],
                 'grand_total' => $grandTotal,
                 'payment_method' => $paymentMethod,
                 'payment_status' => $paymentStatus,
@@ -149,6 +154,16 @@ class DineBillSettlementService
             }
 
             $this->createDetails($transaction, $items);
+
+            $transaction->load('adjustments');
+            $additiveProfit = $this->financialFlowService->additiveProfitTotal($transaction);
+            if ($additiveProfit !== 0) {
+                $transaction->profits()->create([
+                    'transaction_id' => $transaction->id,
+                    'kind' => 'adjustment',
+                    'total' => $additiveProfit,
+                ]);
+            }
 
             if ($context->isPayLater) {
                 Receivable::create([
@@ -306,7 +321,23 @@ class DineBillSettlementService
 
     private function createDetails(Transaction $transaction, $items): void
     {
-        foreach ($items as $item) {
+        $transaction->loadMissing('adjustments');
+
+        // Rumus profit sama persis dengan checkout POS: alokasi
+        // seluruh potongan + modal produk + modal modifier.
+        $lineComponents = $items->map(fn (DineOrderItem $item) => [
+            'line_total' => (int) $item->price * (int) $item->qty,
+            'product_cost' => (int) $item->unit_cost * (int) $item->qty,
+            'modifier_cost' => $item->modifiers->sum(
+                fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
+            ) * (int) $item->qty,
+        ])->values()->all();
+        $lineProfits = $this->profitCalculator->lineProfits(
+            $lineComponents,
+            $this->financialFlowService->profitDiscountTotal($transaction)
+        );
+
+        foreach ($items->values() as $index => $item) {
             $lineTotal = (int) $item->price * (int) $item->qty;
 
             $detail = $transaction->details()->create([
@@ -320,6 +351,7 @@ class DineBillSettlementService
                 'price' => $lineTotal,
                 'discount_total' => 0,
                 'note' => $item->note,
+                'unit_cost' => (int) $item->unit_cost,
             ]);
 
             $detail->modifiers()->createMany(
@@ -329,12 +361,16 @@ class DineBillSettlementService
                     'group_name' => $modifier->group_name,
                     'name' => $modifier->name,
                     'price_delta' => $modifier->price_delta,
+                    'cost_delta' => (int) ($modifier->cost_delta ?? 0),
+                    'qty' => max(1, (int) ($modifier->qty ?? 1)),
                 ])->all()
             );
 
             $transaction->profits()->create([
                 'transaction_id' => $transaction->id,
-                'total' => $lineTotal - ((int) $item->unit_cost * (int) $item->qty),
+                'transaction_detail_id' => $detail->id,
+                'kind' => 'line',
+                'total' => $lineProfits[$index],
             ]);
         }
     }

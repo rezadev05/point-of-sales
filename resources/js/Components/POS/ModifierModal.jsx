@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Button from "@/Components/UI/Button";
+import Button, { IconButton } from "@/Components/UI/Button";
 import Radio from "@/Components/UI/Radio";
 import Checkbox from "@/Components/UI/Checkbox";
 import Field from "@/Components/UI/Field";
@@ -14,12 +14,14 @@ export default function ModifierModal({
     product,
     unit,
     initialModifierIds = [],
+    initialModifierQuantities = {},
     initialNote = null,
     onClose,
     onConfirm,
 }) {
     const groups = useMemo(() => groupsFor(product), [product]);
     const [selected, setSelected] = useState({});
+    const [quantities, setQuantities] = useState({});
     const [note, setNote] = useState("");
     const initializedForRef = useRef(null);
 
@@ -64,20 +66,32 @@ export default function ModifierModal({
         });
 
         setSelected(initial);
+        setQuantities(initialModifierQuantities || {});
         setNote(initialNote || "");
+        // initialModifierQuantities sengaja tidak jadi dependency: qty
+        // hanya diinisialisasi saat modal dibuka/produk berganti.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [show, product, groups, initialModifierIds, initialNote]);
 
     if (!show || !product) return null;
 
     const basePrice = Number(unit?.sell_price ?? product.sell_price ?? 0);
     const selectedIds = Object.values(selected).flat();
+    const qtyFor = (id) => Math.max(1, Number(quantities[id] || 1));
     const delta = selectedIds.reduce((total, id) => {
         const option = groups
             .flatMap((group) => group.options ?? group.modifiers ?? [])
             .find((candidate) => candidate.id === id);
 
-        return total + Number(option?.price_delta || 0);
+        return total + Number(option?.price_delta || 0) * qtyFor(id);
     }, 0);
+
+    const changeQty = (optionId, change) => {
+        setQuantities((current) => ({
+            ...current,
+            [optionId]: Math.min(99, Math.max(1, Number(current[optionId] || 1) + change)),
+        }));
+    };
 
     const isValid = groups.every((group) => {
         const count = (selected[group.id] || []).length;
@@ -135,6 +149,13 @@ export default function ModifierModal({
                                 product,
                                 unit,
                                 modifierIds: selectedIds,
+                                modifiers: selectedIds.map((id) => ({
+                                    id,
+                                    qty: qtyFor(id),
+                                })),
+                                modifierQuantities: Object.fromEntries(
+                                    selectedIds.map((id) => [id, qtyFor(id)])
+                                ),
                                 note: note.trim() === "" ? null : note.trim(),
                             })
                         }
@@ -215,10 +236,49 @@ export default function ModifierModal({
                                                     {option.name}
                                                 </span>
                                             </span>
-                                            <span className="text-sm text-slate-500 dark:text-slate-400">
-                                                {Number(option.price_delta) === 0
-                                                    ? ""
-                                                    : `${Number(option.price_delta) > 0 ? "+" : "-"}${formatCurrency(Math.abs(Number(option.price_delta)))}`}
+                                            <span className="flex items-center gap-2">
+                                                {checked && (
+                                                    <span className="flex items-center gap-1">
+                                                        <IconButton
+                                                            label={`Kurangi qty ${option.name}`}
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            disabled={qtyFor(option.id) <= 1}
+                                                            onClick={(event) => {
+                                                                event.preventDefault();
+                                                                event.stopPropagation();
+                                                                changeQty(option.id, -1);
+                                                            }}
+                                                            className="h-7 w-7"
+                                                        >
+                                                            −
+                                                        </IconButton>
+                                                        <span
+                                                            aria-label={`Qty ${option.name}`}
+                                                            className="min-w-6 text-center text-sm font-semibold text-slate-800 dark:text-slate-100"
+                                                        >
+                                                            {qtyFor(option.id)}
+                                                        </span>
+                                                        <IconButton
+                                                            label={`Tambah qty ${option.name}`}
+                                                            variant="secondary"
+                                                            size="sm"
+                                                            onClick={(event) => {
+                                                                event.preventDefault();
+                                                                event.stopPropagation();
+                                                                changeQty(option.id, 1);
+                                                            }}
+                                                            className="h-7 w-7"
+                                                        >
+                                                            +
+                                                        </IconButton>
+                                                    </span>
+                                                )}
+                                                <span className="text-sm text-slate-500 dark:text-slate-400">
+                                                    {Number(option.price_delta) === 0
+                                                        ? ""
+                                                        : `${Number(option.price_delta) > 0 ? "+" : "-"}${formatCurrency(Math.abs(Number(option.price_delta)) * (checked ? qtyFor(option.id) : 1))}`}
+                                                </span>
                                             </span>
                                         </label>
                                     );

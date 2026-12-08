@@ -345,7 +345,8 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
 
     // settings umum: branding (logo web/favicon), nominal cepat,
     // prefix ID transaksi, zona waktu — tiap bagian permission sendiri
-    Route::get('/settings/general', [SettingController::class, 'general'])->middleware('permission:settings-branding-access|settings-quick-nominals-access|settings-transaction-id-access|settings-timezone-access')->name('settings.general');
+    Route::get('/settings/general', [SettingController::class, 'general'])->middleware('permission:settings-branding-access|settings-quick-nominals-access|settings-transaction-id-access|settings-timezone-access|settings-financial-flow-access')->name('settings.general');
+    Route::post('/settings/general/financial-flow', [SettingController::class, 'updateFinancialFlow'])->middleware('permission:settings-financial-flow-update')->name('settings.general.financial-flow.update');
     Route::post('/settings/general/branding', [SettingController::class, 'updateBranding'])->middleware('permission:settings-branding-update')->name('settings.general.branding.update');
     Route::post('/settings/general/transaction-id', [SettingController::class, 'updateTransactionId'])->middleware('permission:settings-transaction-id-update')->name('settings.general.transaction-id.update');
     Route::post('/settings/general/timezone', [SettingController::class, 'updateTimezone'])->middleware('permission:settings-timezone-update')->name('settings.general.timezone.update');
