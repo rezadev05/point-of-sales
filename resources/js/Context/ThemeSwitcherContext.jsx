@@ -2,11 +2,26 @@ import { createContext, useContext, useState, useEffect } from 'react';
 
 const ThemeSwitcher = createContext();
 
+const devicePrefersDark = () =>
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+const storedDarkMode = () => {
+    try {
+        return localStorage.getItem('darkMode');
+    } catch {
+        return null;
+    }
+};
+
 export const ThemeSwitcherProvider = ({ children }) => {
-    // define state darkMode
-    const [darkMode, setDarkMode] = useState(
-        localStorage.getItem('darkMode') === 'true'
-    )
+    // Pilihan tersimpan (toggle manual) menang; bila belum pernah
+    // memilih, ikuti preferensi device (prefers-color-scheme).
+    const [darkMode, setDarkMode] = useState(() => {
+        const stored = storedDarkMode();
+        return stored === null ? devicePrefersDark() : stored === 'true';
+    });
 
     useEffect(() => {
         const root = document.documentElement;
@@ -19,16 +34,42 @@ export const ThemeSwitcherProvider = ({ children }) => {
 
         toggleTransition();
 
-        if (darkMode)
+        if (darkMode) {
             document.body.classList.add('dark');
-        else
+            document.body.classList.remove('light');
+        } else {
+            document.body.classList.add('light');
             document.body.classList.remove('dark');
-
-        // set darkMode in localstorage
-        localStorage.setItem('darkMode', darkMode);
+        }
     }, [darkMode]);
 
-    const themeSwitcher = () => setDarkMode(!darkMode);
+    // Selama pengguna belum memilih manual, tema mengikuti perubahan
+    // preferensi device secara langsung.
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+            return undefined;
+        }
+
+        const media = window.matchMedia('(prefers-color-scheme: dark)');
+        const onChange = (event) => {
+            if (storedDarkMode() === null) {
+                setDarkMode(event.matches);
+            }
+        };
+
+        media.addEventListener?.('change', onChange);
+        return () => media.removeEventListener?.('change', onChange);
+    }, []);
+
+    const themeSwitcher = () => {
+        const next = !darkMode;
+        try {
+            localStorage.setItem('darkMode', String(next));
+        } catch {
+            // Penyimpanan tidak tersedia: tema tetap berganti sesi ini.
+        }
+        setDarkMode(next);
+    };
 
     return (
         <ThemeSwitcher.Provider value={{ darkMode, themeSwitcher }}>

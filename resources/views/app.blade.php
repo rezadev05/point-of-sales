@@ -140,7 +140,11 @@
     @inertia
     <script>
         function setInitialTheme() {
-            const darkMode = localStorage.getItem('darkMode') === 'true';
+            // Pilihan tersimpan menang; belum pernah memilih = ikuti device.
+            const stored = localStorage.getItem('darkMode');
+            const darkMode = stored === null
+                ? window.matchMedia('(prefers-color-scheme: dark)').matches
+                : stored === 'true';
             if (darkMode) {
                 document.body.classList.add('dark');
                 document.body.classList.remove('light');

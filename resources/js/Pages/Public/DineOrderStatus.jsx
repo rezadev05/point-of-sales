@@ -4,6 +4,7 @@ import Button from "@/Components/UI/Button";
 import { IconCheck, IconClock, IconX, IconRefresh } from "@tabler/icons-react";
 import { formatCurrency } from "@/Utils/format";
 import { publicDineOrderStatus, statusMeta } from "@/Utils/status";
+import { ThemeToggle } from "@/Components/Public/PublicControls";
 
 const STATUS_ICONS = {
     submitted: IconClock,
@@ -22,11 +23,11 @@ const STATUS_DESCRIPTIONS = {
 };
 
 const TONE_STYLES = {
-    primary: "bg-primary-100 text-primary-700",
-    warning: "bg-amber-100 text-amber-700",
-    success: "bg-emerald-100 text-emerald-700",
-    danger: "bg-rose-100 text-rose-700",
-    slate: "bg-slate-100 text-slate-500",
+    primary: "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300",
+    warning: "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300",
+    success: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300",
+    danger: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300",
+    slate: "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
 };
 
 export default function DineOrderStatus({ order, table, storeName }) {
@@ -66,8 +67,12 @@ export default function DineOrderStatus({ order, table, storeName }) {
     return (
         <>
             <Head title={`Status Pesanan — ${storeName}`} />
-            <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-8">
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+            <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center px-4 py-8">
+                <div className="w-full max-w-md">
+                    <div className="flex justify-end mb-2">
+                        <ThemeToggle />
+                    </div>
+                <div className="w-full bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
                     <div className="bg-gradient-to-r from-primary-500 to-primary-700 px-6 py-5 text-white text-center">
                         <p className="text-sm opacity-80">PESANAN DINE-IN</p>
                         <p className="text-lg font-bold mt-1">Meja {table.name}</p>
@@ -85,40 +90,40 @@ export default function DineOrderStatus({ order, table, storeName }) {
 
                         <div className="space-y-2 mb-4">
                             {(currentOrder.items ?? []).map((item) => (
-                                <div key={item.id} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                                <div key={item.id} className="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
                                     <div className="flex items-center gap-2">
-                                        <span className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-xs font-medium text-slate-600">
+                                        <span className="w-6 h-6 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-medium text-slate-600 dark:text-slate-300">
                                             {item.qty}
                                         </span>
-                                        <span className="text-sm text-slate-700">{item.product?.title ?? "Produk"}</span>
+                                        <span className="text-sm text-slate-700 dark:text-slate-200">{item.product?.title ?? "Produk"}</span>
                                     </div>
-                                    <span className="text-sm text-slate-600">
+                                    <span className="text-sm text-slate-600 dark:text-slate-400">
                                         {formatCurrency(item.price)}
                                     </span>
                                 </div>
                             ))}
                         </div>
 
-                        <div className="flex justify-between items-center pt-3 border-t border-slate-200">
-                            <span className="font-semibold text-slate-700">Total</span>
-                            <span className="font-bold text-lg text-primary-600">{formatCurrency(currentOrder.subtotal)}</span>
+                        <div className="flex justify-between items-center pt-3 border-t border-slate-200 dark:border-slate-800">
+                            <span className="font-semibold text-slate-700 dark:text-slate-200">Total</span>
+                            <span className="font-bold text-lg text-primary-600 dark:text-primary-400">{formatCurrency(currentOrder.subtotal)}</span>
                         </div>
 
                         {currentOrder.notes && (
-                            <div className="mt-4 p-3 bg-slate-50 rounded-lg">
-                                <p className="text-xs text-slate-500 mb-1">Catatan:</p>
-                                <p className="text-sm text-slate-700">{currentOrder.notes}</p>
+                            <div className="mt-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 mb-1">Catatan:</p>
+                                <p className="text-sm text-slate-700 dark:text-slate-200">{currentOrder.notes}</p>
                             </div>
                         )}
 
                         <div className="mt-4 flex flex-col gap-2">
-                            <div className="flex items-center justify-between text-xs text-slate-400">
+                            <div className="flex items-center justify-between text-xs text-slate-400 dark:text-slate-500">
                                 <span>No. Pesanan: {currentOrder.id}</span>
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     onClick={() => window.location.reload()}
-                                    className="h-auto px-1 py-0 text-xs text-slate-400 hover:text-slate-600"
+                                    className="h-auto px-1 py-0 text-xs text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
                                 >
                                     <IconRefresh size={12} className={refreshing ? "animate-spin" : ""} />
                                     Refresh
@@ -126,6 +131,7 @@ export default function DineOrderStatus({ order, table, storeName }) {
                             </div>
                         </div>
                     </div>
+                </div>
                 </div>
             </div>
         </>

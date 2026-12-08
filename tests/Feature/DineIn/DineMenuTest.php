@@ -3,7 +3,10 @@
 namespace Tests\Feature\DineIn;
 
 use App\Models\Category;
+use App\Models\DineOrder;
 use App\Models\DiningTable;
+use App\Models\Modifier;
+use App\Models\ModifierGroup;
 use App\Models\Product;
 use App\Models\Unit;
 use Database\Seeders\PermissionSeeder;
@@ -84,6 +87,54 @@ class DineMenuTest extends TestCase
                 ->where('products.0.id', $product->id)
                 ->where('products.0.title', 'Ayam Crispy Original')
             );
+    }
+
+    public function test_guest_order_saves_modifier_selection_and_note(): void
+    {
+        $product = $this->createCategoryWithProduct();
+        $group = ModifierGroup::create([
+            'name' => 'Saus',
+            'selection_type' => 'multiple',
+            'min_select' => 0,
+            'max_select' => null,
+        ]);
+        $cheese = Modifier::create([
+            'modifier_group_id' => $group->id,
+            'name' => 'Saus Keju',
+            'price_delta' => 3000,
+        ]);
+        $product->modifierGroups()->attach($group->id, [
+            'sort_order' => 0,
+            'is_active' => true,
+        ]);
+        $table = DiningTable::create([
+            'name' => 'SMB-002',
+            'is_active' => true,
+            'capacity' => 4,
+            'sort_order' => 0,
+        ]);
+
+        // Tamu hasil scan QR: tanpa login, memilih modifier + catatan.
+        $this->post('/dine/'.$table->token.'/order', [
+            'items' => [[
+                'product_id' => $product->id,
+                'qty' => 1,
+                'note' => 'saus dipisah',
+                'modifier_ids' => [$cheese->id],
+            ]],
+            'notes' => 'tanpa es',
+            'payment_option' => 'pay_at_counter',
+        ])->assertRedirect();
+
+        $order = DineOrder::with('items.modifiers')->sole();
+        $this->assertSame('tanpa es', $order->notes);
+        // Harga item = harga produk 9000 + delta modifier 3000.
+        $this->assertSame(12000, $order->subtotal);
+        $item = $order->items->sole();
+        $this->assertSame('saus dipisah', $item->note);
+        $this->assertSame(12000, $item->price);
+        $this->assertSame('Saus Keju', $item->modifiers->sole()->name);
+        $this->assertSame(3000, $item->modifiers->sole()->price_delta);
     }
 
     public function test_unknown_table_token_is_404(): void
