@@ -92,4 +92,42 @@ class DineTableManagementTest extends TestCase
                 ->where('tables.0.name', 'Nonaktif')
                 ->where('filters.is_active', 'inactive'));
     }
+
+    public function test_index_includes_tables_without_area(): void
+    {
+        $area = DineArea::create(['name' => 'Area Test', 'is_active' => true]);
+        DiningTable::create(['dine_area_id' => $area->id, 'name' => 'Berarea', 'is_active' => true]);
+        $tanpaArea = DiningTable::create(['dine_area_id' => null, 'name' => 'Tanpa Area', 'is_active' => true]);
+
+        // Form meja menawarkan pilihan "Tanpa Area", jadi meja seperti ini
+        // harus tetap tampil di halaman agar bisa diedit/dihapus/dipindah.
+        $this->actingAs($this->user)
+            ->get(route('dine-tables.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/DineIn/Tables/Index')
+                ->has('tables', 2)
+                ->where('tables', fn ($tables) => collect($tables)->contains('id', $tanpaArea->id)));
+    }
+
+    public function test_index_area_filter_none_returns_only_tables_without_area(): void
+    {
+        $area = DineArea::create(['name' => 'Area Test', 'is_active' => true]);
+        DiningTable::create(['dine_area_id' => $area->id, 'name' => 'Berarea', 'is_active' => true]);
+        $tanpaArea = DiningTable::create(['dine_area_id' => null, 'name' => 'Tanpa Area', 'is_active' => true]);
+
+        $this->actingAs($this->user)
+            ->get(route('dine-tables.index', ['area_id' => 'none']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/DineIn/Tables/Index')
+                ->has('tables', 1)
+                ->where('tables.0.id', $tanpaArea->id));
+
+        // Filter area tertentu tetap tidak memuat meja tanpa area.
+        $this->actingAs($this->user)
+            ->get(route('dine-tables.index', ['area_id' => $area->id]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/DineIn/Tables/Index')
+                ->has('tables', 1)
+                ->where('tables.0.name', 'Berarea'));
+    }
 }

@@ -7,6 +7,7 @@ use App\Models\DiningTable;
 use App\Models\Outlet;
 use App\Models\User;
 use App\Services\OutletAccessService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
@@ -16,19 +17,47 @@ class DineTableQuery
         private readonly OutletAccessService $outletAccessService,
     ) {}
 
+    /**
+     * Query meja yang boleh tampil untuk outlet aktif.
+     *
+     * Meja tanpa area (dine_area_id null — pilihan "Tanpa Area" di form
+     * meja) harus tetap tampil agar bisa dilihat/diedit/dihapus/dipindah
+     * ke area. whereHas('area', ...) saja membuangnya karena relasi area
+     * kosong, sehingga meja seperti itu hilang dari halaman. Meja berarea
+     * tetap dibatasi scope outlet area-nya (area tanpa outlet = global).
+     */
+    public function visibleTablesQuery(?Outlet $outlet): Builder
+    {
+        return DiningTable::with('area')->where(function ($query) use ($outlet) {
+            $query->whereNull('dine_area_id')
+                ->orWhereHas('area', function ($query) use ($outlet) {
+                    $query->whereNull('outlet_id');
+                    if ($outlet) {
+                        $query->orWhere('outlet_id', $outlet->id);
+                    }
+                });
+        });
+    }
+
+    /**
+     * Filter area dari request: area_id=<id> untuk area tertentu,
+     * area_id=none khusus meja tanpa area.
+     */
+    public function applyAreaFilter(Builder $query, Request $request): void
+    {
+        if ($request->input('area_id') === 'none') {
+            $query->whereNull('dine_area_id');
+        } elseif ($request->filled('area_id')) {
+            $query->where('dine_area_id', $request->area_id);
+        }
+    }
+
     public function listForRequest(Request $request): array
     {
         $outlet = $this->outletAccessService->activeOutlet($request);
-        $query = DiningTable::with('area')->whereHas('area', function ($query) use ($outlet) {
-            $query->whereNull('outlet_id');
-            if ($outlet) {
-                $query->orWhere('outlet_id', $outlet->id);
-            }
-        });
+        $query = $this->visibleTablesQuery($outlet);
 
-        if ($request->filled('area_id')) {
-            $query->where('dine_area_id', $request->area_id);
-        }
+        $this->applyAreaFilter($query, $request);
 
         if ($request->input('is_active') === 'active') {
             $query->where('is_active', true);
