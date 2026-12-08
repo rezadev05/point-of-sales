@@ -32,6 +32,33 @@ describe('Select', () => {
         );
     });
 
+    it('keeps the default chevron pointing down and rotates a right chevron down when open', () => {
+        const { rerender } = render(
+            <Select aria-label="Gudang" defaultValue="1">
+                <option value="1">Gudang 1</option>
+                <option value="2">Gudang 2</option>
+            </Select>,
+        );
+
+        let select = screen.getByRole('combobox', { name: 'Gudang' });
+        expect(select.querySelector('[data-chevron-direction="down"]')).not.toBeNull();
+        expect(select.querySelector('[data-chevron-direction="right"]')).toBeNull();
+
+        rerender(
+            <Select aria-label="Gudang" defaultValue="1" chevronDirection="right">
+                <option value="1">Gudang 1</option>
+                <option value="2">Gudang 2</option>
+            </Select>,
+        );
+
+        select = screen.getByRole('combobox', { name: 'Gudang' });
+        const chevron = select.querySelector('[data-chevron-direction="right"]');
+        expect(chevron).not.toHaveClass('rotate-90');
+
+        fireEvent.click(select);
+        expect(chevron).toHaveClass('rotate-90');
+    });
+
     it('supports compact sizing without forcing full width', () => {
         render(
             <Select aria-label="Per halaman" size="sm" fullWidth={false}>

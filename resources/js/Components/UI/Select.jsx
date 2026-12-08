@@ -1,5 +1,5 @@
 import { Listbox } from '@headlessui/react';
-import { IconCheck, IconChevronDown } from '@tabler/icons-react';
+import { IconCheck, IconChevronDown, IconChevronRight } from '@tabler/icons-react';
 import { Children, Fragment, isValidElement, useMemo, useState } from 'react';
 import { cn } from './cn';
 
@@ -44,6 +44,7 @@ export default function Select({
     invalid = false,
     size = 'md',
     fullWidth = true,
+    chevronDirection = 'down',
     children,
     multiple = false,
     value,
@@ -91,6 +92,8 @@ export default function Select({
         });
     };
 
+    const ChevronIcon = chevronDirection === 'right' ? IconChevronRight : IconChevronDown;
+
     return (
         <Listbox
             value={selectedOption ?? null}
@@ -106,8 +109,20 @@ export default function Select({
                 aria-required={required || undefined}
                 className={controlClasses({ size, fullWidth, invalid, className })}
             >
-                <span className="block truncate">{selectedOption?.label ?? ''}</span>
-                <IconChevronDown size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+                {({ open }) => (
+                    <>
+                        <span className="block truncate">{selectedOption?.label ?? ''}</span>
+                        <ChevronIcon
+                            size={16}
+                            aria-hidden="true"
+                            data-chevron-direction={chevronDirection}
+                            className={cn(
+                                'shrink-0 text-slate-400 transition-transform',
+                                chevronDirection === 'right' && open && 'rotate-90',
+                            )}
+                        />
+                    </>
+                )}
             </Listbox.Button>
             <Listbox.Options
                 anchor="bottom start"

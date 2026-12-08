@@ -209,21 +209,21 @@ export default function Index({
                             >
                                 Kitchen display: {kitchenEnabled ? "Aktif" : "Nonaktif"}
                             </Button>
-                            <Field label="Outlet" className="flex min-w-0 items-center gap-2 space-y-0">
-                                <Select
-                                    value={defaultOutletId ?? ""}
-                                    onChange={changeOutlet}
-                                    fullWidth={false}
-                                    className="block w-48 min-w-0 max-w-full sm:w-64"
-                                >
-                                    <option value="">Tanpa outlet (legacy)</option>
-                                    {outlets.map((outlet) => (
-                                        <option key={outlet.id} value={outlet.id}>
-                                            {outlet.name} ({outlet.code})
-                                        </option>
-                                    ))}
-                                </Select>
-                            </Field>
+                            <Select
+                                aria-label="Outlet"
+                                value={defaultOutletId ?? ""}
+                                onChange={changeOutlet}
+                                fullWidth={false}
+                                chevronDirection="right"
+                                className="block w-48 min-w-0 max-w-full sm:w-64"
+                            >
+                                <option value="">Tanpa outlet (legacy)</option>
+                                {outlets.map((outlet) => (
+                                    <option key={outlet.id} value={outlet.id}>
+                                        {outlet.name} ({outlet.code})
+                                    </option>
+                                ))}
+                            </Select>
                             <Button onClick={openCreate}>
                                 <IconPlus size={16} strokeWidth={2} />
                                 Tambah station
