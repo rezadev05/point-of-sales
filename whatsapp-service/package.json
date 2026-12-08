@@ -4,7 +4,7 @@
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test chrome.test.js env.test.js send.test.js"
+    "test": "node --test chrome.test.js env.test.js send.test.js media-patch.test.js"
   },
   "dependencies": {
     "express": "^4.21.0",

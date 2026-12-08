@@ -67,13 +67,31 @@ test('error internal WhatsApp Web tidak bocor mentah, detail tersimpan', async (
         'Data passed to getter must include an id property (it\'s how we memoize) but got undefined'
     );
     const client = stubClient({ sendError: internal });
-    const result = await sendToTarget(client, '6282317687359', { media: true }, { caption: 'Struk' });
+    const result = await sendToTarget(client, '6282317687359', { media: true }, { caption: 'Struk' }, 'media');
 
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'send failed');
     assert.doesNotMatch(result.message, /Data passed to getter/);
     assert.match(result.message, /Gagal mengirim pesan WhatsApp/);
-    assert.match(result.detail, /Data passed to getter/);
+    assert.match(result.detail, /^\[tahap: kirim media\] Data passed to getter/);
+});
+
+test('gagal saat resolve nomor: detail menyebut tahap resolve, tidak kirim', async () => {
+    const client = {
+        calls: { sendMessage: [] },
+        async getNumberId() {
+            throw new Error('Evaluation failed: r');
+        },
+        async sendMessage(chatId, content, options) {
+            this.calls.sendMessage.push({ chatId, content, options });
+        },
+    };
+    const result = await sendToTarget(client, '082317687359', { media: true }, { caption: 'Struk' }, 'media');
+
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'send failed');
+    assert.match(result.detail, /^\[tahap: resolve nomor\] Evaluation failed/);
+    assert.equal(client.calls.sendMessage.length, 0);
 });
 
 test('resolveChatId memakai wid._serialized dari getNumberId', async () => {

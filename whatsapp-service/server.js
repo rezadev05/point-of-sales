@@ -4,6 +4,11 @@ require('./env').loadServiceEnv();
 
 const express = require('express');
 const crypto = require('crypto');
+// Patch bug kirim gambar whatsapp-web.js 1.34.7 WAJIB diterapkan
+// sebelum library dimuat (lihat media-patch.js); tanpa ini kirim
+// media gagal error internal WhatsApp Web, teks tetap berhasil.
+const { applyMediaPatch, describePatchState } = require('./media-patch');
+const mediaPatchState = applyMediaPatch();
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const QRCode = require('qrcode');
 const { resolveChrome, CHROME_NOT_FOUND_MESSAGE } = require('./chrome');
@@ -185,7 +190,7 @@ app.post('/send', async (req, res) => {
     // Nomor di-resolve dulu via getNumberId (lihat send.js) agar
     // nomor belum pernah dichat / tidak terdaftar tidak memicu
     // error internal WhatsApp Web.
-    respondSend(res, await sendToTarget(client, target, message));
+    respondSend(res, await sendToTarget(client, target, message, undefined, 'teks'));
 });
 
 // Kirim gambar (struk PNG) sebagai media WhatsApp. Payload dari POS:
@@ -205,7 +210,7 @@ app.post('/send-media', async (req, res) => {
     );
     respondSend(res, await sendToTarget(client, target, media, {
         caption: caption || undefined,
-    }));
+    }, 'media'));
 });
 
 app.post('/disconnect', async (req, res) => {
@@ -229,6 +234,7 @@ app.post('/disconnect', async (req, res) => {
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, HOST, () => {
     console.log(`WA service running on ${HOST}:${PORT}`);
+    console.log(describePatchState(mediaPatchState));
     logChromeResolution(resolveChrome());
     if (!SERVICE_TOKEN && IS_LOOPBACK) {
         console.log('WA_SERVICE_TOKEN not set: accepting local (loopback) requests only. Set WA_SERVICE_TOKEN here and in the POS .env to require a token.');
