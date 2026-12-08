@@ -7,6 +7,8 @@ import ShippingLabel from "@/Components/Receipt/ShippingLabel";
 import PrintToolbar from "@/Components/Receipt/PrintToolbar";
 import PrintInvoiceView from "@/Components/Receipt/PrintInvoiceView";
 import PrintPaymentModal from "@/Components/Receipt/PrintPaymentModal";
+import SendWhatsappReceiptModal from "@/Components/Receipt/SendWhatsappReceiptModal";
+import { post as httpPost } from "@/Services/http";
 import { useAuthorization } from "@/Utils/authorization";
 import { usePasswordConfirm } from "@/Hooks/usePasswordConfirm";
 import { buildReceiptBytes, drawerKickBytes, rasterizeLogoImage } from "@/Utils/escpos";
@@ -41,6 +43,10 @@ export default function Print({ transaction }) {
     const [printMode, setPrintMode] = useState("invoice");
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [isConfirming, setIsConfirming] = useState(false);
+    const [showWhatsappModal, setShowWhatsappModal] = useState(false);
+    const [whatsappTarget, setWhatsappTarget] = useState("");
+    const [whatsappSending, setWhatsappSending] = useState(false);
+    const [whatsappResult, setWhatsappResult] = useState(null);
     const [liveStatus, setLiveStatus] = useState(
         transaction?.payment_status || "pending"
     );
@@ -380,6 +386,38 @@ export default function Print({ transaction }) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [transaction?.id, printerSettings?.autoPrint, receiptData, showQris]);
 
+    // Kirim manual struk 58mm ke WhatsApp pelanggan (pengganti tombol
+    // Share lama). Endpoint JSON via axios; hasil sukses/gagal tampil
+    // di modal dan tercatat di log pengiriman.
+    const handleOpenWhatsapp = () => {
+        setWhatsappTarget(transaction.customer?.no_telp || "");
+        setWhatsappResult(null);
+        setShowWhatsappModal(true);
+    };
+
+    const handleSendWhatsapp = async () => {
+        setWhatsappSending(true);
+        setWhatsappResult(null);
+        try {
+            const res = await httpPost(
+                route("transactions.send-whatsapp-receipt", transaction.invoice),
+                { target: whatsappTarget || null }
+            );
+            setWhatsappResult(res.data);
+            if (res.data.status) {
+                toast.success(res.data.message);
+            } else {
+                toast.error(res.data.message);
+            }
+        } catch (e) {
+            const message = e?.data?.message || e?.message || "Gagal mengirim struk WhatsApp";
+            setWhatsappResult({ status: false, message });
+            toast.error(message);
+        } finally {
+            setWhatsappSending(false);
+        }
+    };
+
     const handleConfirmPayment = () => {
         setShowConfirmModal(false);
         confirmWithPassword(
@@ -421,8 +459,8 @@ export default function Print({ transaction }) {
                         paymentMethodKey={paymentMethodKey}
                         paymentStatusKey={paymentStatusKey}
                         onOpenConfirm={() => setShowConfirmModal(true)}
-                        storeName={receiptSettings?.showStoreName !== false ? storeHeader.name : ""}
-                        storeWebsite={receiptSettings?.showStoreWebsite !== false ? storeHeader.website : ""}
+                        onSendWhatsapp={handleOpenWhatsapp}
+                        whatsappSending={whatsappSending}
                     />
 
                     {(printMode === "thermal80" || printMode === "thermal58") && (
@@ -494,6 +532,16 @@ export default function Print({ transaction }) {
                     onConfirm={handleConfirmPayment}
                 />
             )}
+            <SendWhatsappReceiptModal
+                open={showWhatsappModal}
+                transaction={transaction}
+                target={whatsappTarget}
+                setTarget={setWhatsappTarget}
+                isSending={whatsappSending}
+                result={whatsappResult}
+                onClose={() => setShowWhatsappModal(false)}
+                onSend={handleSendWhatsapp}
+            />
             {passwordConfirmDialog}
         </>
     );

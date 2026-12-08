@@ -18,6 +18,7 @@ class UpdateWhatsappSettingsRequest extends FormRequest
             'wa_enabled' => ['boolean'],
             'wa_auto_reminder' => ['boolean'],
             'wa_auto_invoice' => ['boolean'],
+            'wa_auto_receipt' => ['boolean'],
         ];
     }
 }

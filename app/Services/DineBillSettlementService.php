@@ -31,6 +31,7 @@ class DineBillSettlementService
         private readonly DineSessionService $sessionService,
         private readonly FinancialFlowService $financialFlowService,
         private readonly ProfitCalculator $profitCalculator,
+        private readonly WhatsappReceiptService $whatsappReceiptService,
     ) {}
 
     public function settleCash(
@@ -49,7 +50,7 @@ class DineBillSettlementService
 
     public function settle(DineBill $bill, DineSettlementContext $context): DineSettlementResult
     {
-        return DB::transaction(function () use ($bill, $context) {
+        $result = DB::transaction(function () use ($bill, $context) {
             $shift = $this->cashierShiftService->requireActiveShiftForUser(
                 $context->userId,
                 lockForUpdate: true,
@@ -234,6 +235,12 @@ class DineBillSettlementService
                 needsDiscountApproval: $needsApproval,
             );
         });
+
+        // Struk WhatsApp otomatis (bila toggle aktif): dijalankan setelah
+        // respons, kegagalannya hanya tercatat di log pengiriman.
+        $this->whatsappReceiptService->queueAutomaticIfEnabled($result->transaction);
+
+        return $result;
     }
 
     private function discountPreview(

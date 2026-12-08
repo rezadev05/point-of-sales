@@ -20,6 +20,7 @@ use App\Models\PaymentSetting;
 use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\TransactionTender;
+use App\Models\WhatsappReceiptLog;
 use App\Queries\Transactions\TransactionIndexQuery;
 use App\Services\AuditLogService;
 use App\Services\BatchService;
@@ -34,6 +35,7 @@ use App\Services\PricingService;
 use App\Services\ReceiptDisplayService;
 use App\Services\TransactionTenderService;
 use App\Services\UnitConversionService;
+use App\Services\WhatsappReceiptService;
 use App\Support\CartLineSignature;
 use App\Support\Checkout\CheckoutContext;
 use App\Support\CurrentPasswordConfirmation;
@@ -717,6 +719,43 @@ class TransactionController extends Controller
             // Header dari outlet transaksi (bukan outlet aktif user).
             'receiptSettings' => app(ReceiptDisplayService::class)
                 ->sharedForOutlet($transaction->warehouse?->outlet),
+        ]);
+    }
+
+    /**
+     * Kirim manual struk 58mm ke WhatsApp pelanggan dari halaman print.
+     * Endpoint JSON (dipanggil via axios); hasil sukses/gagal selalu
+     * tercatat di log pengiriman WhatsApp.
+     */
+    public function sendWhatsappReceipt(Request $request, $invoice, WhatsappReceiptService $receiptService)
+    {
+        $validated = $request->validate([
+            'target' => ['nullable', 'string', 'max:32'],
+        ]);
+
+        $transaction = $this->transactionIndexQuery->findByInvoice($invoice, [
+            'customer',
+            'warehouse.outlet',
+        ]);
+        abort_unless($transaction, 404);
+        $this->ensureTransactionAccess($request, $transaction, 'print');
+
+        $result = $receiptService->sendForTransaction(
+            $transaction,
+            WhatsappReceiptLog::TYPE_MANUAL,
+            $validated['target'] ?? null,
+        );
+
+        if ($request->header('X-Inertia')) {
+            return back()->with(
+                $result['status'] ? 'success' : 'error',
+                $result['message']
+            );
+        }
+
+        return response()->json([
+            'status' => $result['status'],
+            'message' => $result['message'],
         ]);
     }
 

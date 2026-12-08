@@ -343,7 +343,8 @@
       "warehouses": "Warehouses / Branches",
       "units": "Units",
       "whatsApp": "WhatsApp",
-      "outlets": "Outlets"
+      "outlets": "Outlets",
+      "whatsappReceiptLogs": "WhatsApp Receipt Logs"
     },
     "menu": {
       "overview": "Overview",

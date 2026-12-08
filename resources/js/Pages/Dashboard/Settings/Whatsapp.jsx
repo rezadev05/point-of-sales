@@ -1,5 +1,5 @@
 import DashboardLayout from "@/Layouts/DashboardLayout";
-import { Head, useForm } from "@inertiajs/react";
+import { Head, Link, useForm } from "@inertiajs/react";
 import { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import Button from "@/Components/UI/Button";
@@ -10,12 +10,12 @@ import Switch from "@/Components/UI/Switch";
 import { get, post as httpPost } from "@/Services/http";
 import { IconPlugConnected, IconPlugConnectedX } from "@tabler/icons-react";
 
-export default function Whatsapp({ settings, waStatus }) {
+export default function Whatsapp({ settings, waStatus, canViewReceiptLogs = false }) {
     const { data, setData, post, processing } = useForm({
         wa_service_url: settings.wa_service_url || "",
         wa_enabled: settings.wa_enabled || false,
         wa_auto_reminder: settings.wa_auto_reminder || false,
-        wa_auto_invoice: settings.wa_auto_invoice || false,
+        wa_auto_receipt: settings.wa_auto_receipt || false,
     });
 
     const [status, setStatus] = useState(waStatus || { connected: false, phone: null, qr: null, starting: false });
@@ -125,6 +125,17 @@ export default function Whatsapp({ settings, waStatus }) {
                     description="Hubungkan WhatsApp untuk kirim pesan otomatis via campaign CRM"
                 />
 
+                {canViewReceiptLogs && (
+                    <div>
+                        <Link
+                            href={route("settings.whatsapp.logs")}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                        >
+                            Log Pengiriman Struk WhatsApp
+                        </Link>
+                    </div>
+                )}
+
                 {/* Status Card */}
                 <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 max-w-lg">
                     <div className="flex items-center gap-3 mb-4">
@@ -197,10 +208,15 @@ export default function Whatsapp({ settings, waStatus }) {
                                 label="Kirim reminder piutang otomatis"
                             />
                             <Switch
-                                checked={data.wa_auto_invoice}
-                                onChange={(e) => setData("wa_auto_invoice", e.target.checked)}
-                                label="Kirim invoice setelah transaksi"
+                                checked={data.wa_auto_receipt}
+                                onChange={(e) => setData("wa_auto_receipt", e.target.checked)}
+                                label="Kirim struk otomatis ke WhatsApp"
                             />
+                            <p className="text-xs text-slate-400">
+                                Struk 58mm dikirim ke nomor WhatsApp pelanggan setiap
+                                transaksi berhasil/lunas. Hasil kirim tercatat di log
+                                pengiriman.
+                            </p>
                         </div>
                     </div>
 

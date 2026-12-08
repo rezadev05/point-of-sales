@@ -284,6 +284,7 @@ class SettingController extends Controller
                 'wa_enabled' => Setting::getBoolForOutlet('wa_enabled', $outlet, false),
                 'wa_auto_reminder' => Setting::getBoolForOutlet('wa_auto_reminder', $outlet, false),
                 'wa_auto_invoice' => Setting::getBoolForOutlet('wa_auto_invoice', $outlet, false),
+                'wa_auto_receipt' => Setting::getBoolForOutlet('wa_auto_receipt', $outlet, false),
             ],
             'wa_status' => $waStatus,
         ]);
@@ -300,7 +301,10 @@ class SettingController extends Controller
         Setting::setForOutlet('wa_service_url', $validated['wa_service_url'] ?? '', $outlet, 'URL service WhatsApp');
         Setting::setForOutlet('wa_enabled', ($validated['wa_enabled'] ?? false) ? '1' : '0', $outlet, 'WhatsApp gateway aktif');
         Setting::setForOutlet('wa_auto_reminder', ($validated['wa_auto_reminder'] ?? false) ? '1' : '0', $outlet, 'Auto-kirim reminder via WA');
-        Setting::setForOutlet('wa_auto_invoice', ($validated['wa_auto_invoice'] ?? false) ? '1' : '0', $outlet, 'Auto-kirim invoice via WA');
+        if (array_key_exists('wa_auto_invoice', $validated)) {
+            Setting::setForOutlet('wa_auto_invoice', $validated['wa_auto_invoice'] ? '1' : '0', $outlet, 'Auto-kirim invoice via WA');
+        }
+        Setting::setForOutlet('wa_auto_receipt', ($validated['wa_auto_receipt'] ?? false) ? '1' : '0', $outlet, 'Kirim struk 58mm otomatis ke WhatsApp setelah transaksi berhasil');
 
         return $this->ok(['message' => 'Pengaturan WhatsApp disimpan.']);
     }

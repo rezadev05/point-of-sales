@@ -31,6 +31,7 @@ class CheckoutService
         private readonly KitchenTicketService $kitchenTicketService,
         private readonly FinancialFlowService $financialFlowService,
         private readonly ProfitCalculator $profitCalculator,
+        private readonly WhatsappReceiptService $whatsappReceiptService,
     ) {}
 
     public function execute(CheckoutContext $ctx): CheckoutResult
@@ -195,6 +196,10 @@ class CheckoutService
         });
 
         TransactionCompleted::dispatch($result->transaction, $ctx->userId);
+
+        // Struk WhatsApp otomatis (bila toggle aktif): dijalankan setelah
+        // respons, kegagalannya hanya tercatat di log pengiriman.
+        $this->whatsappReceiptService->queueAutomaticIfEnabled($result->transaction);
 
         return $result;
     }

@@ -16,6 +16,7 @@ vi.mock('@inertiajs/react', async () => {
 
     return {
         Head: () => null,
+        Link: ({ children, href, ...props }) => <a href={href} {...props}>{children}</a>,
         useForm: (initial) => {
             const [data, setDataState] = React.useState(initial);
             const setData = (key, value) =>
@@ -79,7 +80,7 @@ const settings = {
     wa_service_url: 'http://127.0.0.1:3001',
     wa_enabled: true,
     wa_auto_reminder: false,
-    wa_auto_invoice: false,
+    wa_auto_receipt: false,
 };
 
 describe('Pengaturan WhatsApp', () => {
@@ -145,5 +146,18 @@ describe('Pengaturan WhatsApp', () => {
             ),
         );
         expect(mocks.httpPost).not.toHaveBeenCalled();
+    });
+
+    it('menampilkan toggle kirim struk otomatis ke WhatsApp', () => {
+        render(
+            <Whatsapp
+                settings={{ ...settings, wa_auto_receipt: true }}
+                waStatus={{ connected: true, phone: '62812', qr: null, starting: false }}
+                canViewReceiptLogs
+            />,
+        );
+
+        expect(screen.getByText('Kirim struk otomatis ke WhatsApp')).toBeTruthy();
+        expect(screen.getByText('Log Pengiriman Struk WhatsApp')).toBeTruthy();
     });
 });

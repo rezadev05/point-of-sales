@@ -197,6 +197,16 @@ describe('frontend architecture', () => {
         expect(violations).toEqual([]);
     });
 
+    it('does not use CommonJS require or Node process in browser code', () => {
+        // require/process hanya valid di whatsapp-service (Node), bukan di
+        // bundle browser: di frontend pakai import dan import.meta.env.
+        const violations = sourceFiles
+            .filter((file) => /\brequire\s*\(|\bprocess\.[a-zA-Z]/.test(readFileSync(file, 'utf8')))
+            .map((file) => relative(sourceRoot, file));
+
+        expect(violations).toEqual([]);
+    });
+
     it('keeps the removed dead files deleted', () => {
         const removed = [
             'Pages/Dashboard.jsx',

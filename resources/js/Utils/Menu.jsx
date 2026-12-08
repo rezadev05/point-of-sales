@@ -438,6 +438,12 @@ export default function Menu() {
                     icon: <IconBrandWhatsapp size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["whatsapp-settings-access"]),
                 },
+                {
+                    title: t("sidebar.items.whatsappReceiptLogs"),
+                    href: route("settings.whatsapp.logs"),
+                    icon: <IconListDetails size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["whatsapp-receipt-logs-access"]),
+                },
             ],
         },
     ];

@@ -208,6 +208,7 @@ class PermissionSeeder extends Seeder
         // whatsapp
         $create('whatsapp-settings-access');
         $create('whatsapp-settings-update');
+        $create('whatsapp-receipt-logs-access');
 
         // dine-in
         $create('dine-tables-access');
