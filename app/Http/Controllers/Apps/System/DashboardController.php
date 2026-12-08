@@ -12,6 +12,7 @@ use App\Models\Profit;
 use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Queries\Dashboard\PaymentMethodSummaryQuery;
 use App\Queries\Reports\Concerns\CompletedReturns;
 use App\Services\CashierShiftService;
 use App\Services\OutletAccessService;
@@ -23,7 +24,7 @@ class DashboardController extends Controller
 {
     use CompletedReturns;
 
-    public function index(CashierShiftService $cashierShiftService, OutletAccessService $outletAccessService)
+    public function index(CashierShiftService $cashierShiftService, OutletAccessService $outletAccessService, PaymentMethodSummaryQuery $paymentMethodSummaryQuery)
     {
         $warehouseIds = $outletAccessService->warehousesFor(request()->user())->pluck('id');
         $activeOutlet = $outletAccessService->activeOutlet(request());
@@ -234,6 +235,15 @@ class DashboardController extends Controller
             })
             ->values();
 
+        // Grafik + rincian dana masuk per metode pembayaran: hanya untuk
+        // pemegang permission-nya (manager & super-admin, bukan kasir).
+        // Scope/periode sama dengan widget dashboard lain (gudang/outlet,
+        // semua waktu) agar konsisten dengan Lokasi Terbanyak.
+        $user = request()->user();
+        $paymentMethodSummary = ($user->isSuperAdmin() || $user->can('dashboard-payment-methods-access'))
+            ? $paymentMethodSummaryQuery->handle($warehouseIds, $includeLegacy)
+            : null;
+
         return Inertia::render('Dashboard/Index', [
             'totalCategories' => $totalCategories,
             'totalProducts' => $totalProducts,
@@ -254,6 +264,7 @@ class DashboardController extends Controller
             'recentTransactions' => $recentTransactions,
             'topCustomers' => $topCustomers,
             'topLocations' => $topLocations,
+            'paymentMethodSummary' => $paymentMethodSummary,
             'activeShifts' => $activeShifts,
             'setupChecklist' => [
                 'store_profile' => (bool) Setting::get('app_setup_completed'),
