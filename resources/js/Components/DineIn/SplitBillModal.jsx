@@ -23,7 +23,7 @@ export default function SplitBillModal({ show, bill, onClose }) {
 
     const total = items
         .filter((item) => selected.includes(item.id))
-        .reduce((sum, item) => sum + Number(item.price) * Number(item.qty), 0);
+        .reduce((sum, item) => sum + Number(item.price) * Number(item.qty) + Number(item.modifier_total || 0), 0);
 
     const submit = () => {
         if (selected.length === 0) {
@@ -69,7 +69,7 @@ export default function SplitBillModal({ show, bill, onClose }) {
                             </span>
                         </span>
                         <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                            {formatCurrency(Number(item.price) * Number(item.qty))}
+                            {formatCurrency(Number(item.price) * Number(item.qty) + Number(item.modifier_total || 0))}
                         </span>
                     </label>
                 ))}

@@ -182,12 +182,18 @@ class PricingService
         $carts->each(fn (Cart $cart) => $cart->loadMissing('modifiers'));
 
         $items = $carts->map(function (Cart $cart) use ($customer, $outlet) {
-            // ponytail: composite sell_price is 0; unit price = stored cart price / qty
-            $modifierDelta = (int) $cart->modifiers->sum(fn ($m) => (int) $m->price_delta * max(1, (int) ($m->qty ?? 1)));
+            // Qty modifier adalah jumlah total per baris, tidak ikut
+            // skala qty produk: total baris = harga satuan produk x
+            // qty produk + total delta modifier.
+            $modifierTotal = (int) $cart->modifiers->sum(fn ($m) => (int) $m->price_delta * max(1, (int) ($m->qty ?? 1)));
 
+            // ponytail: composite sell_price is 0; snapshot harga satuan
+            // dari cart price dikurangi total modifier, dibagi qty.
             $baseUnitPrice = $cart->product->is_composite
-                ? (int) round($cart->price / max(1, (int) $cart->qty))
-                : $this->basePriceFor($cart->product, $customer, $outlet) + $modifierDelta;
+                ? (int) round(((int) $cart->price - $modifierTotal) / max(1, (int) $cart->qty))
+                : $this->basePriceFor($cart->product, $customer, $outlet);
+
+            $lineBaseTotal = $baseUnitPrice * (int) $cart->qty + $modifierTotal;
 
             return [
                 'cart_id' => $cart->id,
@@ -196,8 +202,9 @@ class PricingService
                 'qty' => (int) $cart->qty,
                 'base_unit_price' => $baseUnitPrice,
                 'effective_unit_price' => $baseUnitPrice,
-                'line_base_total' => $baseUnitPrice * (int) $cart->qty,
-                'line_total' => $baseUnitPrice * (int) $cart->qty,
+                'modifier_total' => $modifierTotal,
+                'line_base_total' => $lineBaseTotal,
+                'line_total' => $lineBaseTotal,
                 'line_discount_total' => 0,
                 'pricing_rule' => null,
                 'pricing_group_key' => null,
@@ -275,7 +282,9 @@ class PricingService
             $lineTotal = max(0, (int) $item['line_total']);
             $item['line_total'] = $lineTotal;
             $item['line_discount_total'] = max(0, (int) $item['line_discount_total']);
-            $item['effective_unit_price'] = (int) round($lineTotal / max(1, (int) $item['qty']));
+            $item['effective_unit_price'] = (int) round(
+                ($lineTotal - (int) ($item['modifier_total'] ?? 0)) / max(1, (int) $item['qty'])
+            );
 
             return $item;
         })->values();

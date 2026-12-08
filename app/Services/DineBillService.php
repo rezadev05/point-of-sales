@@ -55,7 +55,7 @@ class DineBillService
         $subtotal = (int) $bill->items()
             ->whereNull('voided_at')
             ->get()
-            ->sum(fn (DineOrderItem $item) => $item->price * $item->qty);
+            ->sum(fn (DineOrderItem $item) => $item->lineTotal());
 
         $bill->update([
             'subtotal' => $subtotal,

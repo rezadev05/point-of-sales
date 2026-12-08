@@ -149,8 +149,6 @@ class CartController extends Controller
             $conversionFactor = $pu?->pivot->conversion_factor ?? 1;
         }
 
-        $unitPrice = $sellPrice + $modifierDelta;
-
         $cart = Cart::with(['product', 'modifiers'])
             ->where('product_id', $validated['product_id'])
             ->where('cashier_id', $request->user()->id)
@@ -161,7 +159,8 @@ class CartController extends Controller
 
         if ($cart) {
             $cart->increment('qty', $validated['qty']);
-            $cart->price = $unitPrice * $cart->qty;
+            // Qty modifier total per baris: tidak ikut skala qty produk.
+            $cart->price = $sellPrice * $cart->qty + $modifierDelta;
             $cart->save();
         } else {
             $cart = Cart::create([
@@ -171,7 +170,7 @@ class CartController extends Controller
                 'unit_id' => $unitId,
                 'conversion_factor' => $conversionFactor,
                 'qty' => $validated['qty'],
-                'price' => $unitPrice * $validated['qty'],
+                'price' => $sellPrice * $validated['qty'] + $modifierDelta,
                 'note' => $note,
                 'line_signature' => $lineSignature,
             ]);
@@ -231,7 +230,7 @@ class CartController extends Controller
             : $this->unitConversionService->getSellPrice($product, $cart->unit_id);
 
         $cart->qty = $validated['qty'];
-        $cart->price = ($baseUnitPrice + $modifierDelta) * $validated['qty'];
+        $cart->price = $baseUnitPrice * $validated['qty'] + $modifierDelta;
         $cart->save();
 
         return $this->ok(new CartResource($cart->load('product', 'unit', 'modifiers')), 'Keranjang diperbarui');

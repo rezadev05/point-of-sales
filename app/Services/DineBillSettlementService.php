@@ -82,7 +82,7 @@ class DineBillSettlementService
                 ]);
             }
 
-            $subtotal = (int) $items->sum(fn (DineOrderItem $item) => $item->price * $item->qty);
+            $subtotal = (int) $items->sum(fn (DineOrderItem $item) => $item->lineTotal());
             $preview = $this->discountPreview($items, $subtotal, $context, $outlet);
             $discountTotal = (int) data_get($preview, 'summary.voucher_discount_total', 0)
                 + (int) data_get($preview, 'summary.loyalty_discount_total', 0)
@@ -265,7 +265,7 @@ class DineBillSettlementService
                 'qty' => (int) $item->qty,
                 'base_unit_price' => (int) $item->price,
                 'effective_unit_price' => (int) $item->price,
-                'line_total' => (int) $item->price * (int) $item->qty,
+                'line_total' => $item->lineTotal(),
             ])->all(),
             'summary' => [
                 'base_subtotal' => $subtotal,
@@ -296,7 +296,7 @@ class DineBillSettlementService
         $rate = 0.0;
 
         foreach ($items as $item) {
-            $lineTotal = (int) $item->price * (int) $item->qty;
+            $lineTotal = $item->lineTotal();
             $type = $item->tax_type ?? 'exclusive';
             $itemRate = (float) ($item->tax_rate ?? 0);
             $result = $this->taxService->calculateLineItem($lineTotal, $type, $itemRate);
@@ -326,11 +326,12 @@ class DineBillSettlementService
         // Rumus profit sama persis dengan checkout POS: alokasi
         // seluruh potongan + modal produk + modal modifier.
         $lineComponents = $items->map(fn (DineOrderItem $item) => [
-            'line_total' => (int) $item->price * (int) $item->qty,
+            'line_total' => $item->lineTotal(),
             'product_cost' => (int) $item->unit_cost * (int) $item->qty,
+            // Modal modifier total per baris, tidak dikali qty produk.
             'modifier_cost' => $item->modifiers->sum(
                 fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
-            ) * (int) $item->qty,
+            ),
         ])->values()->all();
         $lineProfits = $this->profitCalculator->lineProfits(
             $lineComponents,
@@ -338,7 +339,7 @@ class DineBillSettlementService
         );
 
         foreach ($items->values() as $index => $item) {
-            $lineTotal = (int) $item->price * (int) $item->qty;
+            $lineTotal = $item->lineTotal();
 
             $detail = $transaction->details()->create([
                 'transaction_id' => $transaction->id,

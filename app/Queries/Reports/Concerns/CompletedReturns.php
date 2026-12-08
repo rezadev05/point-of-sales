@@ -80,11 +80,11 @@ trait CompletedReturns
             ->groupBy('td2.transaction_id', 't2.discount', 't2.customer_voucher_discount', 't2.loyalty_discount_total', 'adj_red.amount');
     }
 
-    /** Modal modifier per satuan produk per detail (alias modc). */
+    /** Modal modifier total per baris per detail (alias modc). */
     protected function modifierCostSubquery()
     {
         return DB::table('transaction_detail_modifiers')
-            ->selectRaw('transaction_detail_id, COALESCE(SUM(COALESCE(cost_delta, 0) * COALESCE(qty, 1)), 0) as modifier_cost_per_unit')
+            ->selectRaw('transaction_detail_id, COALESCE(SUM(COALESCE(cost_delta, 0) * COALESCE(qty, 1)), 0) as modifier_cost_total')
             ->groupBy('transaction_detail_id');
     }
 
@@ -99,7 +99,7 @@ trait CompletedReturns
         return "({$detail}.price"
             ." - ROUND((tx.discount_profit_total * {$detail}.price * 1.0) / NULLIF(tx.subtotal_after_promo, 0))"
             ." - COALESCE({$detail}.unit_cost, {$product}.buy_price * COALESCE({$detail}.conversion_factor, 1)) * {$detail}.qty"
-            ." - COALESCE(modc.modifier_cost_per_unit, 0) * {$detail}.qty)";
+            .' - COALESCE(modc.modifier_cost_total, 0))';
     }
 
     /** Profit baris neto retur selesai (butuh join ret per detail). */

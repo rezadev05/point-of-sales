@@ -220,8 +220,6 @@ class TransactionController extends Controller
             $conversionFactor = 1;
         }
 
-        $unitPrice = $sellPrice + $modifierDelta;
-
         $cart = Cart::with(['product', 'modifiers'])
             ->where('product_id', $validated['product_id'])
             ->where('cashier_id', auth()->user()->id)
@@ -232,7 +230,8 @@ class TransactionController extends Controller
 
         if ($cart) {
             $cart->increment('qty', $validated['qty']);
-            $cart->price = $unitPrice * $cart->qty;
+            // Qty modifier total per baris: tidak ikut skala qty produk.
+            $cart->price = $sellPrice * $cart->qty + $modifierDelta;
             $cart->save();
         } else {
             $cart = Cart::create([
@@ -242,7 +241,7 @@ class TransactionController extends Controller
                 'unit_id' => $unitId,
                 'conversion_factor' => $conversionFactor,
                 'qty' => $validated['qty'],
-                'price' => $unitPrice * $validated['qty'],
+                'price' => $sellPrice * $validated['qty'] + $modifierDelta,
                 'note' => $note,
                 'line_signature' => $lineSignature,
             ]);
@@ -345,7 +344,7 @@ class TransactionController extends Controller
             : app(UnitConversionService::class)->getSellPrice($product, $cart->unit_id);
 
         $cart->qty = $request->qty;
-        $cart->price = ($baseUnitPrice + $modifierDelta) * $request->qty;
+        $cart->price = $baseUnitPrice * $request->qty + $modifierDelta;
         $cart->save();
 
         return back()->with('success', 'Quantity updated successfully');

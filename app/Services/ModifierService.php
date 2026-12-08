@@ -113,7 +113,7 @@ class ModifierService
             ->all();
     }
 
-    /** Total delta harga per satuan produk (delta x qty modifier). */
+    /** Total delta harga modifier per baris (delta x qty modifier total). */
     public function deltaFor(array $snapshot): int
     {
         return (int) collect($snapshot)->sum(
@@ -121,7 +121,7 @@ class ModifierService
         );
     }
 
-    /** Total modal modifier per satuan produk (modal x qty modifier). */
+    /** Total modal modifier per baris (modal x qty modifier total). */
     public function costFor(array $snapshot): int
     {
         return (int) collect($snapshot)->sum(

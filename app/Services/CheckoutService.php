@@ -217,13 +217,14 @@ class CheckoutService
             $unitCost = $product->is_composite
                 ? $product->components->sum(fn ($component) => $component->buy_price * (float) $component->pivot->qty)
                 : $product->buy_price * (float) ($cart->conversion_factor ?? 1);
-            $modifierCostPerUnit = $cart->modifiers->sum(
+            // Modal modifier total per baris, tidak dikali qty produk.
+            $modifierCost = $cart->modifiers->sum(
                 fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
             );
             $lineComponents[$cart->id] = [
                 'line_total' => (int) data_get($pricingItem, 'line_total', $cart->price),
                 'product_cost' => $unitCost * $cart->qty,
-                'modifier_cost' => $modifierCostPerUnit * $cart->qty,
+                'modifier_cost' => $modifierCost,
                 'unit_cost' => (int) round($unitCost),
             ];
         }

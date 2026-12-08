@@ -181,7 +181,7 @@ export default function BillDrawer({
                                             </div>
                                             <div className="text-right">
                                                 <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                                                    {formatCurrency(Number(item.price) * Number(item.qty))}
+                                                    {formatCurrency(Number(item.price) * Number(item.qty) + Number(item.modifier_total || 0))}
                                                 </p>
                                                 {!item.voided_at && selectedBill.status === "open" && (
                                                     <Button

@@ -9,11 +9,11 @@ use App\Models\TransactionDetail;
  * Rumus profit terpusat, dipakai checkout POS, settlement dine-in,
  * pembalikan retur, dan perintah hitung ulang profit.
  *
- * Profit baris = harga baris (setelah promo, termasuk delta
- * modifier x qty modifier x qty produk)
+ * Profit baris = harga baris (setelah promo: harga satuan produk
+ * x qty produk + delta modifier x qty modifier total per baris)
  *   - alokasi proporsional seluruh potongan yang mengurangi profit
  *   - modal produk x qty
- *   - modal modifier x qty modifier x qty produk
+ *   - modal modifier x qty modifier total per baris
  *
  * Profit tidak di-clamp: potongan yang melebihi margin menghasilkan
  * profit negatif, itu angka yang jujur.
@@ -90,15 +90,16 @@ class ProfitCalculator
             ? (float) $detail->unit_cost
             : (float) ($detail->product?->buy_price ?? 0) * (float) ($detail->conversion_factor ?? 1);
 
-        $modifierCostPerUnit = 0;
+        // Modal modifier total per baris, tidak dikali qty produk.
+        $modifierCost = 0;
         foreach ($detail->modifiers as $modifier) {
-            $modifierCostPerUnit += (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1));
+            $modifierCost += (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1));
         }
 
         return [
             'line_total' => (int) $detail->price,
             'product_cost' => $unitCost * $qty,
-            'modifier_cost' => $modifierCostPerUnit * $qty,
+            'modifier_cost' => $modifierCost,
         ];
     }
 
