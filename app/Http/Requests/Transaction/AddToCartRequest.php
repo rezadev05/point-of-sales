@@ -19,6 +19,9 @@ class AddToCartRequest extends FormRequest
             'unit_id' => ['nullable', 'integer'],
             'modifier_ids' => ['nullable', 'array'],
             'modifier_ids.*' => ['integer'],
+            'modifiers' => ['nullable', 'array'],
+            'modifiers.*.id' => ['required_with:modifiers', 'integer'],
+            'modifiers.*.qty' => ['nullable', 'integer', 'min:1', 'max:99'],
             'note' => ['nullable', 'string', 'max:255'],
         ];
     }

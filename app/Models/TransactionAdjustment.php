@@ -21,12 +21,16 @@ class TransactionAdjustment extends Model
         'amount',
         'sort_order',
         'legacy_key',
+        'masuk_pendapatan',
+        'masuk_profit',
     ];
 
     protected $casts = [
         'input_value' => 'float',
         'amount' => 'integer',
         'sort_order' => 'integer',
+        'masuk_pendapatan' => 'boolean',
+        'masuk_profit' => 'boolean',
     ];
 
     public function transaction()

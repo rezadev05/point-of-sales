@@ -120,6 +120,8 @@ class DineStaffOrderService
                         'group_name' => $modifier->group_name,
                         'name' => $modifier->name,
                         'price_delta' => $modifier->price_delta,
+                        'cost_delta' => (int) ($modifier->cost_delta ?? 0),
+                        'qty' => max(1, (int) ($modifier->qty ?? 1)),
                     ])->all()
                 );
 

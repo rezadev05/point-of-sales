@@ -40,12 +40,24 @@ class TransactionField extends Model
         'is_visible',
         'sort_order',
         'legacy_key',
+        'masuk_pendapatan',
+        'masuk_profit',
     ];
 
     protected $casts = [
         'is_visible' => 'boolean',
         'sort_order' => 'integer',
+        'masuk_pendapatan' => 'boolean',
+        'masuk_profit' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $field): void {
+            $field->masuk_pendapatan ??= true;
+            $field->masuk_profit ??= $field->type === self::TYPE_SUBTRACT;
+        });
+    }
 
     public function adjustments()
     {

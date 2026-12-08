@@ -97,10 +97,11 @@ class CartController extends Controller
             return $this->notFound('Produk tidak ditemukan.');
         }
 
-        $snapshot = $this->modifierService->selectionSnapshot($product, $validated['modifier_ids'] ?? []);
+        [$modifierIds, $modifierQuantities] = $this->modifierService->normalizeSelectionInput($validated);
+        $snapshot = $this->modifierService->selectionSnapshot($product, $modifierIds, $modifierQuantities);
         $modifierDelta = $this->modifierService->deltaFor($snapshot);
         $note = $validated['note'] ?? null;
-        $lineSignature = CartLineSignature::make(array_column($snapshot, 'modifier_id'), $note);
+        $lineSignature = CartLineSignature::make(array_column($snapshot, 'modifier_id'), $note, $modifierQuantities);
 
         if ($product->is_composite) {
             $product->load('components');
@@ -202,7 +203,7 @@ class CartController extends Controller
         $product = $cart->product;
 
         $cart->loadMissing('modifiers');
-        $modifierDelta = (int) $cart->modifiers->sum('price_delta');
+        $modifierDelta = (int) $cart->modifiers->sum(fn ($m) => (int) $m->price_delta * max(1, (int) ($m->qty ?? 1)));
 
         if ($product->is_composite) {
             $product->loadMissing('components');

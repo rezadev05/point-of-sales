@@ -57,12 +57,14 @@ class ThermalPrintService
             $lines[] = $this->left($title, $maxWidth);
 
             foreach ($detail->modifiers as $modifier) {
-                $delta = (int) $modifier->price_delta;
+                $modifierQty = max(1, (int) ($modifier->qty ?? 1));
+                $delta = (int) $modifier->price_delta * $modifierQty;
                 $suffix = $delta === 0
                     ? ''
                     : ' ('.($delta > 0 ? '+' : '-').number_format(abs($delta), 0, ',', '.').')';
+                $qtyLabel = $modifierQty > 1 ? ' x'.$modifierQty : '';
 
-                $lines[] = $this->left('  + '.mb_substr($modifier->name, 0, $maxWidth - 6).$suffix, $maxWidth);
+                $lines[] = $this->left('  + '.mb_substr($modifier->name, 0, $maxWidth - 6).$qtyLabel.$suffix, $maxWidth);
             }
 
             if ($detail->pricing_rule_kind === 'buy_x_get_y' && (int) $detail->discount_total > 0) {

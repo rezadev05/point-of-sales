@@ -483,7 +483,10 @@ class KitchenTicketService
 
     private function modifiersText(Collection $modifiers): ?string
     {
-        $text = $modifiers->pluck('name')->filter()->implode(', ');
+        $text = $modifiers
+            ->map(fn ($modifier) => $modifier->name.(((int) ($modifier->qty ?? 1)) > 1 ? ' x'.(int) $modifier->qty : ''))
+            ->filter()
+            ->implode(', ');
 
         return $text === '' ? null : Str::limit($text, 500, '');
     }

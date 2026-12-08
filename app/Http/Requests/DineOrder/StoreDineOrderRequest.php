@@ -21,6 +21,9 @@ class StoreDineOrderRequest extends FormRequest
             'items.*.note' => ['nullable', 'string', 'max:255'],
             'items.*.modifier_ids' => ['nullable', 'array'],
             'items.*.modifier_ids.*' => ['integer'],
+            'items.*.modifiers' => ['nullable', 'array'],
+            'items.*.modifiers.*.id' => ['required_with:items.*.modifiers', 'integer'],
+            'items.*.modifiers.*.qty' => ['nullable', 'integer', 'min:1', 'max:99'],
             'notes' => ['nullable', 'string', 'max:500'],
             'payment_option' => ['required', 'in:pay_at_counter'],
         ];

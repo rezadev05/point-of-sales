@@ -29,6 +29,7 @@ class TransactionFieldController extends Controller
                 'update' => $request->user()->can('transaction-fields-update'),
                 'delete' => $request->user()->can('transaction-fields-delete'),
                 'reorder' => $request->user()->can('transaction-fields-reorder'),
+                'financialFlow' => $request->user()->can('settings-financial-flow-update'),
             ],
         ]);
     }
@@ -49,7 +50,7 @@ class TransactionFieldController extends Controller
 
     public function update(Request $request, TransactionField $transactionField)
     {
-        $transactionField->update($this->validateField($request));
+        $transactionField->update($this->validateField($request, $transactionField));
 
         return redirect()->back()->with('success', 'Kolom transaksi berhasil diperbarui.');
     }
@@ -112,16 +113,35 @@ class TransactionFieldController extends Controller
         );
     }
 
-    private function validateField(Request $request): array
+    private function validateField(Request $request, ?TransactionField $existing = null): array
     {
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'type' => 'required|in:add,subtract',
             'value_mode' => 'required|in:nominal,percent,both',
             'is_visible' => 'nullable|boolean',
+            'masuk_pendapatan' => 'nullable|boolean',
+            'masuk_profit' => 'nullable|boolean',
         ]);
 
         $validated['is_visible'] = $request->boolean('is_visible', true);
+
+        // Flag aliran keuangan hanya boleh diubah pemegang permission
+        // khusus; selain itu pakai nilai lama/default per tipe kolom.
+        if ($request->user()->can('settings-financial-flow-update')) {
+            $validated['masuk_pendapatan'] = $request->boolean(
+                'masuk_pendapatan',
+                $existing?->masuk_pendapatan ?? true
+            );
+            $validated['masuk_profit'] = $request->boolean(
+                'masuk_profit',
+                $existing?->masuk_profit ?? ($validated['type'] === TransactionField::TYPE_SUBTRACT)
+            );
+        } else {
+            $validated['masuk_pendapatan'] = $existing?->masuk_pendapatan ?? true;
+            $validated['masuk_profit'] = $existing?->masuk_profit
+                ?? ($validated['type'] === TransactionField::TYPE_SUBTRACT);
+        }
 
         return $validated;
     }

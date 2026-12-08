@@ -5,10 +5,13 @@ namespace App\Queries\Reports;
 use App\Models\Profit;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
+use App\Queries\Reports\Concerns\CompletedReturns;
 use Illuminate\Support\Collection;
 
 class ProfitReportQuery
 {
+    use CompletedReturns;
+
     public function reportData(array $filters, Collection $warehouseIds): array
     {
         $baseQuery = $this->applyFilters(
@@ -26,7 +29,13 @@ class ProfitReportQuery
 
         $profitTotal = Profit::whereIn('transaction_id', (clone $baseQuery)->select('id'))->sum('total');
 
-        $revenueTotal = (clone $baseQuery)->sum('grand_total');
+        // Pendapatan sama definisinya dengan laporan lain: snapshot
+        // aliran keuangan, neto retur selesai.
+        $revenueTotal = (clone $baseQuery)
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as total')
+            ->value('total');
 
         $ordersCount = (clone $baseQuery)->count();
 

@@ -49,6 +49,7 @@ class RoleSeeder extends Seeder
         $this->createRoleWithPermissions('settings-timezone-access', '%settings-timezone%');
         $this->createRoleWithPermissions('receipt-access', '%receipt%');
         $this->createRoleWithPermissions('transaction-fields-access', '%transaction-fields%');
+        $this->createRoleWithPermissions('settings-financial-flow-access', '%settings-financial-flow%');
         $this->createRoleWithPermissions('stock-opnames-access', '%stock-opnames%');
         $this->createRoleWithPermissions('stock-mutations-access', '%stock-mutations%');
         $this->createRoleWithPermissions('sales-returns-access', '%sales-returns%');

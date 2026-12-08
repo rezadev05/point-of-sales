@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class CartModifier extends Model
 {
     protected $fillable = [
-        'cart_id', 'modifier_id', 'modifier_group_id', 'group_name', 'name', 'price_delta',
+        'cart_id', 'modifier_id', 'modifier_group_id', 'group_name', 'name', 'price_delta', 'cost_delta', 'qty',
     ];
 
     protected $casts = [
@@ -15,6 +15,8 @@ class CartModifier extends Model
         'modifier_id' => 'integer',
         'modifier_group_id' => 'integer',
         'price_delta' => 'integer',
+        'cost_delta' => 'integer',
+        'qty' => 'integer',
     ];
 
     public function modifier()

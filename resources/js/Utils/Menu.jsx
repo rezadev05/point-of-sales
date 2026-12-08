@@ -375,6 +375,7 @@ export default function Menu() {
                         "settings-quick-nominals-access",
                         "settings-transaction-id-access",
                         "settings-timezone-access",
+                        "settings-financial-flow-access",
                     ]),
                 },
                 {

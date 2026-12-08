@@ -252,7 +252,7 @@
                         @if ($detail->modifiers->isNotEmpty())
                             @foreach ($detail->modifiers as $modifier)
                                 <div style="font-size: 10px; color: #6b7280; padding-left: 8px;">
-                                    + {{ $modifier->name }}@if ((int) $modifier->price_delta !== 0) ({{ (int) $modifier->price_delta > 0 ? '+' : '-' }}Rp{{ number_format(abs((int) $modifier->price_delta), 0, ',', '.') }})@endif
+                                    + {{ $modifier->name }}@if ((int) ($modifier->qty ?? 1) > 1) x{{ (int) $modifier->qty }} @endif @if ((int) $modifier->price_delta !== 0) ({{ (int) $modifier->price_delta > 0 ? '+' : '-' }}Rp{{ number_format(abs((int) $modifier->price_delta) * max(1, (int) ($modifier->qty ?? 1)), 0, ',', '.') }}) @endif
                                 </div>
                             @endforeach
                         @endif

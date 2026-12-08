@@ -24,8 +24,23 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
             (group) => group.modifiers ?? group.options ?? []
         );
 
-    const lineKey = (productId, modifierIds) =>
-        `${productId}:${[...(modifierIds || [])].sort((a, b) => a - b).join(",")}`;
+    const lineKey = (productId, modifiers) =>
+        `${productId}:${[...(modifiers || [])]
+            .map((modifier) =>
+                typeof modifier === "object"
+                    ? `${modifier.id}x${Math.max(1, Number(modifier.qty || 1))}`
+                    : `${modifier}x1`
+            )
+            .sort()
+            .join(",")}`;
+
+    const modifierQtyFor = (item, id) =>
+        Math.max(
+            1,
+            Number(
+                (item.modifiers || []).find((modifier) => Number(modifier.id) === Number(id))?.qty || 1
+            )
+        );
 
     const priceForLine = (item) => {
         const product = products.find((candidate) => candidate.id === item.product_id);
@@ -33,18 +48,20 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
 
         const delta = (item.modifier_ids || []).reduce((total, id) => {
             const option = optionsFor(product).find((candidate) => candidate.id === id);
-            return total + Number(option?.price_delta || 0);
+            return total + Number(option?.price_delta || 0) * modifierQtyFor(item, id);
         }, 0);
 
         return (Number(product.sell_price) + delta) * Number(item.qty);
     };
 
-    const addLine = (productId, modifierIds = [], note = "") => {
+    const addLine = (productId, modifierIds = [], note = "", modifiers = null) => {
+        const normalizedModifiers =
+            modifiers ?? modifierIds.map((id) => ({ id, qty: 1 }));
         setCart((current) => {
-            const key = lineKey(productId, modifierIds);
+            const key = lineKey(productId, normalizedModifiers);
             const index = current.findIndex(
                 (item) =>
-                    lineKey(item.product_id, item.modifier_ids) === key &&
+                    lineKey(item.product_id, item.modifiers || item.modifier_ids) === key &&
                     (item.note || "") === note
             );
 
@@ -54,7 +71,16 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
                 return next;
             }
 
-            return [...current, { product_id: productId, qty: 1, note, modifier_ids: modifierIds }];
+            return [
+                ...current,
+                {
+                    product_id: productId,
+                    qty: 1,
+                    note,
+                    modifier_ids: modifierIds,
+                    modifiers: normalizedModifiers,
+                },
+            ];
         });
     };
 
@@ -69,10 +95,10 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
 
     const removeItem = (line) => {
         setCart((current) => {
-            const key = lineKey(line.product_id, line.modifier_ids);
+            const key = lineKey(line.product_id, line.modifiers || line.modifier_ids);
             const index = current.findIndex(
                 (item) =>
-                    lineKey(item.product_id, item.modifier_ids) === key &&
+                    lineKey(item.product_id, item.modifiers || item.modifier_ids) === key &&
                     (item.note || "") === (line.note || "")
             );
 
@@ -253,7 +279,10 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
                                             <p className="text-xs text-slate-500 dark:text-slate-400">
                                                 {optionsFor(products.find((p) => p.id === item.product_id))
                                                     .filter((option) => item.modifier_ids.includes(option.id))
-                                                    .map((option) => option.name)
+                                                    .map(
+                                                        (option) =>
+                                                            `${option.name}${modifierQtyFor(item, option.id) > 1 ? ` x${modifierQtyFor(item, option.id)}` : ""}`
+                                                    )
                                                     .join(", ")}
                                             </p>
                                         )}
@@ -283,7 +312,14 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
                                             variant="secondary"
                                             size="sm"
                                             label="Tambah"
-                                            onClick={() => addLine(item.product_id, item.modifier_ids || [], item.note || "")}
+                                            onClick={() =>
+                                                addLine(
+                                                    item.product_id,
+                                                    item.modifier_ids || [],
+                                                    item.note || "",
+                                                    item.modifiers || null
+                                                )
+                                            }
                                             className="h-7 w-7"
                                         >
                                             +
@@ -328,8 +364,8 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
                     product={modalProduct}
                     unit={null}
                     onClose={() => setModalProduct(null)}
-                    onConfirm={({ product, modifierIds, note }) => {
-                        addLine(product.id, modifierIds, note || "");
+                    onConfirm={({ product, modifierIds, modifiers, note }) => {
+                        addLine(product.id, modifierIds, note || "", modifiers);
                         setModalProduct(null);
                     }}
                 />

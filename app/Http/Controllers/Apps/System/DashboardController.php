@@ -48,7 +48,8 @@ class DashboardController extends Controller
         // sudah benar lewat tabel profits.
         $netRevenue = fn ($query) => (int) round($query
             ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
-            ->selectRaw('COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total')
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as total')
             ->first()?->total ?? 0);
 
         $totalCategories = Category::count();
@@ -78,8 +79,9 @@ class DashboardController extends Controller
         );
         $currentMonthSales = $netRevenue($scopeTransactions(Transaction::where('created_at', '>=', $monthStart)->where('created_at', '<=', $monthEnd)));
 
-        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(transactions.created_at) as date, COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
+        $revenueTrend = $scopeTransactions(Transaction::selectRaw('DATE(transactions.created_at) as date, COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
             ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
             ->groupBy('date')
             ->orderBy('date', 'desc')
             ->take(12)
@@ -180,8 +182,9 @@ class DashboardController extends Controller
                 ];
             });
 
-        $topCustomers = $scopeTransactions(Transaction::select('customer_id', DB::raw('COUNT(*) as orders'), DB::raw('COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
-            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id')))
+        $topCustomers = $scopeTransactions(Transaction::select('customer_id', DB::raw('COUNT(*) as orders'), DB::raw('COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as total'))
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id')))
             ->with('customer:id,name')
             ->whereNotNull('customer_id')
             ->groupBy('customer_id')

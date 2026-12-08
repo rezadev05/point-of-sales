@@ -50,13 +50,15 @@ class SalesReportQuery
             $warehouseIds
         )
             ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
-            ->selectRaw('transactions.*, COALESCE(ret.returned_total, 0) as returned_total')
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('transactions.*, COALESCE(ret.returned_total, 0) as returned_total, '.$this->revenueExpression().' as revenue_total')
             ->orderByDesc('created_at')
             ->get();
 
         return [
             'rows' => $rows,
-            'productRows' => $this->productRows($filters, $warehouseIds),
+            'productRows' => $this->productRows($filters, $warehouseIds)
+                ->concat($this->adjustmentProfitRows($filters, $warehouseIds)),
             'summary' => $this->summary($filters, $warehouseIds),
         ];
     }
@@ -84,10 +86,11 @@ class SalesReportQuery
             ->leftJoin('users as cashier', 'cashier.id', '=', 't.cashier_id')
             ->leftJoinSub($this->completedReturnsByDetail(), 'ret', fn ($join) => $join->on('ret.transaction_detail_id', '=', 'transaction_details.id'))
             ->joinSub(
-                DB::table('transaction_details')->selectRaw('transaction_id, SUM(price) as subtotal_after_promo')->groupBy('transaction_id'),
+                $this->transactionTotalsSubquery(),
                 'tx',
                 fn ($join) => $join->on('tx.transaction_id', '=', 'transaction_details.transaction_id')
             )
+            ->leftJoinSub($this->modifierCostSubquery(), 'modc', fn ($join) => $join->on('modc.transaction_detail_id', '=', 'transaction_details.id'))
             ->whereIn('transaction_details.transaction_id', $transactionIds)
             ->selectRaw('
                 transaction_details.id as detail_id,
@@ -100,10 +103,42 @@ class SalesReportQuery
                 transaction_details.price as total,
                 COALESCE(ret.returned_total, 0) as returned_total,
                 COALESCE(ret.qty_returned, 0) as qty_returned,
-                (transaction_details.price - ROUND((COALESCE(t.discount, 0) * transaction_details.price * 1.0) / NULLIF(tx.subtotal_after_promo, 0))) - (p.buy_price * transaction_details.qty) - (COALESCE(ret.returned_total, 0) - (p.buy_price * COALESCE(ret.qty_returned, 0))) as profit
+                '.$this->netLineProfitExpression('transaction_details').' as profit
             ')
             ->orderByDesc('t.created_at')
             ->orderBy('transaction_details.id')
+            ->get();
+    }
+
+    /**
+     * Baris profit non-produk (ongkir/kolom penambah masuk profit)
+     * untuk sheet "Produk", agar jumlah Profit sheet sama dengan
+     * total profit per transaksi di sheet Detail.
+     */
+    protected function adjustmentProfitRows(array $filters, Collection $warehouseIds): Collection
+    {
+        $transactionIds = $this->applyFilters(Transaction::query(), $filters, $warehouseIds)->select('id');
+
+        return DB::table('profits')
+            ->join('transactions as t', 't.id', '=', 'profits.transaction_id')
+            ->leftJoin('customers as cust', 'cust.id', '=', 't.customer_id')
+            ->leftJoin('users as cashier', 'cashier.id', '=', 't.cashier_id')
+            ->where('profits.kind', 'adjustment')
+            ->whereIn('profits.transaction_id', $transactionIds)
+            ->selectRaw('
+                profits.id as detail_id,
+                t.invoice as invoice,
+                t.created_at as created_at,
+                cust.name as customer_name,
+                cashier.name as cashier_name,
+                \'Ongkir & kolom penambah (masuk profit)\' as product_title,
+                0 as qty,
+                profits.total as total,
+                0 as returned_total,
+                0 as qty_returned,
+                profits.total as profit
+            ')
+            ->orderByDesc('t.created_at')
             ->get();
     }
 
@@ -117,9 +152,10 @@ class SalesReportQuery
 
         $totals = (clone $aggregateQuery)
             ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
             ->selectRaw('
                 COUNT(*) as orders_count,
-                COALESCE(SUM(transactions.grand_total), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total,
+                COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as revenue_total'.',
                 COALESCE(SUM(discount), 0) as discount_total
             ')
             ->first();

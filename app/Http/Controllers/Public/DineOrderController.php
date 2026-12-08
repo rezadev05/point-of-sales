@@ -60,7 +60,8 @@ class DineOrderController extends Controller
                 : 1;
             $baseQty = (int) round($item['qty'] * (float) $conversionFactor);
 
-            $snapshot = $this->modifierService->selectionSnapshot($product, $item['modifier_ids'] ?? []);
+            [$modifierIds, $modifierQuantities] = $this->modifierService->normalizeSelectionInput($item);
+            $snapshot = $this->modifierService->selectionSnapshot($product, $modifierIds, $modifierQuantities);
             $modifierDelta = $this->modifierService->deltaFor($snapshot);
 
             // Public orders are routed to the outlet's warehouse when accepted.

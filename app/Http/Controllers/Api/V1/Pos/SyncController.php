@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Services\CashierShiftService;
 use App\Services\CheckoutService;
+use App\Services\ModifierService;
 use App\Services\Payments\PaymentGatewayManager;
 use App\Services\UnitConversionService;
 use App\Support\Checkout\CheckoutFingerprint;
@@ -29,6 +30,7 @@ class SyncController extends Controller
         private readonly CashierShiftService $cashierShiftService,
         private readonly UnitConversionService $unitConversionService,
         private readonly CheckoutService $checkoutService,
+        private readonly ModifierService $modifierService,
     ) {}
 
     public function syncTransactions(SyncTransactionsRequest $request): JsonResponse
@@ -117,6 +119,10 @@ class SyncController extends Controller
                     return ['status' => 'failed', 'reason' => "Produk #{$item['product_id']} tidak ditemukan."];
                 }
 
+                [$modifierIds, $modifierQuantities] = $this->modifierService->normalizeSelectionInput($item);
+                $modifierSnapshot = $this->modifierService->selectionSnapshot($product, $modifierIds, $modifierQuantities);
+                $modifierDelta = $this->modifierService->deltaFor($modifierSnapshot);
+
                 if ($product->is_composite) {
                     $product->load('components');
                     $sellPrice = (int) $product->components->sum(fn ($c) => $c->sell_price * (float) $c->pivot->qty);
@@ -127,7 +133,8 @@ class SyncController extends Controller
                         'unit_id' => null,
                         'conversion_factor' => 1,
                         'qty' => $item['qty'],
-                        'price' => $sellPrice * $item['qty'],
+                        'price' => ($sellPrice + $modifierDelta) * $item['qty'],
+                        'note' => $item['note'] ?? null,
                     ]);
                 } else {
                     $unitId = isset($item['unit_id']) ? (int) $item['unit_id'] : $product->baseUnit()?->id;
@@ -142,8 +149,13 @@ class SyncController extends Controller
                         'unit_id' => $unitId,
                         'conversion_factor' => $conversionFactor,
                         'qty' => $item['qty'],
-                        'price' => $sellPrice * $item['qty'],
+                        'price' => ($sellPrice + $modifierDelta) * $item['qty'],
+                        'note' => $item['note'] ?? null,
                     ]);
+                }
+
+                if ($modifierSnapshot !== []) {
+                    $cart->modifiers()->createMany($modifierSnapshot);
                 }
 
                 $createdCartIds[] = $cart->id;

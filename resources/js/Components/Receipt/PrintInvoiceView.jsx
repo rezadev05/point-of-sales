@@ -243,8 +243,9 @@ export default function PrintInvoiceView({
                                                 >
                                                     + {modifier.group_name ? `${modifier.group_name}: ` : ""}
                                                     {modifier.name}
+                                                    {Number(modifier.qty || 1) > 1 ? ` x${Number(modifier.qty)}` : ""}
                                                     {Number(modifier.price_delta) !== 0
-                                                        ? ` (${Number(modifier.price_delta) > 0 ? "+" : "-"}Rp${formatNumber(Math.abs(Number(modifier.price_delta)))})`
+                                                        ? ` (${Number(modifier.price_delta) > 0 ? "+" : "-"}Rp${formatNumber(Math.abs(Number(modifier.price_delta)) * Math.max(1, Number(modifier.qty || 1)))})`
                                                         : ""}
                                                 </p>
                                             ))}

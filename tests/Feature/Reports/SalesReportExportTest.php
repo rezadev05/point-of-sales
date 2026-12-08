@@ -241,10 +241,11 @@ class SalesReportExportTest extends TestCase
         ], 6000);
 
         // Retur selesai 1x Produk A + reversal profit seperti
-        // CompleteSalesReturnAction: -(harga jual - HPP) x qty.
+        // CompleteSalesReturnAction: porsi profit baris yang diretur
+        // (profit baris A 15.636, diretur separuh -> -7.818).
         $detailA = $tx->refresh()->details->firstWhere('product_id', $productA->id);
         $this->createSalesReturn($tx, $detailA, 1, SalesReturnStatus::Completed);
-        $tx->profits()->create(['total' => -10_000]);
+        $tx->profits()->create(['total' => -7_818]);
 
         // Retur draft Produk B: diabaikan.
         $detailB = $tx->refresh()->details->firstWhere('product_id', $productB->id);
@@ -261,7 +262,8 @@ class SalesReportExportTest extends TestCase
         $this->assertCount(2, $rows);
 
         // Produk A: Total 40.000, Retur 20.000, Bersih 20.000.
-        // Profit = (40.000 - 4.364 diskon) - (10.000 x 2) - (20.000 - 10.000 x 1) = 5.636.
+        // Profit baris = (40.000 - 4.364 diskon) - (10.000 x 2) = 15.636;
+        // retur separuh membalik 7.818 -> neto 7.818.
         $rowA = $rows[$tx->invoice.'|Produk A'];
         $this->assertSame('2026-05-10 09:00:00', $rowA[2]);
         $this->assertSame('Pelanggan Produk', $rowA[3]);
@@ -270,7 +272,7 @@ class SalesReportExportTest extends TestCase
         $this->assertEquals(40_000, $rowA[7]);
         $this->assertEquals(20_000, $rowA[8]);
         $this->assertEquals(20_000, $rowA[9]);
-        $this->assertEquals(5_636, $rowA[10]);
+        $this->assertEquals(7_818, $rowA[10]);
 
         // Produk B: Total 15.000, tanpa retur.
         // Profit = (15.000 - 1.636 diskon) - (5.000 x 1) = 8.364.
@@ -285,7 +287,7 @@ class SalesReportExportTest extends TestCase
         $detail = collect($spreadsheet->getSheetByName('Detail')->toArray())
             ->slice(1)
             ->keyBy(fn ($row) => $row[1]);
-        $this->assertEquals(14_000, $detail[$tx->invoice][9]);
+        $this->assertEquals(16_182, $detail[$tx->invoice][9]);
         $this->assertEquals($detail[$tx->invoice][9], $rowA[10] + $rowB[10]);
     }
 

@@ -280,9 +280,11 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         pushText(String(item.name ?? "Item").slice(0, width));
         emphasize(false);
         for (const modifier of item.modifiers || []) {
-            const delta = Number(modifier.price_delta || 0);
+            const modifierQty = Math.max(1, Number(modifier.qty || 1));
+            const delta = Number(modifier.price_delta || 0) * modifierQty;
             const suffix = delta === 0 ? "" : ` (${delta > 0 ? "+" : "-"}${money(Math.abs(delta))})`;
-            pushText(`  + ${modifier.name}${suffix}`.slice(0, width));
+            const qtyLabel = modifierQty > 1 ? ` x${modifierQty}` : "";
+            pushText(`  + ${modifier.name}${qtyLabel}${suffix}`.slice(0, width));
         }
         if (item.pricing_rule_kind === "buy_x_get_y" && Number(item.discount_total || 0) > 0) {
             // Item get tidak tersimpan sebagai detail terpisah: qty gratis

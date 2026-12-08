@@ -224,6 +224,11 @@ export default function usePosCheckout({
                     product_id: item.product_id,
                     unit_id: item.unit?.id ?? item.unit_id ?? null,
                     qty: Number(item.qty),
+                    note: item.note || null,
+                    modifiers: (item.modifiers || []).map((modifier) => ({
+                        id: modifier.modifier_id ?? modifier.id,
+                        qty: Math.max(1, Number(modifier.qty || 1)),
+                    })),
                 })),
             };
             queueTransaction(payload, offlineScopeKey).then(() => {

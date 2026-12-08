@@ -37,6 +37,8 @@ class CartResource extends JsonResource
                 'group_name' => $modifier->group_name,
                 'name' => $modifier->name,
                 'price_delta' => (int) $modifier->price_delta,
+                'cost_delta' => (int) ($modifier->cost_delta ?? 0),
+                'qty' => max(1, (int) ($modifier->qty ?? 1)),
             ])->values()),
             'hold_id' => $this->hold_id,
             'hold_label' => $this->hold_label,

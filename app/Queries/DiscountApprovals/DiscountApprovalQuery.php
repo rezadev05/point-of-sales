@@ -11,6 +11,7 @@ use App\Services\AuditLogService;
 use App\Services\DineBillService;
 use App\Services\DineSessionService;
 use App\Services\OutletAccessService;
+use App\Services\ProfitCalculator;
 use Illuminate\Support\Collection;
 
 class DiscountApprovalQuery
@@ -20,6 +21,7 @@ class DiscountApprovalQuery
         private readonly OutletAccessService $outletAccessService,
         private readonly DineBillService $billService,
         private readonly DineSessionService $sessionService,
+        private readonly ProfitCalculator $profitCalculator,
     ) {}
 
     /**
@@ -101,6 +103,35 @@ class DiscountApprovalQuery
 
             if ($status === 'denied' && $deniedDiscount > 0) {
                 $transaction->increment('grand_total', $deniedDiscount);
+
+                // Diskon manual yang ditolak tidak jadi mengurangi profit:
+                // kembalikan alokasinya ke profit baris (proporsional
+                // harga baris, sama seperti saat checkout).
+                $details = $transaction->details()->orderBy('id')->get();
+                $allocations = $this->profitCalculator->allocate(
+                    $deniedDiscount,
+                    $details->map(fn ($detail) => (int) $detail->price)->all()
+                );
+                foreach ($details as $index => $detail) {
+                    $amount = $allocations[$index] ?? 0;
+                    if ($amount === 0) {
+                        continue;
+                    }
+                    $lineProfit = $transaction->profits()
+                        ->where('kind', 'line')
+                        ->where('transaction_detail_id', $detail->id)
+                        ->first();
+                    if ($lineProfit) {
+                        $lineProfit->increment('total', $amount);
+                    } else {
+                        $transaction->profits()->create([
+                            'transaction_id' => $transaction->id,
+                            'transaction_detail_id' => $detail->id,
+                            'kind' => 'line',
+                            'total' => $amount,
+                        ]);
+                    }
+                }
             }
 
             DiscountApprovalLog::where('transaction_id', $transaction->id)

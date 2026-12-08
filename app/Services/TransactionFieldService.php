@@ -38,6 +38,8 @@ class TransactionFieldService
                 'default_mode' => $field->defaultMode(),
                 'sort_order' => (int) $field->sort_order,
                 'legacy_key' => $field->legacy_key,
+                'masuk_pendapatan' => (bool) $field->masuk_pendapatan,
+                'masuk_profit' => (bool) $field->masuk_profit,
             ])
             ->values()
             ->all();
@@ -201,6 +203,10 @@ class TransactionFieldService
                 'amount' => (int) ($entry['amount'] ?? 0),
                 'sort_order' => (int) $entry['field']->sort_order,
                 'legacy_key' => $entry['field']->legacy_key,
+                // Snapshot flag aliran keuangan: mengubah flag kolom
+                // nanti tidak mengubah laporan transaksi ini.
+                'masuk_pendapatan' => (bool) $entry['field']->masuk_pendapatan,
+                'masuk_profit' => (bool) $entry['field']->masuk_profit,
             ])
             ->values()
             ->all();

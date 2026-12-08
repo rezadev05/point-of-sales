@@ -36,6 +36,12 @@ class SyncTransactionsRequest extends FormRequest
             'transactions.*.items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'transactions.*.items.*.qty' => ['required', 'numeric', 'min:0.01'],
             'transactions.*.items.*.unit_id' => ['nullable', 'integer', 'exists:units,id'],
+            'transactions.*.items.*.note' => ['nullable', 'string', 'max:255'],
+            'transactions.*.items.*.modifier_ids' => ['nullable', 'array'],
+            'transactions.*.items.*.modifier_ids.*' => ['integer'],
+            'transactions.*.items.*.modifiers' => ['nullable', 'array'],
+            'transactions.*.items.*.modifiers.*.id' => ['required_with:transactions.*.items.*.modifiers', 'integer'],
+            'transactions.*.items.*.modifiers.*.qty' => ['nullable', 'integer', 'min:1', 'max:99'],
         ];
     }
 }

@@ -166,8 +166,9 @@ export default function ThermalReceipt({
                             {(item.modifiers || []).map((modifier, modifierIndex) => (
                                 <p key={modifier.id || modifierIndex} className="text-[10px] pl-2">
                                     + {modifier.name}
+                                    {Number(modifier.qty || 1) > 1 ? ` x${Number(modifier.qty)}` : ""}
                                     {Number(modifier.price_delta || 0) !== 0
-                                        ? ` (${Number(modifier.price_delta) > 0 ? "+" : "-"}${formatCurrency(Math.abs(Number(modifier.price_delta)))})`
+                                        ? ` (${Number(modifier.price_delta) > 0 ? "+" : "-"}${formatCurrency(Math.abs(Number(modifier.price_delta)) * Math.max(1, Number(modifier.qty || 1)))})`
                                         : ""}
                                 </p>
                             ))}

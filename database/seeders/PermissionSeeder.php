@@ -124,6 +124,8 @@ class PermissionSeeder extends Seeder
         $create('transaction-fields-update');
         $create('transaction-fields-delete');
         $create('transaction-fields-reorder');
+        $create('settings-financial-flow-access');
+        $create('settings-financial-flow-update');
 
         // stock opnames
         $create('stock-opnames-access');
