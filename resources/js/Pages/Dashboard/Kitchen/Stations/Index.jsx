@@ -209,6 +209,21 @@ export default function Index({
                             >
                                 Kitchen display: {kitchenEnabled ? "Aktif" : "Nonaktif"}
                             </Button>
+                            <Field label="Outlet" className="flex min-w-0 items-center gap-2 space-y-0">
+                                <Select
+                                    value={defaultOutletId ?? ""}
+                                    onChange={changeOutlet}
+                                    fullWidth={false}
+                                    className="block w-48 min-w-0 max-w-full sm:w-64"
+                                >
+                                    <option value="">Tanpa outlet (legacy)</option>
+                                    {outlets.map((outlet) => (
+                                        <option key={outlet.id} value={outlet.id}>
+                                            {outlet.name} ({outlet.code})
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
                             <Button onClick={openCreate}>
                                 <IconPlus size={16} strokeWidth={2} />
                                 Tambah station
@@ -216,24 +231,6 @@ export default function Index({
                         </>
                     }
                 />
-
-                <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-                    <Field label="Outlet" className="w-64">
-                        <Select
-                            value={defaultOutletId ?? ""}
-                            onChange={changeOutlet}
-                            fullWidth={false}
-                            className="block w-64"
-                        >
-                            <option value="">Tanpa outlet (legacy)</option>
-                            {outlets.map((outlet) => (
-                                <option key={outlet.id} value={outlet.id}>
-                                    {outlet.name} ({outlet.code})
-                                </option>
-                            ))}
-                        </Select>
-                    </Field>
-                </div>
 
                 {unmappedCategories.length > 0 ? (
                     <div className="rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-900 dark:bg-warning-950/30">
