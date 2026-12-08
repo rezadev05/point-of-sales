@@ -37,7 +37,7 @@ export default function SplitBillModal({ show, bill, onClose }) {
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    toast.success("Bill berhasil dipisah.");
+                    // Toast sukses/gagal dari flash controller di halaman meja.
                     setSelected([]);
                     onClose();
                 },

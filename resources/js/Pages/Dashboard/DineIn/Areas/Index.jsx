@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import PageHeader from "@/Components/UI/PageHeader";
-import { Head, router, useForm } from "@inertiajs/react";
+import { Head, router, useForm, usePage } from "@inertiajs/react";
 import Button, { IconButton } from "@/Components/UI/Button";
 import {
     IconCirclePlus,
@@ -22,6 +22,16 @@ import { useTranslation } from "react-i18next";
 
 export default function Index({ areas }) {
     const { can } = useAuthorization();
+    const { flash } = usePage().props;
+
+    // Info berhasil/gagal datang dari flash controller. Penolakan hapus
+    // area yang masih memiliki meja adalah redirect back + flash error
+    // yang bagi Inertia tetap kunjungan sukses, jadi toast tidak boleh
+    // hardcoded di onSuccess.
+    useEffect(() => {
+        if (flash?.success) toast.success(flash.success);
+        if (flash?.error) toast.error(flash.error);
+    }, [flash]);
     const { t } = useTranslation();
     const canCreate = can("dine-tables-create");
     const canUpdate = can("dine-tables-access");
@@ -55,7 +65,6 @@ export default function Index({ areas }) {
     const submit = (e) => {
         e.preventDefault();
         const onSuccess = () => {
-            toast.success(editingArea ? "Area berhasil diperbarui." : "Area berhasil ditambahkan.");
             setModalOpen(false);
         };
         const onError = () => toast.error("Gagal menyimpan area.");
@@ -70,7 +79,6 @@ export default function Index({ areas }) {
     const handleDelete = () => {
         if (!confirmingArea) return;
         router.delete(route("dine-areas.destroy", confirmingArea.id), {
-            onSuccess: () => toast.success("Area berhasil dihapus."),
             onError: () => toast.error("Gagal menghapus area."),
             onFinish: () => setConfirmingArea(null),
         });

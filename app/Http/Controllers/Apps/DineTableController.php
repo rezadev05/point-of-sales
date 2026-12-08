@@ -106,6 +106,15 @@ class DineTableController extends Controller
                 'is_active' => $request->input('is_active', 'all'),
                 'occupancy' => $request->input('occupancy', 'all'),
             ],
+            // Flash harus sampai ke halaman: penolakan server (mis. hapus
+            // meja yang sudah dibuka) berbentuk redirect back + flash error,
+            // yang bagi Inertia adalah kunjungan sukses. Tanpa prop ini
+            // pesan error tidak pernah tampil dan toast sukses hardcoded
+            // di frontend menyesatkan.
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 
@@ -127,6 +136,13 @@ class DineTableController extends Controller
         $this->dineTableQuery->validateAreaAccess($validated['dine_area_id'] ?? null, $request);
 
         $dineTable->update($validated);
+
+        // Seret denah menampilkan toast-nya sendiri ("Posisi meja
+        // diperbarui."); flash sukses di sini akan ikut tampil sebagai
+        // toast kedua di halaman meja, jadi lewati untuk permintaan silent.
+        if ($request->boolean('silent')) {
+            return back();
+        }
 
         return back()->with('success', 'Meja berhasil diperbarui.');
     }

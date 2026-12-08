@@ -105,6 +105,11 @@ export default function SettleBillModal({
 
     const submit = () => {
         if (!bill) return;
+        const activeItems = (bill.items ?? []).filter((item) => !item.voided_at);
+        if (activeItems.length === 0) {
+            toast.error("Meja belum memiliki item.");
+            return;
+        }
         if (payLater && (!customerId || !dueDate)) {
             toast.error("Nota barang memerlukan pelanggan dan jatuh tempo.");
             return;
@@ -145,9 +150,16 @@ export default function SettleBillModal({
                     setSubmitting(false);
                     onClose();
                 },
-                onError: () => {
+                onError: (errors) => {
                     setSubmitting(false);
-                    toast.error("Gagal membayar bill.");
+                    // Tampilkan alasan penolakan server apa adanya (mis.
+                    // "Bill tidak memiliki item aktif."), bukan pesan
+                    // generik yang membuat pengguna tidak tahu sebabnya.
+                    const firstError = errors?.bill ?? Object.values(errors ?? {})[0];
+                    toast.error(
+                        (Array.isArray(firstError) ? firstError[0] : firstError) ??
+                            "Gagal membayar bill."
+                    );
                 },
             }
         );

@@ -16,6 +16,13 @@ class DineAreaController extends Controller
     {
         return Inertia::render('Dashboard/DineIn/Areas/Index', [
             'areas' => $this->dineAreaQuery->listForRequest(request()),
+            // Sama seperti halaman meja: flash penolakan hapus area yang
+            // masih memiliki meja harus sampai ke halaman agar tampil
+            // sebagai toast error, bukan tertutup toast sukses hardcoded.
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 
