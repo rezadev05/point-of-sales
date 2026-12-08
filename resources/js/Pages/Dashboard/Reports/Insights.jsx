@@ -5,6 +5,8 @@ import InsightsFilters from "@/Components/Reports/InsightsFilters";
 import InsightsSummary from "@/Components/Reports/InsightsSummary";
 import InsightsCustomerSummary from "@/Components/Reports/InsightsCustomerSummary";
 import InsightsCharts from "@/Components/Reports/InsightsCharts";
+import PaymentMethodSummaryCards from "@/Components/Dashboard/PaymentMethodSummaryCards";
+import { useAuthorization } from "@/Utils/authorization";
 import InsightsTables from "@/Components/Reports/InsightsTables";
 import InsightsRepeatCustomers from "@/Components/Reports/InsightsRepeatCustomers";
 import InsightsStockCoverage from "@/Components/Reports/InsightsStockCoverage";
@@ -31,6 +33,7 @@ export default function Insights({
     summary,
     salesByHour,
     salesByDay,
+    paymentMethodSummary = null,
     topSellingProducts,
     lowPerformingProducts,
     marginByProduct,
@@ -42,6 +45,7 @@ export default function Insights({
     loyaltyPerformance,
     crmOperations,
 }) {
+    const { can } = useAuthorization();
     const [showFilters, setShowFilters] = useState(false);
     const [filterData, setFilterData] = useState({
         ...defaultFilters,
@@ -155,6 +159,19 @@ export default function Insights({
                     salesByHour={salesByHour}
                     salesByDay={salesByDay}
                 />
+
+                {/* Grafik bulat + rincian dana masuk per metode
+                    pembayaran, berdampingan di bawah Sales by Hour dan
+                    Sales by Day, mengikuti filter aktif. Hanya untuk
+                    pemegang permission-nya. */}
+                {can("insights-payment-methods-access") &&
+                    paymentMethodSummary && (
+                        <div className="grid gap-6 xl:grid-cols-2">
+                            <PaymentMethodSummaryCards
+                                data={paymentMethodSummary}
+                            />
+                        </div>
+                    )}
 
                 <InsightsCustomerSummary
                     repeatSummary={repeatSummary}

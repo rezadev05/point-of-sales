@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Customer;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Queries\Dashboard\PaymentMethodSummaryQuery;
 use App\Queries\Reports\MarketingInsightsQuery;
 use App\Queries\Reports\SalesInsightsQuery;
 use App\Queries\Reports\StockReportQuery;
@@ -21,6 +22,7 @@ class AdvancedSalesInsightsController extends Controller
         private readonly SalesInsightsQuery $salesInsightsQuery,
         private readonly StockReportQuery $stockReportQuery,
         private readonly MarketingInsightsQuery $marketingInsightsQuery,
+        private readonly PaymentMethodSummaryQuery $paymentMethodSummaryQuery,
     ) {}
 
     public function index(Request $request)
@@ -55,6 +57,12 @@ class AdvancedSalesInsightsController extends Controller
             'summary' => $this->salesInsightsQuery->summary($filters),
             'salesByHour' => $this->salesInsightsQuery->salesByHour($filters),
             'salesByDay' => $this->salesInsightsQuery->salesByDay($filters),
+            // Grafik + rincian dana masuk per metode pembayaran, mengikuti
+            // filter aktif yang sama. Hanya untuk pemegang permission-nya;
+            // tanpa permission data tidak dikirim sama sekali.
+            'paymentMethodSummary' => ($request->user()->isSuperAdmin() || $request->user()->can('insights-payment-methods-access'))
+                ? $this->paymentMethodSummaryQuery->handle($warehouseIds, $filters['include_legacy'], $filters)
+                : null,
             'topSellingProducts' => $this->salesInsightsQuery->topSellingProducts($filters),
             'lowPerformingProducts' => $this->salesInsightsQuery->lowPerformingProducts($filters),
             'marginByProduct' => $this->salesInsightsQuery->marginByProduct($filters),
