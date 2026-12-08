@@ -71,8 +71,17 @@ describe('Kitchen stations layout', () => {
                 Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
         expect(outletFilter).toHaveTextContent('Outlet Pusat (PST)');
+        expect(screen.queryByText('Outlet')).not.toBeInTheDocument();
+
+        const chevron = outletFilter.querySelector('[data-chevron-direction="right"]');
+        expect(chevron).not.toBeNull();
+        expect(outletFilter.lastElementChild).toBe(chevron);
+        expect(chevron).not.toHaveClass('rotate-90');
 
         fireEvent.click(outletFilter);
+        expect(chevron).toHaveClass('rotate-90');
+        expect(outletFilter.lastElementChild).toBe(chevron);
+
         fireEvent.click(screen.getByRole('option', { name: 'Outlet Cabang (CBN)' }));
 
         expect(routerMock.get).toHaveBeenCalledWith(
