@@ -90,6 +90,7 @@ class PermissionSeeder extends Seeder
 
         // permission reports
         $create('reports-access');
+        $create('insights-payment-methods-access');
         $create('profits-access');
 
         // payment settings
