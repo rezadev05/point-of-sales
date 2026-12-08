@@ -29,16 +29,9 @@ class DineTableController extends Controller
     public function index(Request $request)
     {
         $outlet = $this->dineTableQuery->activeOutlet($request);
-        $query = DiningTable::with('area')->whereHas('area', function ($query) use ($outlet) {
-            $query->whereNull('outlet_id');
-            if ($outlet) {
-                $query->orWhere('outlet_id', $outlet->id);
-            }
-        });
+        $query = $this->dineTableQuery->visibleTablesQuery($outlet);
 
-        if ($request->filled('area_id')) {
-            $query->where('dine_area_id', $request->area_id);
-        }
+        $this->dineTableQuery->applyAreaFilter($query, $request);
 
         if ($request->input('is_active') === 'active') {
             $query->where('is_active', true);

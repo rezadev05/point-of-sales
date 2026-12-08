@@ -129,22 +129,22 @@ describe('CRM campaign show layout', () => {
 
 describe('Dine table filters card', () => {
     it('groups filters in a card without changing handler values', () => {
-        const onFilterArea = vi.fn();
-        const onFilterStatus = vi.fn();
-        const onOccupancy = vi.fn();
+        const onChange = vi.fn();
+        const onApply = vi.fn((event) => event.preventDefault());
+        const onReset = vi.fn();
 
         render(
             <TableFilters
+                showFilters
                 areas={[
                     { id: 1, name: 'Indoor' },
                     { id: 2, name: 'Outdoor' },
                 ]}
-                filterArea=""
-                filterStatus="all"
-                filters={{ occupancy: 'all' }}
-                onFilterArea={onFilterArea}
-                onFilterStatus={onFilterStatus}
-                onOccupancy={onOccupancy}
+                filterData={{ area_id: '', is_active: 'all', occupancy: 'all' }}
+                hasActiveFilters={false}
+                onChange={onChange}
+                onApply={onApply}
+                onReset={onReset}
             />,
         );
 
@@ -157,28 +157,16 @@ describe('Dine table filters card', () => {
         expect(within(card).getByText('Status')).toBeInTheDocument();
         expect(within(card).getByText('Okupansi')).toBeInTheDocument();
 
-        fireEvent.click(
-            within(screen.getByRole('group', { name: 'Filter area meja' })).getByRole(
-                'button',
-                { name: 'Outdoor' },
-            ),
-        );
-        fireEvent.click(
-            within(screen.getByRole('group', { name: 'Filter status meja' })).getByRole(
-                'button',
-                { name: 'Aktif' },
-            ),
-        );
-        fireEvent.click(
-            within(screen.getByRole('group', { name: 'Filter okupansi meja' })).getByRole(
-                'button',
-                { name: 'Terisi' },
-            ),
-        );
+        fireEvent.click(screen.getByRole('combobox', { name: 'Filter area meja' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Outdoor' }));
+        fireEvent.click(screen.getByRole('combobox', { name: 'Filter status meja' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Aktif' }));
+        fireEvent.click(screen.getByRole('combobox', { name: 'Filter okupansi meja' }));
+        fireEvent.click(screen.getByRole('option', { name: 'Terisi' }));
 
-        expect(onFilterArea).toHaveBeenCalledWith(2);
-        expect(onFilterStatus).toHaveBeenCalledWith('active');
-        expect(onOccupancy).toHaveBeenCalledWith('occupied');
+        expect(onChange).toHaveBeenCalledWith('area_id', '2');
+        expect(onChange).toHaveBeenCalledWith('is_active', 'active');
+        expect(onChange).toHaveBeenCalledWith('occupancy', 'occupied');
     });
 });
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import PageHeader from "@/Components/UI/PageHeader";
 import { Head, router, useForm } from "@inertiajs/react";
@@ -6,6 +6,7 @@ import Button, { IconButton } from "@/Components/UI/Button";
 import {
     IconCirclePlus,
     IconDatabaseOff,
+    IconFilter,
     IconPencilCog,
     IconTrash,
     IconDownload,
@@ -20,6 +21,12 @@ import TableFilters from "@/Components/DineIn/TableFilters";
 import TableFormModal from "@/Components/DineIn/TableFormModal";
 import { useAuthorization } from "@/Utils/authorization";
 import toast from "react-hot-toast";
+
+const defaultFilters = {
+    area_id: "",
+    is_active: "all",
+    occupancy: "all",
+};
 
 export default function Index({
     tables,
@@ -42,8 +49,33 @@ export default function Index({
     const [modalOpen, setModalOpen] = useState(false);
     const [editingTable, setEditingTable] = useState(null);
     const [confirmingTable, setConfirmingTable] = useState(null);
-    const [filterArea, setFilterArea] = useState(filters?.area_id || "");
-    const [filterStatus, setFilterStatus] = useState(filters?.is_active || "all");
+    // Filter mengikuti pola dashboard/transactions/history: draft filterData
+    // di panel dropdown, diterapkan lewat tombol Cari. filterArea/filterStatus
+    // adalah nilai yang sedang terpasang (dari server) untuk Tambah Meja dan
+    // empty state.
+    const filterArea = filters?.area_id || "";
+    const filterStatus = filters?.is_active || "all";
+    const [showFilters, setShowFilters] = useState(false);
+    const [filterData, setFilterData] = useState({
+        ...defaultFilters,
+        area_id: filters?.area_id || "",
+        is_active: filters?.is_active || "all",
+        occupancy: filters?.occupancy || "all",
+    });
+
+    useEffect(() => {
+        setFilterData({
+            ...defaultFilters,
+            area_id: filters?.area_id || "",
+            is_active: filters?.is_active || "all",
+            occupancy: filters?.occupancy || "all",
+        });
+    }, [filters]);
+
+    const hasActiveFilters =
+        filterData.area_id ||
+        filterData.is_active !== "all" ||
+        filterData.occupancy !== "all";
     const [activeView, setActiveView] = useState("grid");
     const [openTableTarget, setOpenTableTarget] = useState(null);
     const [activeSessionId, setActiveSessionId] = useState(null);
@@ -118,7 +150,9 @@ export default function Index({
             }
         }
         reset({
-            dine_area_id: filterArea || (areas[0]?.id ?? ""),
+            // Filter "Tanpa Area" ("none") bukan id area: meja baru mengikuti
+            // filter itu sebagai tanpa area, bukan mengirim "none" ke server.
+            dine_area_id: filterArea === "none" ? "" : filterArea || (areas[0]?.id ?? ""),
             name: "",
             capacity: 4,
             shape: "square",
@@ -168,33 +202,36 @@ export default function Index({
         });
     };
 
-    const applyFilters = (areaId, status) => {
-        setFilterArea(areaId);
-        setFilterStatus(status);
+    const handleFilterChange = (field, value) => {
+        setFilterData((prev) => ({
+            ...prev,
+            [field]: value,
+        }));
+    };
+
+    const applyFilters = (event) => {
+        event.preventDefault();
         setSelectedTable(null);
         router.get(
             route("dine-tables.index"),
             {
-                ...(areaId ? { area_id: areaId } : {}),
-                ...(status !== "all" ? { is_active: status } : {}),
+                ...(filterData.area_id ? { area_id: filterData.area_id } : {}),
+                ...(filterData.is_active !== "all" ? { is_active: filterData.is_active } : {}),
+                ...(filterData.occupancy !== "all" ? { occupancy: filterData.occupancy } : {}),
             },
             { preserveScroll: true, preserveState: true }
         );
+        setShowFilters(false);
     };
 
-    const handleFilterArea = (areaId) => applyFilters(areaId, filterStatus);
-    const handleFilterStatus = (status) => applyFilters(filterArea, status);
-
-    const applyOccupancy = (value) => {
-        router.get(
-            route("dine-tables.index"),
-            {
-                ...(filterArea ? { area_id: filterArea } : {}),
-                ...(filterStatus !== "all" ? { is_active: filterStatus } : {}),
-                ...(value !== "all" ? { occupancy: value } : {}),
-            },
-            { preserveScroll: true, preserveState: true }
-        );
+    const resetFilters = () => {
+        setFilterData(defaultFilters);
+        setSelectedTable(null);
+        router.get(route("dine-tables.index"), {}, {
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+        });
     };
 
     const handleSelectTable = (table) => {
@@ -222,6 +259,23 @@ export default function Index({
                 description={`${tables.length} meja ditampilkan`}
                 actions={
                     <>
+                        {canAccess && (
+                            <Button
+                                variant="secondary"
+                                onClick={() => setShowFilters(!showFilters)}
+                                className={
+                                    showFilters || hasActiveFilters
+                                        ? "border-primary-200 bg-primary-50 text-primary-700 dark:border-primary-800 dark:bg-primary-950/50 dark:text-primary-400"
+                                        : ""
+                                }
+                            >
+                                <IconFilter size={18} />
+                                <span>Filter</span>
+                                {hasActiveFilters && (
+                                    <span className="w-2 h-2 rounded-full bg-primary-500"></span>
+                                )}
+                            </Button>
+                        )}
                         <Button
                             variant="secondary"
                             onClick={() => setActiveView(activeView === "grid" ? "list" : "grid")}
@@ -243,13 +297,13 @@ export default function Index({
 
             {canAccess && (
                 <TableFilters
+                    showFilters={showFilters}
                     areas={areas}
-                    filterArea={filterArea}
-                    filterStatus={filterStatus}
-                    filters={filters}
-                    onFilterArea={handleFilterArea}
-                    onFilterStatus={handleFilterStatus}
-                    onOccupancy={applyOccupancy}
+                    filterData={filterData}
+                    hasActiveFilters={hasActiveFilters}
+                    onChange={handleFilterChange}
+                    onApply={applyFilters}
+                    onReset={resetFilters}
                 />
             )}
 
@@ -322,7 +376,7 @@ export default function Index({
                                     </Table.Td>
                                     <Table.Td>
                                         <span className="text-sm text-slate-500 dark:text-slate-400">
-                                            {table.area?.name ?? "-"}
+                                            {table.area?.name ?? "Tanpa Area"}
                                         </span>
                                     </Table.Td>
                                     <Table.Td>
