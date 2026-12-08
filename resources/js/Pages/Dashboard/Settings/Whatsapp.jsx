@@ -7,7 +7,7 @@ import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
 import PageHeader from "@/Components/UI/PageHeader";
 import Switch from "@/Components/UI/Switch";
-import { get } from "@/Services/http";
+import { get, post as httpPost } from "@/Services/http";
 import { IconPlugConnected, IconPlugConnectedX } from "@tabler/icons-react";
 
 export default function Whatsapp({ settings, waStatus }) {
@@ -20,7 +20,10 @@ export default function Whatsapp({ settings, waStatus }) {
 
     const [status, setStatus] = useState(waStatus || { connected: false, phone: null, qr: null, starting: false });
     const [polling, setPolling] = useState(false);
+    const [actionProcessing, setActionProcessing] = useState(false);
     const [testNumber, setTestNumber] = useState("");
+
+    const urlChanged = (data.wa_service_url || "") !== (settings.wa_service_url || "");
 
     useEffect(() => {
         let interval;
@@ -36,29 +39,54 @@ export default function Whatsapp({ settings, waStatus }) {
         try {
             const res = await get(route("settings.whatsapp.status"));
             setStatus(res.data);
-            if (res.data.connected) setPolling(false);
+            if (res.data.connected || (res.data.error && !res.data.starting)) setPolling(false);
         } catch {
             return;
         }
     };
 
+    // Connect/disconnect/test are JSON endpoints: they must go through axios,
+    // not an Inertia visit, otherwise Inertia rejects the plain JSON response.
     const handleConnect = async () => {
+        if (urlChanged) {
+            toast.error("Simpan pengaturan dulu agar alamat service yang baru dipakai.");
+            return;
+        }
+        setActionProcessing(true);
         try {
-            await post(route("settings.whatsapp.start"));
-            setPolling(true);
-            setStatus((s) => ({ ...s, starting: true }));
+            const res = await httpPost(route("settings.whatsapp.start"));
+            if (res.data.status) {
+                setStatus((s) => ({ ...s, starting: true, error: null }));
+                setPolling(true);
+                toast.success(res.data.message || "Menghubungkan WhatsApp...");
+                fetchStatus();
+            } else {
+                setStatus((s) => ({ ...s, starting: false, error: res.data.message }));
+                toast.error(res.data.message || "Gagal menghubungkan");
+            }
         } catch (e) {
-            toast.error("Gagal menghubungkan");
+            const message = e?.data?.message || e?.message || "Gagal menghubungkan";
+            setStatus((s) => ({ ...s, starting: false, error: message }));
+            toast.error(message);
+        } finally {
+            setActionProcessing(false);
         }
     };
 
     const handleDisconnect = async () => {
+        setActionProcessing(true);
         try {
-            await post(route("settings.whatsapp.disconnect"));
-            setStatus({ connected: false, phone: null, qr: null, starting: false });
-            toast.success("Koneksi diputuskan");
+            const res = await httpPost(route("settings.whatsapp.disconnect"));
+            if (res.data.status) {
+                setStatus({ connected: false, phone: null, qr: null, starting: false, error: null });
+                toast.success(res.data.message || "Koneksi diputuskan");
+            } else {
+                toast.error(res.data.message || "Gagal memutuskan koneksi");
+            }
         } catch (e) {
-            toast.error("Gagal memutuskan koneksi");
+            toast.error(e?.data?.message || e?.message || "Gagal memutuskan koneksi");
+        } finally {
+            setActionProcessing(false);
         }
     };
 
@@ -73,11 +101,18 @@ export default function Whatsapp({ settings, waStatus }) {
 
     const handleTest = async () => {
         if (!testNumber) return toast.error("Masukkan nomor tujuan");
+        setActionProcessing(true);
         try {
-            await post(route("settings.whatsapp.test"), { target: testNumber });
-            toast.success("Pesan test terkirim!");
+            const res = await httpPost(route("settings.whatsapp.test"), { target: testNumber });
+            if (res.data.status) {
+                toast.success("Pesan test terkirim!");
+            } else {
+                toast.error(res.data.message || "Gagal mengirim");
+            }
         } catch (e) {
-            toast.error("Gagal mengirim");
+            toast.error(e?.data?.message || e?.message || "Gagal mengirim");
+        } finally {
+            setActionProcessing(false);
         }
     };
 
@@ -103,6 +138,12 @@ export default function Whatsapp({ settings, waStatus }) {
                         </span>
                     </div>
 
+                    {status.error && !status.connected && (
+                        <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">
+                            {status.error}
+                        </div>
+                    )}
+
                     {status.qr && !status.connected && (
                         <div className="mb-4 text-center">
                             <img src={status.qr} alt="QR Code" className="mx-auto w-48 h-48" />
@@ -113,13 +154,13 @@ export default function Whatsapp({ settings, waStatus }) {
                     )}
 
                     {!status.connected && (
-                        <Button onClick={handleConnect} disabled={processing || status.starting}>
+                        <Button onClick={handleConnect} disabled={actionProcessing || status.starting}>
                             <IconPlugConnected size={18} />
                             {status.starting ? "Menghubungkan..." : "Hubungkan WhatsApp"}
                         </Button>
                     )}
                     {status.connected && (
-                        <Button variant="danger" onClick={handleDisconnect} disabled={processing}>
+                        <Button variant="danger" onClick={handleDisconnect} disabled={actionProcessing}>
                             <IconPlugConnectedX size={18} />
                             Putuskan Koneksi
                         </Button>
@@ -130,14 +171,14 @@ export default function Whatsapp({ settings, waStatus }) {
                 <form onSubmit={handleSave} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-6 max-w-lg">
                     <Field
                         label="URL Service WhatsApp"
-                        hint="Alamat Node.js service whatsapp-web.js"
+                        hint="Alamat Node.js service whatsapp-web.js. Default http://127.0.0.1:3001. WA_SERVICE_TOKEN di .env POS harus sama dengan token di whatsapp-service."
                     >
                         <Input
                             type="text"
                             value={data.wa_service_url}
                             onChange={(e) => setData("wa_service_url", e.target.value)}
                             className="h-11"
-                            placeholder="http://localhost:3001"
+                            placeholder="http://127.0.0.1:3001"
                         />
                     </Field>
 
@@ -184,7 +225,7 @@ export default function Whatsapp({ settings, waStatus }) {
                                     className="h-11"
                                 />
                             </Field>
-                            <Button onClick={handleTest} disabled={processing}>
+                            <Button onClick={handleTest} disabled={actionProcessing}>
                                 Kirim
                             </Button>
                         </div>

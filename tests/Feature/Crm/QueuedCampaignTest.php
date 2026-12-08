@@ -40,6 +40,7 @@ class QueuedCampaignTest extends TestCase
         ]);
 
         $this->mock(WhatsAppService::class, function ($mock) {
+            $mock->shouldReceive('isAvailable')->andReturn(true);
             $mock->shouldReceive('status')->andReturn(['connected' => true]);
             $mock->shouldReceive('send')->never();
         });

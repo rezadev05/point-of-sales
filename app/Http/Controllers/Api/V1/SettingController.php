@@ -276,18 +276,11 @@ class SettingController extends Controller
     public function showWhatsapp(): JsonResponse
     {
         $outlet = $this->outletAccessService->activeOutlet(request());
-        $waStatus = ['connected' => false, 'phone' => null, 'qr' => null];
-        if (Setting::getForOutlet('wa_service_url', $outlet)) {
-            try {
-                $waStatus = $this->whatsAppService->status($outlet);
-            } catch (\Exception $e) {
-                $waStatus['error'] = $e->getMessage();
-            }
-        }
+        $waStatus = $this->whatsAppService->status($outlet);
 
         return $this->ok([
             'settings' => [
-                'wa_service_url' => Setting::getForOutlet('wa_service_url', $outlet, ''),
+                'wa_service_url' => $this->whatsAppService->serviceUrl($outlet),
                 'wa_enabled' => Setting::getBoolForOutlet('wa_enabled', $outlet, false),
                 'wa_auto_reminder' => Setting::getBoolForOutlet('wa_auto_reminder', $outlet, false),
                 'wa_auto_invoice' => Setting::getBoolForOutlet('wa_auto_invoice', $outlet, false),
@@ -319,13 +312,13 @@ class SettingController extends Controller
     {
         $outlet = $this->outletAccessService->activeOutlet($request);
 
-        $sent = $this->whatsAppService->send(
+        $result = $this->whatsAppService->sendDetailed(
             $request->validated('target'),
             'Test pesan dari Point of Sales — '.config('app.url'),
             $outlet
         );
 
-        return $this->ok(['status' => $sent]);
+        return $this->ok($result);
     }
 
     /**
@@ -353,8 +346,8 @@ class SettingController extends Controller
      */
     public function disconnectWhatsapp(Request $request): JsonResponse
     {
-        $this->whatsAppService->disconnect($this->outletAccessService->activeOutlet($request));
+        $result = $this->whatsAppService->disconnectDetailed($this->outletAccessService->activeOutlet($request));
 
-        return $this->ok(['status' => true]);
+        return $this->ok($result);
     }
 }

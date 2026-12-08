@@ -34,7 +34,7 @@ return [
     ],
 
     'whatsapp' => [
-        'service_url' => env('WA_SERVICE_URL', 'http://localhost:3001'),
+        'service_url' => env('WA_SERVICE_URL', 'http://127.0.0.1:3001'),
         'service_token' => env('WA_SERVICE_TOKEN'),
     ],
 

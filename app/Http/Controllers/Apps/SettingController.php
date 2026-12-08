@@ -438,18 +438,11 @@ class SettingController extends Controller
     public function whatsapp()
     {
         $outlet = $this->outletAccessService->activeOutlet(request());
-        $waStatus = ['connected' => false, 'phone' => null, 'qr' => null];
-        if (Setting::getForOutlet('wa_service_url', $outlet)) {
-            try {
-                $waStatus = $this->whatsAppService->status($outlet);
-            } catch (\Exception $e) {
-                $waStatus['error'] = $e->getMessage();
-            }
-        }
+        $waStatus = $this->whatsAppService->status($outlet);
 
         return Inertia::render('Dashboard/Settings/Whatsapp', [
             'settings' => [
-                'wa_service_url' => Setting::getForOutlet('wa_service_url', $outlet, ''),
+                'wa_service_url' => $this->whatsAppService->serviceUrl($outlet),
                 'wa_enabled' => Setting::getBoolForOutlet('wa_enabled', $outlet, false),
                 'wa_auto_reminder' => Setting::getBoolForOutlet('wa_auto_reminder', $outlet, false),
                 'wa_auto_invoice' => Setting::getBoolForOutlet('wa_auto_invoice', $outlet, false),
@@ -475,20 +468,20 @@ class SettingController extends Controller
     {
         $outlet = $this->outletAccessService->activeOutlet($request);
 
-        $sent = $this->whatsAppService->send(
+        $result = $this->whatsAppService->sendDetailed(
             $request->validated('target'),
             'Test pesan dari Point of Sales — '.config('app.url'),
             $outlet
         );
 
-        return response()->json(['status' => $sent]);
+        return $this->whatsappActionResponse($request, $result);
     }
 
     public function startWhatsapp(Request $request)
     {
         $result = $this->whatsAppService->start($this->outletAccessService->activeOutlet($request));
 
-        return response()->json($result);
+        return $this->whatsappActionResponse($request, $result);
     }
 
     public function whatsappStatus(Request $request)
@@ -500,8 +493,26 @@ class SettingController extends Controller
 
     public function disconnectWhatsapp(Request $request)
     {
-        $this->whatsAppService->disconnect($this->outletAccessService->activeOutlet($request));
+        $result = $this->whatsAppService->disconnectDetailed($this->outletAccessService->activeOutlet($request));
 
-        return response()->json(['status' => true]);
+        return $this->whatsappActionResponse($request, $result);
+    }
+
+    /**
+     * WhatsApp actions are JSON endpoints called via axios from the settings
+     * page. If an Inertia visit ever reaches them (e.g. a stale cached
+     * bundle), redirect back with a flash message instead of returning plain
+     * JSON, which Inertia rejects with an error modal.
+     */
+    private function whatsappActionResponse(Request $request, array $result)
+    {
+        if ($request->header('X-Inertia')) {
+            return back()->with(
+                ($result['status'] ?? false) ? 'success' : 'error',
+                $result['message'] ?? 'Permintaan WhatsApp selesai.'
+            );
+        }
+
+        return response()->json($result);
     }
 }
