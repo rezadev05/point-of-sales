@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const QRCode = require('qrcode');
 const { resolveChrome, CHROME_NOT_FOUND_MESSAGE } = require('./chrome');
+const { sendToTarget } = require('./send');
 const app = express();
 // Gambar struk PNG base64 bisa >100kb (default express.json).
 app.use(express.json({ limit: '5mb' }));
@@ -161,23 +162,30 @@ app.get('/status', (req, res) => {
     });
 });
 
-function chatIdFor(target) {
-    const formatted = target.startsWith('0') ? '62' + target.slice(1) : target;
-    return formatted.includes('@c.us') ? formatted : `${formatted}@c.us`;
+// Balas hasil kirim: pesan untuk kasir selalu berbahasa Indonesia;
+// error internal WhatsApp Web hanya masuk field detail (dicatat di
+// log POS), tidak tampil mentah di UI.
+function respondSend(res, result) {
+    if (result.ok) return res.json({ status: true });
+    if (result.detail) console.error(`Gagal mengirim WhatsApp: ${result.detail}`);
+    return res.status(result.statusCode).json({
+        status: false,
+        reason: result.reason,
+        message: result.message,
+        detail: result.detail,
+    });
 }
 
 app.post('/send', async (req, res) => {
     if (!isConnected) return res.status(400).json({ status: false, reason: 'not connected' });
 
-    const { target, message } = req.body;
+    const { target, message } = req.body || {};
     if (!target || !message) return res.status(400).json({ status: false, reason: 'target and message required' });
 
-    try {
-        await client.sendMessage(chatIdFor(target), message);
-        res.json({ status: true });
-    } catch (e) {
-        res.status(500).json({ status: false, reason: e.message });
-    }
+    // Nomor di-resolve dulu via getNumberId (lihat send.js) agar
+    // nomor belum pernah dichat / tidak terdaftar tidak memicu
+    // error internal WhatsApp Web.
+    respondSend(res, await sendToTarget(client, target, message));
 });
 
 // Kirim gambar (struk PNG) sebagai media WhatsApp. Payload dari POS:
@@ -190,19 +198,14 @@ app.post('/send-media', async (req, res) => {
         return res.status(400).json({ status: false, reason: 'target and media_base64 required' });
     }
 
-    try {
-        const media = new MessageMedia(
-            mimetype || 'image/png',
-            media_base64,
-            filename || 'struk.png'
-        );
-        await client.sendMessage(chatIdFor(target), media, {
-            caption: caption || undefined,
-        });
-        res.json({ status: true });
-    } catch (e) {
-        res.status(500).json({ status: false, reason: e.message });
-    }
+    const media = new MessageMedia(
+        mimetype || 'image/png',
+        media_base64,
+        filename || 'struk.png'
+    );
+    respondSend(res, await sendToTarget(client, target, media, {
+        caption: caption || undefined,
+    }));
 });
 
 app.post('/disconnect', async (req, res) => {

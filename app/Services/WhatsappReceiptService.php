@@ -33,26 +33,9 @@ class WhatsappReceiptService
      * 812... -> 62812... Mengembalikan null bila tidak masuk akal
      * sebagai nomor WhatsApp.
      */
-    public static function normalizePhone(?string $phone): ?string
+    public static function normalizePhone(string|int|null $phone): ?string
     {
-        $digits = preg_replace('/\D+/', '', (string) $phone);
-
-        if ($digits === '') {
-            return null;
-        }
-
-        if (str_starts_with($digits, '0')) {
-            $digits = '62'.substr($digits, 1);
-        } elseif (str_starts_with($digits, '8')) {
-            $digits = '62'.$digits;
-        }
-
-        // Nomor Indonesia format internasional: 62 + 9..13 digit.
-        if (! preg_match('/^62\d{9,13}$/', $digits)) {
-            return null;
-        }
-
-        return $digits;
+        return WhatsAppService::normalizePhone($phone);
     }
 
     /**
@@ -137,8 +120,8 @@ class WhatsappReceiptService
         try {
             if ($target === null) {
                 $reason = filled($rawTarget)
-                    ? 'Nomor WhatsApp pelanggan tidak valid: '.$rawTarget
-                    : 'Pelanggan tidak memiliki nomor telepon/WhatsApp.';
+                    ? WhatsAppService::invalidPhoneMessage($rawTarget)
+                    : 'Pelanggan tidak memiliki nomor telepon/WhatsApp. Isi nomor tujuan pada modal kirim struk.';
                 $log->response = $reason;
                 $log->save();
 
@@ -165,7 +148,10 @@ class WhatsappReceiptService
             $log->status = $result['status']
                 ? WhatsappReceiptLog::STATUS_SUCCESS
                 : WhatsappReceiptLog::STATUS_FAILED;
-            $log->response = $result['message'];
+            // UI hanya melihat pesan yang bisa dipahami kasir; detail
+            // error asli dari service tetap tercatat di log.
+            $log->response = $result['message']
+                .(filled($result['detail'] ?? null) ? ' Detail: '.$result['detail'] : '');
             $log->save();
 
             return [

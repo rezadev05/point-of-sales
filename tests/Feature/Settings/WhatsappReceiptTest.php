@@ -131,6 +131,8 @@ class WhatsappReceiptTest extends TestCase
         $this->assertSame('6281234567890', WhatsappReceiptService::normalizePhone('0812-3456-7890'));
         $this->assertSame('6281234567890', WhatsappReceiptService::normalizePhone('+62 812 3456 7890'));
         $this->assertSame('6281234567890', WhatsappReceiptService::normalizePhone('81234567890'));
+        // no_telp bigInteger: nomor datang sebagai int tanpa 0 depan.
+        $this->assertSame('6282317687359', WhatsappReceiptService::normalizePhone(82317687359));
         $this->assertNull(WhatsappReceiptService::normalizePhone(null));
         $this->assertNull(WhatsappReceiptService::normalizePhone('123'));
     }
@@ -255,6 +257,96 @@ class WhatsappReceiptTest extends TestCase
         $this->assertSame('6281234567890', $logs[0]->target_phone);
         $this->assertSame(WhatsappReceiptLog::STATUS_FAILED, $logs[1]->status);
         $this->assertSame('6285711112222', $logs[1]->target_phone);
+    }
+
+    public function test_manual_send_accepts_numeric_and_local_phone_formats(): void
+    {
+        Setting::set('wa_enabled', '1');
+        $transaction = $this->checkout();
+        Http::fake(['*/send-media' => Http::response(['status' => true])]);
+
+        // Angka JSON seperti dari modal (no_telp bigInteger tanpa 0),
+        // format lokal 08..., dan format +62... semuanya diterima dan
+        // ternormalisasi sama.
+        foreach ([82317687359, '082317687359', '+6282317687359', '82317687359'] as $target) {
+            $this->postJson(route('transactions.send-whatsapp-receipt', $transaction->invoice), [
+                'target' => $target,
+            ])
+                ->assertOk()
+                ->assertJsonPath('status', true);
+        }
+
+        $this->assertSame(
+            ['6282317687359'],
+            WhatsappReceiptLog::pluck('target_phone')->unique()->values()->all()
+        );
+        Http::assertSent(fn ($request) => $request['target'] === '6282317687359');
+    }
+
+    public function test_manual_send_invalid_or_empty_target_gets_indonesian_error(): void
+    {
+        Setting::set('wa_enabled', '1');
+        Http::fake();
+        $noPhone = Customer::create(['name' => 'Tanpa Nomor', 'no_telp' => '', 'address' => 'Jl. Test No. 3']);
+        $transaction = $this->checkout($noPhone);
+
+        $this->postJson(route('transactions.send-whatsapp-receipt', $transaction->invoice), [
+            'target' => '123',
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'tidak valid')
+                && ! str_contains($message, 'must be a string'));
+
+        $this->postJson(route('transactions.send-whatsapp-receipt', $transaction->invoice), [
+            'target' => '',
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'tidak memiliki nomor'));
+
+        $this->assertSame(2, WhatsappReceiptLog::where('status', WhatsappReceiptLog::STATUS_FAILED)->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_unregistered_number_and_internal_error_are_translated_but_logged(): void
+    {
+        Setting::set('wa_enabled', '1');
+        $transaction = $this->checkout();
+
+        Http::fakeSequence('*/send-media')
+            ->push([
+                'status' => false,
+                'reason' => 'number not registered',
+                'message' => 'Nomor 6282317687359 tidak terdaftar di WhatsApp. Periksa nomor pelanggan lalu coba lagi.',
+                'detail' => null,
+            ], 400)
+            ->push([
+                'status' => false,
+                'reason' => 'send failed',
+                'message' => 'Gagal mengirim pesan WhatsApp. Coba lagi; bila tetap gagal, hubungkan ulang WhatsApp di Pengaturan > WhatsApp.',
+                'detail' => 'Data passed to getter must include an id property but got undefined',
+            ], 500);
+
+        $this->postJson(route('transactions.send-whatsapp-receipt', $transaction->invoice), [
+            'target' => '082317687359',
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'tidak terdaftar di WhatsApp'));
+
+        $this->postJson(route('transactions.send-whatsapp-receipt', $transaction->invoice), [
+            'target' => '082317687359',
+        ])
+            ->assertOk()
+            ->assertJsonPath('status', false)
+            ->assertJsonPath('message', fn ($message) => str_contains($message, 'Gagal mengirim pesan WhatsApp')
+                && ! str_contains($message, 'Data passed to getter'));
+
+        $logs = WhatsappReceiptLog::orderBy('id')->get();
+        $this->assertStringContainsString('tidak terdaftar di WhatsApp', $logs[0]->response);
+        // Detail asli tetap tercatat di log walau UI melihat pesan ramah.
+        $this->assertStringContainsString('Data passed to getter', $logs[1]->response);
     }
 
     public function test_receipt_message_is_58mm_width_with_modifier(): void
