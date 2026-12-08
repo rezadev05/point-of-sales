@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const QRCode = require('qrcode');
+const { resolveChrome, CHROME_NOT_FOUND_MESSAGE } = require('./chrome');
 const app = express();
 app.use(express.json());
 
@@ -40,29 +41,76 @@ let qrCodeData = null;
 let isConnected = false;
 let phoneNumber = null;
 let isStarting = false;
+let lastError = null;
 
-function createClient() {
+function logChromeResolution(chrome) {
+    for (const warning of chrome.warnings) {
+        console.log(`Peringatan Chrome: ${warning}`);
+    }
+    if (chrome.executablePath) {
+        console.log(`Chrome yang dipakai: ${chrome.executablePath} (${chrome.source})`);
+    } else {
+        console.log(`Peringatan Chrome: ${CHROME_NOT_FOUND_MESSAGE}`);
+    }
+}
+
+/**
+ * A failed WhatsApp startup (missing Chrome, launch failure, ...) must
+ * never take the HTTP service down with a stack trace: the POS polls
+ * /status and shows lastError to the user instead.
+ */
+function handleStartFailure(error) {
+    const message = error && error.message ? error.message : String(error);
+    lastError = /could not find chrome|executable.*(not found|doesn't exist)/i.test(message)
+        ? CHROME_NOT_FOUND_MESSAGE
+        : `Gagal memulai WhatsApp: ${message}`;
+    console.error(`Gagal memulai WhatsApp: ${message}`);
+    isConnected = false;
+    phoneNumber = null;
+    qrCodeData = null;
+    isStarting = false;
+    if (client) {
+        try { client.destroy(); } catch (e) {}
+        client = null;
+    }
+}
+
+process.on('unhandledRejection', (error) => {
+    handleStartFailure(error instanceof Error ? error : new Error(String(error)));
+});
+
+function createClient(chrome) {
     if (client) {
         try { client.destroy(); } catch (e) {}
     }
 
     client = new Client({
         authStrategy: new LocalAuth({ dataPath: './session' }),
-        puppeteer: { headless: true, args: ['--no-sandbox'] },
+        puppeteer: {
+            headless: true,
+            args: ['--no-sandbox'],
+            executablePath: chrome.executablePath,
+        },
     });
 
     client.on('qr', async (qr) => {
         try { qrCodeData = await QRCode.toDataURL(qr); } catch (e) { qrCodeData = null; }
         isConnected = false;
         phoneNumber = null;
+        lastError = null;
     });
 
     client.on('ready', () => {
         isConnected = true;
         qrCodeData = null;
         isStarting = false;
+        lastError = null;
         const info = client.info || {};
         phoneNumber = info.wid?.user || info.me?.user || null;
+    });
+
+    client.on('auth_failure', (message) => {
+        handleStartFailure(new Error(`Autentikasi WhatsApp gagal: ${message}`));
     });
 
     client.on('disconnected', () => {
@@ -72,13 +120,29 @@ function createClient() {
         isStarting = false;
     });
 
-    client.initialize();
+    client.initialize().catch(handleStartFailure);
 }
 
 app.post('/start', (req, res) => {
+    if (isConnected) return res.json({ status: true, message: 'already connected' });
     if (isStarting) return res.json({ status: true, message: 'already starting' });
+
+    // Resolve on every start so installing Chrome or fixing CHROME_PATH
+    // works without restarting this service.
+    const chrome = resolveChrome();
+    logChromeResolution(chrome);
+    if (!chrome.executablePath) {
+        lastError = CHROME_NOT_FOUND_MESSAGE;
+        return res.status(503).json({
+            status: false,
+            reason: 'chrome not found',
+            message: CHROME_NOT_FOUND_MESSAGE,
+        });
+    }
+
     isStarting = true;
-    createClient();
+    lastError = null;
+    createClient(chrome);
     res.json({ status: true, message: 'starting' });
 });
 
@@ -88,6 +152,7 @@ app.get('/status', (req, res) => {
         phone: phoneNumber,
         qr: qrCodeData,
         starting: isStarting,
+        error: lastError,
     });
 });
 
@@ -121,12 +186,14 @@ app.post('/disconnect', async (req, res) => {
     phoneNumber = null;
     qrCodeData = null;
     isStarting = false;
+    lastError = null;
     res.json({ status: true });
 });
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, HOST, () => {
     console.log(`WA service running on ${HOST}:${PORT}`);
+    logChromeResolution(resolveChrome());
     if (!SERVICE_TOKEN && IS_LOOPBACK) {
         console.log('WA_SERVICE_TOKEN not set: accepting local (loopback) requests only. Set WA_SERVICE_TOKEN here and in the POS .env to require a token.');
     }
