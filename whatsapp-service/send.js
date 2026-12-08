@@ -68,11 +68,18 @@ async function resolveChatId(client, target) {
  * Kirim pesan/media ke nomor tujuan setelah di-resolve.
  * Mengembalikan { ok: true } atau { ok: false, statusCode, reason,
  * message, detail } — message aman ditampilkan ke kasir, detail
- * adalah error asli untuk dicatat di log POS.
+ * adalah error asli untuk dicatat di log POS, diawali tahap yang
+ * gagal (resolve nomor / kirim teks / kirim media) supaya
+ * diagnosis berikutnya tidak menebak.
+ *
+ * Tidak ada retry otomatis: bila kirim sebenarnya berhasil di sisi
+ * WhatsApp tapi responsnya error, retry akan mengirim dobel.
  */
-async function sendToTarget(client, target, content, options) {
+async function sendToTarget(client, target, content, options, kind = 'teks') {
+    let stage = 'resolve nomor';
     try {
         const chatId = await resolveChatId(client, target);
+        stage = kind === 'media' ? 'kirim media' : 'kirim teks';
         await client.sendMessage(chatId, content, options);
         return { ok: true };
     } catch (error) {
@@ -86,6 +93,8 @@ async function sendToTarget(client, target, content, options) {
             };
         }
 
+        const original =
+            error && error.message ? error.message : String(error);
         return {
             ok: false,
             statusCode: 500,
@@ -93,7 +102,7 @@ async function sendToTarget(client, target, content, options) {
             message:
                 'Gagal mengirim pesan WhatsApp. Coba lagi; bila tetap gagal, ' +
                 'hubungkan ulang WhatsApp di Pengaturan > WhatsApp.',
-            detail: error && error.message ? error.message : String(error),
+            detail: `[tahap: ${stage}] ${original}`,
         };
     }
 }
