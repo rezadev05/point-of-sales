@@ -32,31 +32,53 @@ describe('Select', () => {
         );
     });
 
-    it('keeps the default chevron pointing down and rotates a right chevron down when open', () => {
-        const { rerender } = render(
+    it('keeps the chevron pointing down on the right without rotating when open', () => {
+        render(
             <Select aria-label="Gudang" defaultValue="1">
                 <option value="1">Gudang 1</option>
                 <option value="2">Gudang 2</option>
             </Select>,
         );
 
-        let select = screen.getByRole('combobox', { name: 'Gudang' });
-        expect(select.querySelector('[data-chevron-direction="down"]')).not.toBeNull();
-        expect(select.querySelector('[data-chevron-direction="right"]')).toBeNull();
-
-        rerender(
-            <Select aria-label="Gudang" defaultValue="1" chevronDirection="right">
-                <option value="1">Gudang 1</option>
-                <option value="2">Gudang 2</option>
-            </Select>,
-        );
-
-        select = screen.getByRole('combobox', { name: 'Gudang' });
-        const chevron = select.querySelector('[data-chevron-direction="right"]');
+        const select = screen.getByRole('combobox', { name: 'Gudang' });
+        const chevron = select.querySelector('.tabler-icon-chevron-down');
+        expect(chevron).not.toBeNull();
+        expect(select.querySelector('.tabler-icon-chevron-right')).toBeNull();
+        expect(select.lastElementChild).toBe(chevron);
         expect(chevron).not.toHaveClass('rotate-90');
 
         fireEvent.click(select);
-        expect(chevron).toHaveClass('rotate-90');
+        expect(chevron).not.toHaveClass('rotate-90');
+        expect(select.lastElementChild).toBe(chevron);
+    });
+
+    it('keeps the chevron on the right of the label without wrapping, even if usage passes a display class', () => {
+        render(
+            <Select
+                aria-label="Outlet"
+                defaultValue="1"
+                fullWidth={false}
+                className="block w-48 min-w-0 max-w-full sm:w-64"
+            >
+                <option value="1">DCC Kertahayu (DCC-KTH)</option>
+                <option value="2">Outlet Cabang</option>
+            </Select>,
+        );
+
+        const select = screen.getByRole('combobox', { name: 'Outlet' });
+        // Tombol harus tetap flex sebaris; kelas display dari pemakaian
+        // tidak boleh menimpanya hingga chevron turun ke bawah teks.
+        expect(select).toHaveClass('flex');
+        expect(select).toHaveClass('flex-nowrap');
+        expect(select).not.toHaveClass('block');
+
+        const label = select.querySelector('span');
+        expect(label).toHaveClass('min-w-0');
+        expect(label).toHaveClass('truncate');
+
+        const chevron = select.querySelector('.tabler-icon-chevron-down');
+        expect(chevron).toHaveClass('shrink-0');
+        expect(select.lastElementChild).toBe(chevron);
     });
 
     it('supports compact sizing without forcing full width', () => {
