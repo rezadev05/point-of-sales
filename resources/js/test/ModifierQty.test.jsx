@@ -2,6 +2,11 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ModifierModal from "../Components/POS/ModifierModal";
+import SplitBillModal from "../Components/DineIn/SplitBillModal";
+
+vi.mock("@inertiajs/react", () => ({
+    router: { post: vi.fn() },
+}));
 
 vi.mock("react-i18next", () => ({
     useTranslation: () => ({
@@ -80,5 +85,32 @@ describe("Qty modifier di ModifierModal", () => {
         expect(onConfirm).toHaveBeenCalledWith(
             expect.objectContaining({ modifiers: [{ id: 101, qty: 1 }] })
         );
+    });
+
+    it("total baris dine-in: harga satuan x qty + total modifier per baris", () => {
+        // Contoh Reza: Ayam 13.000 x2 + Saus BBQ 4.000 x2 = 34.000.
+        render(
+            <SplitBillModal
+                show
+                bill={{
+                    id: 1,
+                    sequence: 1,
+                    items: [
+                        {
+                            id: 5,
+                            qty: 2,
+                            price: 13000,
+                            modifier_total: 8000,
+                            voided_at: null,
+                            product: { title: "Ayam Crispy BBQ" },
+                        },
+                    ],
+                }}
+                onClose={vi.fn()}
+            />
+        );
+
+        expect(screen.getAllByText(/34\.000/).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/42\.000/)).toBeNull();
     });
 });

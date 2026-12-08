@@ -128,11 +128,13 @@ class DineMenuTest extends TestCase
 
         $order = DineOrder::with('items.modifiers')->sole();
         $this->assertSame('tanpa es', $order->notes);
-        // Harga item = harga produk 9000 + delta modifier 3000.
+        // Harga satuan produk 9000; total modifier per baris 3000.
         $this->assertSame(12000, $order->subtotal);
         $item = $order->items->sole();
         $this->assertSame('saus dipisah', $item->note);
-        $this->assertSame(12000, $item->price);
+        $this->assertSame(9000, $item->price);
+        $this->assertSame(3000, $item->modifier_total);
+        $this->assertSame(12000, $item->lineTotal());
         $this->assertSame('Saus Keju', $item->modifiers->sole()->name);
         $this->assertSame(3000, $item->modifiers->sole()->price_delta);
     }

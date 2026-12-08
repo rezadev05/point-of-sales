@@ -93,7 +93,12 @@ class DineStaffOrderService
             foreach ($carts as $cart) {
                 $product = $cart->product;
                 $line = $pricingByCart->get($cart->id);
-                $unitPrice = (int) ($line['effective_unit_price'] ?? round($cart->price / max(1, (int) $cart->qty)));
+                // Harga satuan produk saja; total modifier per baris
+                // disimpan terpisah (qty modifier tidak ikut skala).
+                $unitPrice = (int) ($line['effective_unit_price'] ?? $product->sell_price);
+                $modifierTotal = (int) ($line['modifier_total'] ?? $cart->modifiers->sum(
+                    fn ($modifier) => (int) $modifier->price_delta * max(1, (int) ($modifier->qty ?? 1))
+                ));
                 $unitCost = $product->is_composite
                     ? (int) round($product->components->sum(
                         fn ($component) => $component->buy_price * (float) $component->pivot->qty
@@ -107,6 +112,7 @@ class DineStaffOrderService
                     'conversion_factor' => $cart->conversion_factor ?? 1,
                     'qty' => (int) $cart->qty,
                     'price' => $unitPrice,
+                    'modifier_total' => $modifierTotal,
                     'unit_cost' => $unitCost,
                     'tax_type' => $product->tax_type ?? 'exclusive',
                     'tax_rate' => $product->tax_rate ?? 0,
@@ -127,7 +133,7 @@ class DineStaffOrderService
 
                 $this->consumeStock($order, $item, $product, $shift->warehouse_id, $userId);
 
-                $subtotal += $unitPrice * (int) $cart->qty;
+                $subtotal += $item->lineTotal();
                 $itemCount += (int) $cart->qty;
             }
 

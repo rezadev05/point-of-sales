@@ -51,7 +51,8 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
             return total + Number(option?.price_delta || 0) * modifierQtyFor(item, id);
         }, 0);
 
-        return (Number(product.sell_price) + delta) * Number(item.qty);
+        // Qty modifier total per baris, tidak ikut skala qty produk.
+        return Number(product.sell_price) * Number(item.qty) + delta;
     };
 
     const addLine = (productId, modifierIds = [], note = "", modifiers = null) => {
@@ -292,7 +293,7 @@ export default function DineMenu({ table, categories, products, selfOrderEnabled
                                             </p>
                                         )}
                                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                                            Rp{new Intl.NumberFormat("id-ID").format(priceForLine(item) / item.qty)} × {item.qty}
+                                            Rp{new Intl.NumberFormat("id-ID").format(products.find((p) => p.id === item.product_id)?.sell_price || 0)} × {item.qty} = {formatCurrency(priceForLine(item))}
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-2">

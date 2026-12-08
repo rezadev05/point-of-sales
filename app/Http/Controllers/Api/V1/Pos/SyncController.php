@@ -133,7 +133,7 @@ class SyncController extends Controller
                         'unit_id' => null,
                         'conversion_factor' => 1,
                         'qty' => $item['qty'],
-                        'price' => ($sellPrice + $modifierDelta) * $item['qty'],
+                        'price' => $sellPrice * $item['qty'] + $modifierDelta,
                         'note' => $item['note'] ?? null,
                     ]);
                 } else {
@@ -149,7 +149,7 @@ class SyncController extends Controller
                         'unit_id' => $unitId,
                         'conversion_factor' => $conversionFactor,
                         'qty' => $item['qty'],
-                        'price' => ($sellPrice + $modifierDelta) * $item['qty'],
+                        'price' => $sellPrice * $item['qty'] + $modifierDelta,
                         'note' => $item['note'] ?? null,
                     ]);
                 }

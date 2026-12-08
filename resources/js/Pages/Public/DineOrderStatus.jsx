@@ -98,7 +98,7 @@ export default function DineOrderStatus({ order, table, storeName }) {
                                         <span className="text-sm text-slate-700 dark:text-slate-200">{item.product?.title ?? "Produk"}</span>
                                     </div>
                                     <span className="text-sm text-slate-600 dark:text-slate-400">
-                                        {formatCurrency(item.price)}
+                                        {formatCurrency(Number(item.price) * Number(item.qty) + Number(item.modifier_total || 0))}
                                     </span>
                                 </div>
                             ))}

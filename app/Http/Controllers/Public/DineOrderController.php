@@ -73,14 +73,17 @@ class DineOrderController extends Controller
             }
 
             $preview = $previews->get($product->id);
-            $price = (int) ($preview['effective_unit_price'] ?? $product->sell_price) + $modifierDelta;
-            $subtotal += $price * $item['qty'];
+            // Harga satuan produk saja; qty modifier adalah jumlah
+            // total per baris, disimpan sebagai modifier_total.
+            $price = (int) ($preview['effective_unit_price'] ?? $product->sell_price);
+            $subtotal += $price * $item['qty'] + $modifierDelta;
             $orderItems[] = [
                 'product_id' => $item['product_id'],
                 'unit_id' => $unitId,
                 'conversion_factor' => $conversionFactor,
                 'qty' => $item['qty'],
                 'price' => $price,
+                'modifier_total' => $modifierDelta,
                 'note' => $item['note'] ?? null,
                 'modifiers' => $snapshot,
             ];

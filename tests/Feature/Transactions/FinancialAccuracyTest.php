@@ -332,11 +332,14 @@ class FinancialAccuracyTest extends TestCase
 
     public function test_retur_sebagian_membalik_porsi_profit_termasuk_modifier(): void
     {
-        // Qty produk 2: baris 32.000, modal 12.000, modifier 4.000,
-        // Diskon 2.000 -> profit baris 14.000. Retur 1 membalik 7.000.
-        $transaction = $this->checkoutExample(['qty' => 2, 'cartPrice' => 16000]);
+        // Qty produk 2, qty modifier total 2 per baris: baris
+        // 10.000x2 + 3.000x2 = 26.000, modal produk 12.000, modal
+        // modifier 2.000, Diskon 2.000 -> profit baris 10.000.
+        // Retur 1 membalik separuhnya: 5.000.
+        $transaction = $this->checkoutExample(['qty' => 2, 'cartPrice' => 26000]);
         $detail = $transaction->details()->first();
-        $this->assertSame(14000, (int) Profit::where('transaction_id', $transaction->id)->sum('total'));
+        $this->assertSame(26000, (int) $detail->price);
+        $this->assertSame(10000, (int) Profit::where('transaction_id', $transaction->id)->sum('total'));
 
         $salesReturn = SalesReturn::create([
             'code' => 'SR-AKU-001',
@@ -345,8 +348,8 @@ class FinancialAccuracyTest extends TestCase
             'cashier_id' => $this->cashier->id,
             'status' => 'draft',
             'return_type' => 'refund_cash',
-            'refund_amount' => 16000,
-            'total_return_amount' => 16000,
+            'refund_amount' => 13000,
+            'total_return_amount' => 13000,
         ]);
         $salesReturn->items()->create([
             'transaction_detail_id' => $detail->id,
@@ -354,21 +357,21 @@ class FinancialAccuracyTest extends TestCase
             'qty_sold' => 2,
             'qty_returned_before' => 0,
             'qty_return' => 1,
-            'unit_price' => 16000,
-            'subtotal' => 16000,
+            'unit_price' => 13000,
+            'subtotal' => 13000,
             'return_reason' => 'Barang rusak',
             'restock_to_inventory' => false,
         ]);
 
         app(CompleteSalesReturnAction::class)->execute($salesReturn, $this->cashier);
 
-        $this->assertSame(7000, (int) Profit::where('transaction_id', $transaction->id)->sum('total'));
+        $this->assertSame(5000, (int) Profit::where('transaction_id', $transaction->id)->sum('total'));
 
-        // Pendapatan: grand 32.000-2.000+5.000+1.000=36.000 dikurangi retur
-        // 16.000 = 20.000; ongkir/kolom tidak ikut berkurang.
+        // Pendapatan: grand 26.000-2.000+5.000+1.000=30.000 dikurangi retur
+        // 13.000 = 17.000; ongkir/kolom tidak ikut berkurang.
         $summary = app(SalesInsightsQuery::class)->summary($this->insightsFilters());
-        $this->assertSame(20000, (int) $summary['revenue_total']);
-        $this->assertSame(7000, (int) $summary['profit_total']);
+        $this->assertSame(17000, (int) $summary['revenue_total']);
+        $this->assertSame(5000, (int) $summary['profit_total']);
     }
 
     public function test_perintah_hitung_ulang_dry_run_tidak_menulis_dan_fix_menulis(): void

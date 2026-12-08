@@ -13,6 +13,7 @@ class DineOrderItem extends Model
     protected $attributes = [
         'unit_cost' => 0,
         'tax_rate' => 0,
+        'modifier_total' => 0,
     ];
 
     protected $fillable = [
@@ -23,6 +24,7 @@ class DineOrderItem extends Model
         'conversion_factor',
         'qty',
         'price',
+        'modifier_total',
         'unit_cost',
         'tax_type',
         'tax_rate',
@@ -37,11 +39,22 @@ class DineOrderItem extends Model
         return [
             'qty' => 'integer',
             'price' => 'integer',
+            'modifier_total' => 'integer',
             'unit_cost' => 'integer',
             'tax_rate' => 'decimal:2',
             'conversion_factor' => 'decimal:4',
             'voided_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Total baris: harga satuan produk x qty produk + total delta
+     * modifier. Qty modifier adalah jumlah total per baris, tidak
+     * ikut skala qty produk.
+     */
+    public function lineTotal(): int
+    {
+        return (int) $this->price * (int) $this->qty + (int) ($this->modifier_total ?? 0);
     }
 
     /**
