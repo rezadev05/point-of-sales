@@ -194,7 +194,8 @@ class DocumentController extends Controller
             + (($transaction->loyalty_discount_total ?? 0) > 0 ? 1 : 0)
             + $transaction->adjustments->count()
             + (($transaction->shipping_cost ?? 0) > 0 ? 1 : 0)
-            + (($transaction->tax_total ?? 0) > 0 ? 1 : 0);
+            + ((($transaction->tax_exclusive_total ?? $transaction->tax_total ?? 0) > 0) ? 1 : 0)
+            + ((($transaction->tax_inclusive_total ?? 0) > 0) ? 1 : 0);
         $lines += 1 + (($transaction->change ?? 0) > 0 ? 1 : 0); // Bayar/Kembali
         $footer = trim((string) ($receipt['footer_text'] ?? ''));
         $lines += $footer !== '' ? collect(explode("\n", $footer))->sum(fn ($l) => $wrap($l)) : 1;

@@ -39,9 +39,25 @@ class TaxService
         ];
     }
 
+    /**
+     * Porsi PPN yang sudah termasuk di dalam nilai baris inclusive.
+     * Profit baris inclusive dihitung dari nilai bersih
+     * (lineTotal - nilai ini), bukan harga termasuk pajak.
+     */
+    public function inclusiveTaxAmount(int $lineTotal, string $taxType = 'exclusive', float $taxRate = 0): int
+    {
+        if ($taxType !== 'inclusive' || $taxRate <= 0) {
+            return 0;
+        }
+
+        return $this->calculateLineItem($lineTotal, $taxType, $taxRate)['tax_amount'];
+    }
+
     public function calculateTransactionTax(array $items, float $defaultRate): array
     {
         $taxTotal = 0;
+        $exclusiveTotal = 0;
+        $inclusiveTotal = 0;
         $result = [];
         $rate = $defaultRate;
 
@@ -53,6 +69,11 @@ class TaxService
             $taxResult = $this->calculateLineItem($lineTotal, $itemTaxType, $itemTaxRate);
 
             $taxTotal += $taxResult['tax_amount'];
+            if ($itemTaxType === 'inclusive') {
+                $inclusiveTotal += $taxResult['tax_amount'];
+            } else {
+                $exclusiveTotal += $taxResult['tax_amount'];
+            }
             $result[] = [
                 ...$item,
                 ...$taxResult,
@@ -65,6 +86,8 @@ class TaxService
 
         return [
             'tax_total' => $taxTotal,
+            'tax_exclusive_total' => $exclusiveTotal,
+            'tax_inclusive_total' => $inclusiveTotal,
             'tax_rate' => $rate,
             'items' => $result,
         ];

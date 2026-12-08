@@ -341,12 +341,20 @@ export default function PrintInvoiceView({
                             </span>
                         </div>
                     )}
-                    {transaction.tax_total > 0 && (
+                    {Number(transaction.tax_exclusive_total ?? transaction.tax_total ?? 0) > 0 && (
                         <div className="flex justify-between text-slate-600 dark:text-slate-400">
                             <span>PPN {transaction.tax_rate ? Number(transaction.tax_rate).toFixed(0) : "11"}%</span>
                             <span>
                                 +{" "}
-                                {formatCurrency(transaction.tax_total)}
+                                {formatCurrency(transaction.tax_exclusive_total ?? transaction.tax_total)}
+                            </span>
+                        </div>
+                    )}
+                    {Number(transaction.tax_inclusive_total ?? 0) > 0 && (
+                        <div className="flex justify-between text-slate-600 dark:text-slate-400">
+                            <span>Termasuk PPN {transaction.tax_rate ? Number(transaction.tax_rate).toFixed(0) : "11"}%</span>
+                            <span>
+                                {formatCurrency(transaction.tax_inclusive_total)}
                             </span>
                         </div>
                     )}

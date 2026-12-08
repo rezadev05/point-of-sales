@@ -15,6 +15,7 @@ use App\Services\AuditLogService;
 use App\Services\ModifierService;
 use App\Services\OutletAccessService;
 use App\Services\StockMutationService;
+use App\Services\TaxService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
@@ -27,6 +28,7 @@ class ProductController extends Controller
         private readonly AuditLogService $auditLogService,
         private readonly OutletAccessService $outletAccessService,
         private readonly ModifierService $modifierService,
+        private readonly TaxService $taxService,
     ) {}
 
     /**
@@ -53,7 +55,7 @@ class ProductController extends Controller
      *
      * @return Response
      */
-    public function create()
+    public function create(Request $request)
     {
         // get categories
         $categories = Category::all();
@@ -65,6 +67,11 @@ class ProductController extends Controller
 
         // return inertia
         return Inertia::render('Dashboard/Products/Create', [
+            // Tarif PPN awal produk baru mengikuti Pengaturan Toko;
+            // tetap bisa diubah per produk di form sebelum simpan.
+            'defaultTaxRate' => $this->taxService->getDefaultRate(
+                $this->outletAccessService->activeOutlet($request)
+            ),
             'categories' => $categories,
             'products' => $products,
             'units' => Unit::orderBy('code')->get(['id', 'code', 'symbol']),
@@ -103,7 +110,7 @@ class ProductController extends Controller
             'min_stock' => $request->min_stock ?? 0,
             'max_stock' => $request->max_stock ?? 0,
             'tax_type' => $request->input('tax_type', 'exclusive'),
-            'tax_rate' => $request->input('tax_rate', 11.00),
+            'tax_rate' => $request->input('tax_rate', $this->taxService->getDefaultRate($this->outletAccessService->activeOutlet($request))),
             'is_composite' => $request->boolean('is_composite'),
             'track_stock' => $request->boolean('track_stock', true),
         ]);

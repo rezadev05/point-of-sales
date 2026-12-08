@@ -39,6 +39,7 @@ class RoleSeeder extends Seeder
         $this->createRoleWithPermissions('suppliers-access', '%suppliers%');
         $this->createRoleWithPermissions('reports-access', '%reports%');
         $this->createRoleWithPermissions('insights-payment-methods-access', 'insights-payment-methods-access');
+        $this->createRoleWithPermissions('insights-financial-breakdown-access', 'insights-financial-breakdown-access');
         $this->createRoleWithPermissions('profits-access', '%profits%');
         $this->createRoleWithPermissions('payment-settings-access', '%payment-settings%');
         $this->createRoleWithPermissions('payment-settings-update', 'payment-settings-update');

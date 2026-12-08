@@ -90,13 +90,17 @@ trait CompletedReturns
 
     /**
      * Rumus profit baris SQL, sama dengan ProfitCalculator:
-     * harga baris - alokasi seluruh potongan - modal produk
+     * harga baris - porsi PPN inclusive (snapshot detail; detail
+     * lama tanpa snapshot tidak dikurang di SQL, profit:recalculate
+     * yang memperbaikinya dari tarif produk saat ini)
+     * - alokasi seluruh potongan - modal produk
      * - modal modifier. Butuh join tx (transactionTotalsSubquery)
      * dan modc (modifierCostSubquery), alias td/t/p.
      */
     protected function lineProfitExpression(string $detail = 'td', string $product = 'p'): string
     {
         return "({$detail}.price"
+            ." - CASE WHEN {$detail}.tax_type = 'inclusive' THEN COALESCE({$detail}.tax_amount, 0) ELSE 0 END"
             ." - ROUND((tx.discount_profit_total * {$detail}.price * 1.0) / NULLIF(tx.subtotal_after_promo, 0))"
             ." - COALESCE({$detail}.unit_cost, {$product}.buy_price * COALESCE({$detail}.conversion_factor, 1)) * {$detail}.qty"
             .' - COALESCE(modc.modifier_cost_total, 0))';

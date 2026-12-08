@@ -319,8 +319,13 @@ function buildReceiptBytes(data, paperSize = "80mm") {
         leftRight(String(adjustment.field_name).slice(0, width - 14), `${sign}${money(adjustment.amount)}`);
     }
     if (Number(data.shipping_cost || 0) > 0) leftRight("Ongkir", money(data.shipping_cost));
-    if (Number(data.tax_total || 0) > 0) {
-        leftRight(data.tax_rate ? `Pajak (PPN ${Number(data.tax_rate).toFixed(0)}%)` : "PPN", `+${money(data.tax_total)}`);
+    const taxExclusive = Number(data.tax_exclusive_total ?? data.tax_total ?? 0);
+    const taxInclusive = Number(data.tax_inclusive_total ?? 0);
+    if (taxExclusive > 0) {
+        leftRight(data.tax_rate ? `Pajak (PPN ${Number(data.tax_rate).toFixed(0)}%)` : "PPN", `+${money(taxExclusive)}`);
+    }
+    if (taxInclusive > 0) {
+        leftRight(data.tax_rate ? `Termasuk PPN ${Number(data.tax_rate).toFixed(0)}%` : "Termasuk PPN", money(taxInclusive));
     }
     emphasize(true);
     leftRight("TOTAL", money(data.grand_total));

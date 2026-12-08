@@ -95,11 +95,15 @@ export default function Print({ transaction }) {
     const voucherDiscountTotal = Number(
         transaction?.customer_voucher_discount || 0
     );
+    const taxExclusiveTotal = Number(
+        transaction?.tax_exclusive_total ?? transaction?.tax_total ?? 0
+    );
+    const taxInclusiveTotal = Number(transaction?.tax_inclusive_total ?? 0);
     const baseSubtotal =
         (transaction?.grand_total || 0) +
         (transaction?.discount || 0) -
         (transaction?.shipping_cost || 0) -
-        (transaction?.tax_total || 0) +
+        taxExclusiveTotal +
         Number(transaction?.custom_reducing_total || 0) -
         Number(transaction?.custom_additive_total || 0) +
         promoDiscountTotal +
@@ -224,6 +228,8 @@ export default function Print({ transaction }) {
             discount_total: discountTotal,
             adjustments: transaction.adjustments ?? [],
             tax_total: Number(transaction.tax_total || 0),
+            tax_exclusive_total: taxExclusiveTotal,
+            tax_inclusive_total: taxInclusiveTotal,
             tax_rate: Number(transaction.tax_rate || 0) || undefined,
             shipping_cost: Number(transaction.shipping_cost || 0),
             grand_total: Number(transaction.grand_total || 0),
@@ -250,6 +256,8 @@ export default function Print({ transaction }) {
         transaction,
         items,
         baseSubtotal,
+        taxExclusiveTotal,
+        taxInclusiveTotal,
         promoDiscountTotal,
         loyaltyDiscountTotal,
         voucherDiscountTotal,

@@ -7,6 +7,13 @@ export function summarizePricing(preview, fallbackSubtotal = 0) {
         voucherDiscount: Number(summary.voucher_discount_total ?? 0),
         loyaltyDiscount: Number(summary.loyalty_discount_total ?? 0),
         taxTotal: Number(summary.tax_total ?? 0),
+        // Exclusive ditambah ke total; inclusive hanya keterangan
+        // (sudah termasuk harga produk). Preview lama tanpa rincian
+        // diperlakukan exclusive seperti sebelumnya.
+        taxExclusiveTotal: Number(
+            summary.tax_exclusive_total ?? summary.tax_total ?? 0
+        ),
+        taxInclusiveTotal: Number(summary.tax_inclusive_total ?? 0),
         subtotal: Number(summary.subtotal_after_promo ?? 0),
         payable: Number(summary.grand_total ?? 0),
     };

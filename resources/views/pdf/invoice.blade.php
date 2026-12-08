@@ -284,7 +284,9 @@
         $loyaltyDiscount = $transaction->loyalty_discount_total ?? 0;
         $shipping = $transaction->shipping_cost ?? 0;
         $grandTotal = $transaction->grand_total ?? 0;
-        $subtotal = $grandTotal + $discount - $shipping + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
+        $taxExclusive = $transaction->tax_exclusive_total ?? $transaction->tax_total ?? 0;
+        $taxInclusive = $transaction->tax_inclusive_total ?? 0;
+        $subtotal = $grandTotal + $discount - $shipping - $taxExclusive + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
     @endphp
 
     <table style="width:100%; margin-top:8px;">
@@ -341,11 +343,19 @@
                             + {{ number_format($shipping, 0, ',', '.') }}
                         </td>
                     </tr>
-                    @if (($transaction->tax_total ?? 0) > 0)
+                    @if ($taxExclusive > 0)
                         <tr>
                             <td style="color:#475569;">PPN {{ number_format($transaction->tax_rate ?? 11, 0) }}%</td>
                             <td class="right" style="font-weight:600;">
-                                + {{ number_format($transaction->tax_total, 0, ',', '.') }}
+                                + {{ number_format($taxExclusive, 0, ',', '.') }}
+                            </td>
+                        </tr>
+                    @endif
+                    @if ($taxInclusive > 0)
+                        <tr>
+                            <td style="color:#475569;">Termasuk PPN {{ number_format($transaction->tax_rate ?? 11, 0) }}%</td>
+                            <td class="right" style="font-weight:600;">
+                                {{ number_format($taxInclusive, 0, ',', '.') }}
                             </td>
                         </tr>
                     @endif

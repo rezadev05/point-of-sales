@@ -56,6 +56,9 @@ class AdvancedSalesInsightsController extends Controller
             'summary' => $this->salesInsightsQuery->summary($filters),
             'salesByHour' => $this->salesInsightsQuery->salesByHour($filters),
             'salesByDay' => $this->salesInsightsQuery->salesByDay($filters),
+            'financialBreakdown' => ($request->user()->isSuperAdmin() || $request->user()->can('insights-financial-breakdown-access'))
+                ? $this->salesInsightsQuery->financialBreakdown($filters)
+                : null,
             'topSellingProducts' => $this->salesInsightsQuery->topSellingProducts($filters),
             'lowPerformingProducts' => $this->salesInsightsQuery->lowPerformingProducts($filters),
             'marginByProduct' => $this->salesInsightsQuery->marginByProduct($filters),

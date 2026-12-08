@@ -70,6 +70,8 @@ class CartController extends Controller
                 'shipping_cost' => (float) $request->integer('shipping_cost', 0),
                 'tax_rate' => (float) data_get($checkout, 'summary.tax_rate', 0),
                 'tax_total' => (float) data_get($checkout, 'summary.tax_total', 0),
+                'tax_exclusive_total' => (float) data_get($checkout, 'summary.tax_exclusive_total', 0),
+                'tax_inclusive_total' => (float) data_get($checkout, 'summary.tax_inclusive_total', 0),
                 'grand_total' => (float) data_get($checkout, 'summary.grand_total', 0),
                 'points_earned' => (int) data_get($checkout, 'summary.points_earned', 0),
                 'available_points' => (int) data_get($checkout, 'customer.available_points', 0),

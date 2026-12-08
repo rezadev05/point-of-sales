@@ -53,6 +53,117 @@ class SalesInsightsQuery
         ];
     }
 
+    /**
+     * Rincian keuangan seluruh komponen transaksi pada filter yang
+     * sama dengan Insights lain. Rekonsiliasi:
+     * subtotal_after_promo - diskon manual - voucher - poin
+     * - kolom pengurang + ongkir + PPN exclusive + kolom penambah
+     * = grand_total. PPN inclusive hanya keterangan (sudah termasuk
+     * subtotal produk), tidak ikut penjumlahan. Pendapatan bersih
+     * memakai definisi snapshot flag yang sama dengan summary(),
+     * profit dari tabel profits transaksi terfilter.
+     */
+    public function financialBreakdown(array $filters): array
+    {
+        $transactionQuery = $this->applyTransactionFilters(Transaction::query(), $filters);
+        $transactionIds = (clone $transactionQuery)->pluck('id');
+
+        $empty = [
+            'transactions_count' => 0,
+            'product_subtotal' => 0,
+            'promo_discount_total' => 0,
+            'subtotal_after_promo' => 0,
+            'manual_discount_total' => 0,
+            'voucher_discount_total' => 0,
+            'loyalty_discount_total' => 0,
+            'custom_reducing' => [],
+            'custom_reducing_total' => 0,
+            'shipping_cost' => 0,
+            'tax_exclusive_total' => 0,
+            'tax_inclusive_total' => 0,
+            'tax_total' => 0,
+            'custom_additive' => [],
+            'custom_additive_total' => 0,
+            'grand_total' => 0,
+            'completed_returns_total' => 0,
+            'net_revenue_total' => 0,
+            'profit_total' => 0,
+        ];
+
+        if ($transactionIds->isEmpty()) {
+            return $empty;
+        }
+
+        $totals = (clone $transactionQuery)
+            ->leftJoinSub($this->completedReturnsByTransaction(), 'ret', fn ($join) => $join->on('ret.transaction_id', '=', 'transactions.id'))
+            ->leftJoinSub($this->revenueAdjustmentSubquery(), 'adj', fn ($join) => $join->on('adj.transaction_id', '=', 'transactions.id'))
+            ->selectRaw('
+                COUNT(*) as transactions_count,
+                COALESCE(SUM(discount), 0) as manual_discount_total,
+                COALESCE(SUM(customer_voucher_discount), 0) as voucher_discount_total,
+                COALESCE(SUM(loyalty_discount_total), 0) as loyalty_discount_total,
+                COALESCE(SUM(custom_reducing_total), 0) as custom_reducing_total,
+                COALESCE(SUM(custom_additive_total), 0) as custom_additive_total,
+                COALESCE(SUM(shipping_cost), 0) as shipping_cost,
+                COALESCE(SUM(tax_total), 0) as tax_total,
+                COALESCE(SUM(COALESCE(tax_exclusive_total, tax_total)), 0) as tax_exclusive_total,
+                COALESCE(SUM(COALESCE(tax_inclusive_total, 0)), 0) as tax_inclusive_total,
+                COALESCE(SUM(grand_total), 0) as grand_total,
+                COALESCE(SUM(ret.returned_total), 0) as completed_returns_total,
+                COALESCE(SUM('.$this->revenueExpression().'), 0) - COALESCE(SUM(ret.returned_total), 0) as net_revenue_total
+            ')
+            ->first();
+
+        $details = DB::table('transaction_details')
+            ->whereIn('transaction_id', $transactionIds)
+            ->selectRaw('COALESCE(SUM(price), 0) as subtotal_after_promo, COALESCE(SUM(discount_total), 0) as promo_discount_total')
+            ->first();
+
+        $adjustments = DB::table('transaction_adjustments')
+            ->whereIn('transaction_id', $transactionIds)
+            ->selectRaw('field_type, field_name, COALESCE(SUM(amount), 0) as amount')
+            ->groupBy('field_type', 'field_name')
+            ->orderBy('field_type')
+            ->orderBy('field_name')
+            ->get();
+
+        $mapAdjustments = fn (string $type) => $adjustments
+            ->where('field_type', $type)
+            ->map(fn ($row) => [
+                'name' => $row->field_name,
+                'amount' => (int) $row->amount,
+            ])
+            ->values()
+            ->all();
+
+        $subtotalAfterPromo = (int) ($details->subtotal_after_promo ?? 0);
+        $promoDiscount = (int) ($details->promo_discount_total ?? 0);
+
+        return [
+            'transactions_count' => (int) ($totals->transactions_count ?? 0),
+            'product_subtotal' => $subtotalAfterPromo + $promoDiscount,
+            'promo_discount_total' => $promoDiscount,
+            'subtotal_after_promo' => $subtotalAfterPromo,
+            'manual_discount_total' => (int) ($totals->manual_discount_total ?? 0),
+            'voucher_discount_total' => (int) ($totals->voucher_discount_total ?? 0),
+            'loyalty_discount_total' => (int) ($totals->loyalty_discount_total ?? 0),
+            'custom_reducing' => $mapAdjustments('subtract'),
+            'custom_reducing_total' => (int) ($totals->custom_reducing_total ?? 0),
+            'shipping_cost' => (int) ($totals->shipping_cost ?? 0),
+            'tax_exclusive_total' => (int) ($totals->tax_exclusive_total ?? 0),
+            'tax_inclusive_total' => (int) ($totals->tax_inclusive_total ?? 0),
+            'tax_total' => (int) ($totals->tax_total ?? 0),
+            'custom_additive' => $mapAdjustments('add'),
+            'custom_additive_total' => (int) ($totals->custom_additive_total ?? 0),
+            'grand_total' => (int) ($totals->grand_total ?? 0),
+            'completed_returns_total' => (int) round($totals->completed_returns_total ?? 0),
+            'net_revenue_total' => (int) round($totals->net_revenue_total ?? 0),
+            'profit_total' => (int) DB::table('profits')
+                ->whereIn('transaction_id', $transactionIds)
+                ->sum('total'),
+        ];
+    }
+
     public function topSellingProducts(array $filters): array
     {
         return $this->detailMetricsQuery($filters)

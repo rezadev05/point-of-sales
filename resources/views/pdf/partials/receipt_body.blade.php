@@ -18,11 +18,12 @@
     $promoDiscount = $transaction->details->sum('discount_total');
     $voucherDiscount = $transaction->customer_voucher_discount ?? 0;
     $loyaltyDiscount = $transaction->loyalty_discount_total ?? 0;
-    $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - ($transaction->tax_total ?? 0) + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
+    $taxExclusive = $transaction->tax_exclusive_total ?? $transaction->tax_total ?? 0;
+    $taxInclusive = $transaction->tax_inclusive_total ?? 0;
+    $subtotal = ($transaction->grand_total ?? 0) + ($transaction->discount ?? 0) - ($transaction->shipping_cost ?? 0) - $taxExclusive + ($transaction->custom_reducing_total ?? 0) - ($transaction->custom_additive_total ?? 0) + $promoDiscount + $voucherDiscount + $loyaltyDiscount;
     $discount = $transaction->discount ?? 0;
     $total = $transaction->grand_total ?? 0;
     $shipping = $transaction->shipping_cost ?? 0;
-    $taxTotal = $transaction->tax_total ?? 0;
     $taxRate = $transaction->tax_rate ?? 0;
     $cash = $transaction->cash ?? 0;
     $change = $transaction->change ?? 0;
@@ -154,8 +155,11 @@
         @if($shipping > 0)
             <tr><td>Ongkir</td><td class="r">{{ $formatPrice($shipping) }}</td></tr>
         @endif
-        @if($taxTotal > 0)
-            <tr><td>Pajak (PPN {{ number_format($taxRate, 0) }}%)</td><td class="r">+{{ $formatPrice($taxTotal) }}</td></tr>
+        @if($taxExclusive > 0)
+            <tr><td>Pajak (PPN {{ number_format($taxRate, 0) }}%)</td><td class="r">+{{ $formatPrice($taxExclusive) }}</td></tr>
+        @endif
+        @if($taxInclusive > 0)
+            <tr><td>Termasuk PPN {{ number_format($taxRate, 0) }}%</td><td class="r">{{ $formatPrice($taxInclusive) }}</td></tr>
         @endif
         <tr class="total-row"><td>TOTAL</td><td class="r">{{ $formatPrice($total) }}</td></tr>
     </table>

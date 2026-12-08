@@ -363,3 +363,28 @@ describe('error printer USB', () => {
         expect(device._endpoint).toBe(1);
     });
 });
+
+describe('buildReceiptBytes PPN inclusive', () => {
+    it('inclusive tampil Termasuk PPN tanpa tanda tambah, exclusive dengan tanda tambah', () => {
+        const text = decode(
+            buildReceiptBytes(
+                {
+                    ...baseData,
+                    subtotal: 21100,
+                    tax_rate: 11,
+                    tax_total: 2200,
+                    tax_exclusive_total: 1100,
+                    tax_inclusive_total: 1100,
+                    grand_total: 22200,
+                    qr_string: null,
+                },
+                '80mm',
+            ),
+        );
+
+        expect(text).toContain('Pajak (PPN 11%)');
+        expect(text).toContain('+Rp1.100');
+        expect(text).toContain('Termasuk PPN 11%');
+        expect(text).not.toContain('+Rp2.200');
+    });
+});

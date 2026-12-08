@@ -72,6 +72,8 @@ export default function usePosPricing({
         voucherDiscount,
         loyaltyDiscount,
         taxTotal,
+        taxExclusiveTotal,
+        taxInclusiveTotal,
         payable,
     } = useMemo(
         () => summarizePricing(activePricingPreview, cartsTotal),
@@ -97,6 +99,8 @@ export default function usePosPricing({
                     custom_additive_total: 0,
                     shipping_cost: 0,
                     tax_total: 0,
+                    tax_exclusive_total: 0,
+                    tax_inclusive_total: 0,
                     grand_total: 0,
                 },
             });
@@ -185,6 +189,8 @@ export default function usePosPricing({
         voucherDiscount,
         loyaltyDiscount,
         taxTotal,
+        taxExclusiveTotal,
+        taxInclusiveTotal,
         payable,
         transactionFields,
         fieldInputs,

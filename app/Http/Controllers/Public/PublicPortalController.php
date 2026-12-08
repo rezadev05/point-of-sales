@@ -37,6 +37,8 @@ class PublicPortalController extends Controller
                 'discount' => (int) $transaction->discount,
                 'shipping_cost' => (int) $transaction->shipping_cost,
                 'tax_total' => (int) $transaction->tax_total,
+                'tax_exclusive_total' => (int) ($transaction->tax_exclusive_total ?? $transaction->tax_total),
+                'tax_inclusive_total' => (int) ($transaction->tax_inclusive_total ?? 0),
                 'cash' => (int) $transaction->cash,
                 'change' => (int) $transaction->change,
                 'customer_name' => $transaction->customer?->name ?? 'Umum',

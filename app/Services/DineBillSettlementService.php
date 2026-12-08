@@ -142,6 +142,8 @@ class DineBillSettlementService
                 'note' => $context->note,
                 'tax_rate' => $tax['rate'],
                 'tax_total' => $tax['total'],
+                'tax_exclusive_total' => $tax['exclusive_total'],
+                'tax_inclusive_total' => $tax['inclusive_total'],
             ]);
 
             if ($context->useTenders) {
@@ -212,6 +214,8 @@ class DineBillSettlementService
                 'subtotal' => $subtotal,
                 'discount_total' => $discountTotal + $customReducingTotal,
                 'tax_total' => $tax['total'],
+                'tax_exclusive_total' => $tax['exclusive_total'],
+                'tax_inclusive_total' => $tax['inclusive_total'],
                 'grand_total' => $grandTotal,
             ]);
 
@@ -293,6 +297,7 @@ class DineBillSettlementService
     {
         $total = 0;
         $exclusiveTotal = 0;
+        $inclusiveTotal = 0;
         $rate = 0.0;
 
         foreach ($items as $item) {
@@ -303,7 +308,9 @@ class DineBillSettlementService
 
             $total += $result['tax_amount'];
 
-            if ($type !== 'inclusive') {
+            if ($type === 'inclusive') {
+                $inclusiveTotal += $result['tax_amount'];
+            } else {
                 $exclusiveTotal += $result['tax_amount'];
             }
 
@@ -315,6 +322,7 @@ class DineBillSettlementService
         return [
             'total' => $total,
             'exclusive_total' => $exclusiveTotal,
+            'inclusive_total' => $inclusiveTotal,
             'rate' => $rate > 0 ? $rate : null,
         ];
     }
@@ -331,6 +339,12 @@ class DineBillSettlementService
             // Modal modifier total per baris, tidak dikali qty produk.
             'modifier_cost' => $item->modifiers->sum(
                 fn ($modifier) => (int) ($modifier->cost_delta ?? 0) * max(1, (int) ($modifier->qty ?? 1))
+            ),
+            // Profit inclusive dari nilai bersih tanpa PPN.
+            'inclusive_tax' => $this->taxService->inclusiveTaxAmount(
+                $item->lineTotal(),
+                $item->tax_type ?? 'exclusive',
+                (float) ($item->tax_rate ?? 0)
             ),
         ])->values()->all();
         $lineProfits = $this->profitCalculator->lineProfits(
@@ -353,6 +367,13 @@ class DineBillSettlementService
                 'discount_total' => 0,
                 'note' => $item->note,
                 'unit_cost' => (int) $item->unit_cost,
+                'tax_type' => $item->tax_type ?? 'exclusive',
+                'tax_rate' => (float) ($item->tax_rate ?? 0),
+                'tax_amount' => $this->taxService->calculateLineItem(
+                    $lineTotal,
+                    $item->tax_type ?? 'exclusive',
+                    (float) ($item->tax_rate ?? 0)
+                )['tax_amount'],
             ]);
 
             $detail->modifiers()->createMany(

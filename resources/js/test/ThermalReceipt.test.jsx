@@ -321,3 +321,79 @@ describe('ThermalReceipt Tipe pesanan', () => {
         expect(screen.queryByText('Tipe:')).not.toBeInTheDocument();
     });
 });
+
+describe('ThermalReceipt PPN inclusive', () => {
+    it('inclusive tampil sebagai keterangan Termasuk PPN, subtotal tidak dikurang pajak inclusive', () => {
+        const { container } = render(
+            <ThermalReceipt
+                transaction={{
+                    ...transaction,
+                    grand_total: 11100,
+                    cash: 11100,
+                    tax_rate: 11,
+                    tax_total: 1100,
+                    tax_exclusive_total: 0,
+                    tax_inclusive_total: 1100,
+                    details: [
+                        {
+                            id: 1,
+                            qty: 1,
+                            price: 11100,
+                            unit_price: 11100,
+                            base_unit_price: 11100,
+                            discount_total: 0,
+                            product: { title: 'Ayam PPN' },
+                        },
+                    ],
+                }}
+                receiptSettings={{ footerText: 'Terima kasih' }}
+            />,
+        );
+
+        expect(container.textContent).toContain('Termasuk PPN 11%');
+        expect(container.textContent).toContain('Subtotal');
+        // Subtotal = harga produk 11.100 (bukan 10.000), total sama.
+        expect(container.textContent.match(/11\.100/g)?.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('campuran exclusive dan inclusive tampil keduanya', () => {
+        const { container } = render(
+            <ThermalReceipt
+                transaction={{
+                    ...transaction,
+                    grand_total: 22200,
+                    cash: 22200,
+                    tax_rate: 11,
+                    tax_total: 2200,
+                    tax_exclusive_total: 1100,
+                    tax_inclusive_total: 1100,
+                    details: [
+                        {
+                            id: 1,
+                            qty: 1,
+                            price: 11100,
+                            unit_price: 11100,
+                            base_unit_price: 11100,
+                            discount_total: 0,
+                            product: { title: 'Ayam Inclusive' },
+                        },
+                        {
+                            id: 2,
+                            qty: 1,
+                            price: 10000,
+                            unit_price: 10000,
+                            base_unit_price: 10000,
+                            discount_total: 0,
+                            product: { title: 'Ayam Exclusive' },
+                        },
+                    ],
+                }}
+                receiptSettings={{ footerText: 'Terima kasih' }}
+            />,
+        );
+
+        expect(container.textContent).toContain('PPN 11%');
+        expect(container.textContent).toContain('Termasuk PPN 11%');
+        expect(container.textContent).toContain('22.200');
+    });
+});

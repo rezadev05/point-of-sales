@@ -95,11 +95,19 @@ export default function PosSummary({
                         </span>
                     </div>
                 )}
-                {pricing.taxTotal > 0 && (
+                {Number(pricing.taxExclusiveTotal ?? pricing.taxTotal ?? 0) > 0 && (
                     <div className="flex justify-between items-center mb-2 text-sm">
                         <span className="text-slate-500">PPN</span>
                         <span className="font-medium">
-                            +{formatCurrency(pricing.taxTotal)}
+                            +{formatCurrency(pricing.taxExclusiveTotal ?? pricing.taxTotal)}
+                        </span>
+                    </div>
+                )}
+                {Number(pricing.taxInclusiveTotal ?? 0) > 0 && (
+                    <div className="flex justify-between items-center mb-2 text-sm">
+                        <span className="text-slate-500">Termasuk PPN</span>
+                        <span className="font-medium">
+                            {formatCurrency(pricing.taxInclusiveTotal)}
                         </span>
                     </div>
                 )}

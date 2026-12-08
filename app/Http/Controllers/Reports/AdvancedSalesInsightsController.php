@@ -63,6 +63,12 @@ class AdvancedSalesInsightsController extends Controller
             'paymentMethodSummary' => ($request->user()->isSuperAdmin() || $request->user()->can('insights-payment-methods-access'))
                 ? $this->paymentMethodSummaryQuery->handle($warehouseIds, $filters['include_legacy'], $filters)
                 : null,
+            // Rincian keuangan seluruh komponen (ongkir, kolom
+            // kustom, pajak, diskon, dst) mengikuti filter yang
+            // sama; hanya pemegang permission-nya.
+            'financialBreakdown' => ($request->user()->isSuperAdmin() || $request->user()->can('insights-financial-breakdown-access'))
+                ? $this->salesInsightsQuery->financialBreakdown($filters)
+                : null,
             'topSellingProducts' => $this->salesInsightsQuery->topSellingProducts($filters),
             'lowPerformingProducts' => $this->salesInsightsQuery->lowPerformingProducts($filters),
             'marginByProduct' => $this->salesInsightsQuery->marginByProduct($filters),
