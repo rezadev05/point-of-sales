@@ -105,3 +105,29 @@ export function formatTime(value, options = {}) {
         )
     ).format(date);
 }
+
+// Partial release dates ("2026", "2026-08", "2026-11-29") in id/en, used by
+// the public roadmap. Kept verbatim from its former local implementation so
+// the rendered text does not change.
+export function formatPartialDate(value, lang) {
+    const locale = lang === "en" ? "en-US" : "id-ID";
+    if (/^\d{4}$/.test(value)) return value;
+    const [year, month, day] = value.split("-").map(Number);
+    const options = day
+        ? { day: "numeric", month: "short", year: "numeric" }
+        : { month: "short", year: "numeric" };
+    return new Intl.DateTimeFormat(locale, options).format(
+        new Date(year, month - 1, day || 1)
+    );
+}
+
+export function formatLongDate(value, lang) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatPartialDate(value, lang);
+    const locale = lang === "en" ? "en-US" : "id-ID";
+    const [year, month, day] = value.split("-").map(Number);
+    return new Intl.DateTimeFormat(locale, {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+    }).format(new Date(year, month - 1, day));
+}

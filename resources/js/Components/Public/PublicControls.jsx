@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { Menu, Transition } from "@headlessui/react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconLanguage, IconMoon, IconSun } from "@tabler/icons-react";
+import Button, { IconButton } from "@/Components/UI/Button";
 import { useTheme } from "@/Context/ThemeSwitcherContext";
 
 const LANGUAGES = [
@@ -32,10 +33,11 @@ export function ThemeToggle() {
     const label = darkMode ? t("nav.themeToLight") : t("nav.themeToDark");
 
     return (
-        <button
+        <IconButton
             type="button"
+            variant="ghost"
             onClick={themeSwitcher}
-            aria-label={label}
+            label={label}
             title={label}
             className={BUTTON_CLASS}
         >
@@ -44,7 +46,7 @@ export function ThemeToggle() {
             ) : (
                 <IconMoon size={20} strokeWidth={1.5} />
             )}
-        </button>
+        </IconButton>
     );
 }
 
@@ -80,22 +82,24 @@ export function LanguageMenu() {
                     {LANGUAGES.map((lang) => (
                         <Menu.Item key={lang.code} as={Fragment}>
                             {({ active }) => (
-                                <button
+                                <Button
                                     type="button"
+                                    variant="ghost"
+                                    fullWidth
                                     onClick={() => applyLanguage(i18n, lang.code)}
-                                    className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-sm rounded-lg transition-colors ${
+                                    className={`!h-auto justify-between gap-3 px-3 py-2 text-sm font-normal rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-slate-700 ${
                                         active ? "bg-slate-100 dark:bg-slate-700" : ""
                                     } ${
                                         current.code === lang.code
-                                            ? "text-primary-600 dark:text-primary-400 font-semibold"
-                                            : "text-slate-700 dark:text-slate-200"
+                                            ? "text-primary-600 dark:text-primary-400 font-semibold hover:text-primary-600 dark:hover:text-primary-400"
+                                            : "text-slate-700 dark:text-slate-200 hover:text-slate-700 dark:hover:text-slate-200"
                                     }`}
                                 >
                                     <span>{lang.label}</span>
                                     {current.code === lang.code && (
                                         <IconCheck size={14} strokeWidth={2} />
                                     )}
-                                </button>
+                                </Button>
                             )}
                         </Menu.Item>
                     ))}
