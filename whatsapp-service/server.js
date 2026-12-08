@@ -4,11 +4,12 @@ require('./env').loadServiceEnv();
 
 const express = require('express');
 const crypto = require('crypto');
-const { Client, LocalAuth } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const QRCode = require('qrcode');
 const { resolveChrome, CHROME_NOT_FOUND_MESSAGE } = require('./chrome');
 const app = express();
-app.use(express.json());
+// Gambar struk PNG base64 bisa >100kb (default express.json).
+app.use(express.json({ limit: '5mb' }));
 
 const SERVICE_TOKEN = process.env.WA_SERVICE_TOKEN || '';
 const HOST = process.env.HOST || '127.0.0.1';
@@ -160,6 +161,11 @@ app.get('/status', (req, res) => {
     });
 });
 
+function chatIdFor(target) {
+    const formatted = target.startsWith('0') ? '62' + target.slice(1) : target;
+    return formatted.includes('@c.us') ? formatted : `${formatted}@c.us`;
+}
+
 app.post('/send', async (req, res) => {
     if (!isConnected) return res.status(400).json({ status: false, reason: 'not connected' });
 
@@ -167,9 +173,32 @@ app.post('/send', async (req, res) => {
     if (!target || !message) return res.status(400).json({ status: false, reason: 'target and message required' });
 
     try {
-        const formatted = target.startsWith('0') ? '62' + target.slice(1) : target;
-        const chatId = formatted.includes('@c.us') ? formatted : `${formatted}@c.us`;
-        await client.sendMessage(chatId, message);
+        await client.sendMessage(chatIdFor(target), message);
+        res.json({ status: true });
+    } catch (e) {
+        res.status(500).json({ status: false, reason: e.message });
+    }
+});
+
+// Kirim gambar (struk PNG) sebagai media WhatsApp. Payload dari POS:
+// { target, media_base64, mimetype, filename, caption }.
+app.post('/send-media', async (req, res) => {
+    if (!isConnected) return res.status(400).json({ status: false, reason: 'not connected' });
+
+    const { target, media_base64, mimetype, filename, caption } = req.body || {};
+    if (!target || !media_base64) {
+        return res.status(400).json({ status: false, reason: 'target and media_base64 required' });
+    }
+
+    try {
+        const media = new MessageMedia(
+            mimetype || 'image/png',
+            media_base64,
+            filename || 'struk.png'
+        );
+        await client.sendMessage(chatIdFor(target), media, {
+            caption: caption || undefined,
+        });
         res.json({ status: true });
     } catch (e) {
         res.status(500).json({ status: false, reason: e.message });

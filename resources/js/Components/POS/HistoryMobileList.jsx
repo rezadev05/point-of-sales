@@ -143,11 +143,10 @@ export default function HistoryMobileList({
                             Detail
                         </Link>
                         <a
-                            href={route(
-                                "transactions.public",
-                                transaction.invoice,
-                                { token: transaction.access_token }
-                            )}
+                            href={route("transactions.public", {
+                                invoice: transaction.invoice,
+                                token: transaction.access_token,
+                            })}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"

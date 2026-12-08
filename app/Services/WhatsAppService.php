@@ -165,6 +165,38 @@ class WhatsAppService
         return $this->sendDetailed($target, $message, $outlet)['status'];
     }
 
+    /**
+     * Kirim gambar (PNG base64) lewat endpoint media whatsapp-service.
+     * Pola token/pesan gagal sama seperti sendDetailed.
+     */
+    public function sendMediaDetailed(
+        string $target,
+        string $base64,
+        string $filename,
+        ?string $caption = null,
+        ?Outlet $outlet = null,
+    ): array {
+        try {
+            $res = $this->request($outlet)->timeout(30)->post($this->serviceUrl($outlet).'/send-media', [
+                'target' => $target,
+                'media_base64' => $base64,
+                'mimetype' => 'image/png',
+                'filename' => $filename,
+                'caption' => $caption,
+            ]);
+
+            if ($res->successful() && ($res->json()['status'] ?? false)) {
+                return ['status' => true, 'message' => 'Gambar terkirim.'];
+            }
+
+            return ['status' => false, 'message' => $this->failureMessage($res, $outlet)];
+        } catch (ConnectionException) {
+            return ['status' => false, 'message' => $this->failureMessage(null, $outlet)];
+        } catch (\Exception $e) {
+            return ['status' => false, 'message' => 'Gagal mengirim gambar WhatsApp: '.$e->getMessage()];
+        }
+    }
+
     public function disconnectDetailed(?Outlet $outlet = null): array
     {
         try {

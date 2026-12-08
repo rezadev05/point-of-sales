@@ -139,7 +139,7 @@ class WhatsappReceiptTest extends TestCase
     {
         Setting::set('wa_enabled', '1');
         Setting::set('wa_auto_receipt', '1');
-        Http::fake(['*/send' => Http::response(['status' => true])]);
+        Http::fake(['*/send-media' => Http::response(['status' => true])]);
         Queue::fake();
 
         $transaction = $this->checkout();
@@ -162,17 +162,16 @@ class WhatsappReceiptTest extends TestCase
         $this->assertNotEmpty($log->response);
 
         Http::assertSent(function ($request) {
-            $message = $request['message'];
-            foreach (explode("\n", trim($message, "`\n")) as $line) {
-                if (mb_strlen($line) > 32) {
-                    return false;
-                }
-            }
+            $png = base64_decode((string) $request['media_base64'], true);
+            $size = $png ? getimagesizefromstring($png) : false;
 
-            return $request['target'] === '6281234567890'
-                && str_contains($message, 'TOTAL')
-                && str_contains($message, '26.000')
-                && str_contains($message, 'Bayar (TUNAI)');
+            return str_ends_with($request->url(), '/send-media')
+                && $request['target'] === '6281234567890'
+                && $request['mimetype'] === 'image/png'
+                && $png !== false
+                && str_starts_with($png, "\x89PNG")
+                && $size !== false
+                && $size[0] === 384;
         });
     }
 
@@ -194,7 +193,7 @@ class WhatsappReceiptTest extends TestCase
     {
         Setting::set('wa_enabled', '1');
         Setting::set('wa_auto_receipt', '1');
-        Http::fake(['*/send' => Http::response(
+        Http::fake(['*/send-media' => Http::response(
             ['status' => false, 'reason' => 'not connected'],
             400
         )]);
@@ -234,7 +233,7 @@ class WhatsappReceiptTest extends TestCase
         Setting::set('wa_enabled', '1');
         $transaction = $this->checkout();
 
-        Http::fakeSequence('*/send')
+        Http::fakeSequence('*/send-media')
             ->push(['status' => true])
             ->push(['status' => false, 'reason' => 'not connected'], 400);
 
@@ -276,6 +275,107 @@ class WhatsappReceiptTest extends TestCase
         }
         $this->assertStringContainsString('Ekstra Saus BBQ x2', $message);
         $this->assertStringContainsString('TOTAL', $message);
+    }
+
+    public function test_receipt_image_logo_qris_barcode_follow_settings(): void
+    {
+        $transaction = $this->checkout();
+        $service = app(WhatsappReceiptService::class);
+        $height = fn (string $png) => getimagesizefromstring($png)[1];
+
+        // Tanpa QRIS, barcode aktif (default): PNG valid lebar 384.
+        $cashPng = $service->receiptImagePng($transaction->fresh());
+        $this->assertStringStartsWith("\x89PNG", $cashPng);
+        $this->assertSame(384, getimagesizefromstring($cashPng)[0]);
+        $cashHeight = $height($cashPng);
+
+        // Barcode dimatikan: gambar lebih pendek.
+        Setting::set('receipt_show_barcode', '0');
+        $noBarcodeHeight = $height($service->receiptImagePng($transaction->fresh()));
+        $this->assertLessThan($cashHeight, $noBarcodeHeight);
+        Setting::set('receipt_show_barcode', '1');
+
+        // Pembayaran QRIS: QR asli digambar, gambar jauh lebih tinggi.
+        $transaction->update([
+            'payment_method' => 'qris',
+            'qr_string' => '00020101021226670018ID.CO.QRIS.WWW01189360091530212345670215012345678901230303UMI51440014ID.CO.QRIS.WWW0215ID12345678901230303UMI5204541453033605406260005802ID5912D CELUP TEST6007CIAMIS61054638262070703A016304ABCD',
+        ]);
+        $qrisHeight = $height($service->receiptImagePng($transaction->fresh()));
+        $this->assertGreaterThan($cashHeight + 150, $qrisHeight);
+        $transaction->update(['payment_method' => 'cash', 'qr_string' => null]);
+
+        // Logo aktif + file ada: header logo menambah tinggi.
+        $logoPath = storage_path('app/public/store-test-logo.png');
+        @mkdir(dirname($logoPath), 0755, true);
+        $logo = imagecreatetruecolor(200, 100);
+        imagefill($logo, 0, 0, imagecolorallocate($logo, 200, 0, 0));
+        imagepng($logo, $logoPath);
+        imagedestroy($logo);
+        try {
+            Setting::set('store_logo', 'store-test-logo.png');
+            Setting::set('receipt_show_logo', '1');
+            $withLogoHeight = $height($service->receiptImagePng($transaction->fresh()));
+            $this->assertGreaterThan($cashHeight, $withLogoHeight);
+
+            Setting::set('receipt_show_logo', '0');
+            $logoOffHeight = $height($service->receiptImagePng($transaction->fresh()));
+            $this->assertSame($cashHeight, $logoOffHeight);
+        } finally {
+            @unlink($logoPath);
+        }
+    }
+
+    public function test_log_filters_search_status_type_and_date(): void
+    {
+        $manager = User::where('email', 'manager@gmail.com')->first();
+        $manager->markEmailAsVerified();
+        $transaction = $this->checkout();
+
+        $make = fn (array $attrs) => WhatsappReceiptLog::create(array_merge([
+            'transaction_id' => $transaction->id,
+            'customer_id' => $this->customer->id,
+            'target_phone' => '6281234567890',
+            'type' => WhatsappReceiptLog::TYPE_AUTOMATIC,
+            'status' => WhatsappReceiptLog::STATUS_SUCCESS,
+            'message' => 'struk',
+            'response' => 'ok',
+        ], $attrs));
+        $make([]);
+        $failedManual = $make([
+            'type' => WhatsappReceiptLog::TYPE_MANUAL,
+            'status' => WhatsappReceiptLog::STATUS_FAILED,
+            'target_phone' => '6285711112222',
+            'response' => 'belum terhubung',
+        ]);
+        $failedManual->forceFill(['created_at' => now()->subDays(10)])->save();
+
+        $this->actingAs($manager)
+            ->get(route('settings.whatsapp.logs', ['status' => 'failed', 'type' => 'manual']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Dashboard/Settings/WhatsappLogs')
+                ->where('logs.total', 1)
+                ->where('logs.data.0.id', $failedManual->id)
+                ->where('filters.status', 'failed')
+                ->where('filters.type', 'manual'));
+
+        $this->actingAs($manager)
+            ->get(route('settings.whatsapp.logs', ['search' => '0857']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('logs.total', 0));
+
+        $this->actingAs($manager)
+            ->get(route('settings.whatsapp.logs', ['search' => '6285711112222']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('logs.total', 1));
+
+        $this->actingAs($manager)
+            ->get(route('settings.whatsapp.logs', [
+                'start_date' => now()->subDay()->toDateString(),
+                'end_date' => now()->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('logs.total', 1));
     }
 
     public function test_log_page_permission_manager_yes_cashier_no(): void

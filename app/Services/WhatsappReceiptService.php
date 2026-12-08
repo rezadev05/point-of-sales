@@ -10,19 +10,21 @@ use App\Models\Transaction;
 use App\Models\WhatsappReceiptLog;
 
 /**
- * Kirim struk 58mm (teks, lebar 32 karakter) ke WhatsApp pelanggan.
+ * Kirim struk 58mm (gambar PNG lebar 384px) ke WhatsApp pelanggan.
  *
- * Hanya format 58mm yang dikirim — tidak ada pilihan 80mm/PDF/gambar.
- * Setiap percobaan kirim (otomatis maupun manual) dicatat di
- * whatsapp_receipt_logs beserta respons/alasan gagal dari service.
- * Pengiriman tidak pernah melempar exception ke pemanggil: transaksi
- * yang sudah berhasil tidak boleh gagal karena WhatsApp bermasalah.
+ * Hanya format gambar 58mm yang dikirim — tidak ada pilihan
+ * 80mm/PDF/teks. Setiap percobaan kirim (otomatis maupun manual)
+ * dicatat di whatsapp_receipt_logs beserta respons/alasan gagal dari
+ * service. Pengiriman tidak pernah melempar exception ke pemanggil:
+ * transaksi yang sudah berhasil tidak boleh gagal karena WhatsApp
+ * bermasalah.
  */
 class WhatsappReceiptService
 {
     public function __construct(
         private readonly WhatsAppService $whatsAppService,
         private readonly ThermalPrintService $thermalPrintService,
+        private readonly ReceiptImageService $receiptImageService,
     ) {}
 
     /**
@@ -54,14 +56,20 @@ class WhatsappReceiptService
     }
 
     /**
-     * Isi pesan WhatsApp: struk teks 58mm yang sama dengan cetak thermal
-     * 58mm, dibungkus blok monospace WhatsApp agar kolomnya rapi.
+     * Teks struk 58mm (referensi isi gambar, disimpan di log).
      */
     public function receiptMessage(Transaction $transaction): string
     {
-        $text = trim($this->thermalPrintService->generateReceiptText($transaction, '58mm'));
+        return trim($this->thermalPrintService->generateReceiptText($transaction, '58mm'));
+    }
 
-        return "```\n".$text."\n```";
+    /**
+     * Gambar PNG struk 58mm yang benar-benar dikirim ke WhatsApp,
+     * lengkap dengan logo/QRIS/barcode sesuai pengaturan struk.
+     */
+    public function receiptImagePng(Transaction $transaction): string
+    {
+        return $this->receiptImageService->renderPng($transaction);
     }
 
     public function autoSendEnabled(?Outlet $outlet = null): bool
@@ -145,7 +153,14 @@ class WhatsappReceiptService
                 return ['status' => false, 'message' => $reason, 'log' => $log];
             }
 
-            $result = $this->whatsAppService->sendDetailed($target, $message, $outlet);
+            $png = $this->receiptImagePng($transaction);
+            $result = $this->whatsAppService->sendMediaDetailed(
+                $target,
+                base64_encode($png),
+                'struk-'.$transaction->invoice.'.png',
+                'Struk pembayaran '.$transaction->invoice,
+                $outlet,
+            );
 
             $log->status = $result['status']
                 ? WhatsappReceiptLog::STATUS_SUCCESS

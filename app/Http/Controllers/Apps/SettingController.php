@@ -478,23 +478,41 @@ class SettingController extends Controller
     {
         $outlet = $this->outletAccessService->activeOutlet($request);
 
+        // Sistem filter sama seperti riwayat transaksi: pencarian,
+        // status, jenis, dan rentang tanggal diterapkan sekaligus
+        // lewat panel Filter (draft -> Cari, X untuk reset).
+        $filters = [
+            'search' => trim($request->string('search')->toString()),
+            'status' => in_array($request->string('status')->toString(), ['success', 'failed'], true)
+                ? $request->string('status')->toString() : '',
+            'type' => in_array($request->string('type')->toString(), ['automatic', 'manual'], true)
+                ? $request->string('type')->toString() : '',
+            'start_date' => $request->string('start_date')->toString(),
+            'end_date' => $request->string('end_date')->toString(),
+        ];
+
         $logs = WhatsappReceiptLog::query()
             ->with(['transaction:id,invoice,grand_total', 'customer:id,name'])
             ->when($outlet, fn ($query) => $query->where(
                 fn ($q) => $q->where('outlet_id', $outlet->id)->orWhereNull('outlet_id')
             ))
-            ->when($request->filled('status'), fn ($query) => $query->where('status', $request->string('status')))
-            ->when($request->filled('type'), fn ($query) => $query->where('type', $request->string('type')))
+            ->when($filters['search'] !== '', fn ($query) => $query->where(
+                fn ($q) => $q
+                    ->where('target_phone', 'like', '%'.$filters['search'].'%')
+                    ->orWhereHas('transaction', fn ($t) => $t->where('invoice', 'like', '%'.$filters['search'].'%'))
+                    ->orWhereHas('customer', fn ($c) => $c->where('name', 'like', '%'.$filters['search'].'%'))
+            ))
+            ->when($filters['status'] !== '', fn ($query) => $query->where('status', $filters['status']))
+            ->when($filters['type'] !== '', fn ($query) => $query->where('type', $filters['type']))
+            ->when($filters['start_date'] !== '', fn ($query) => $query->whereDate('created_at', '>=', $filters['start_date']))
+            ->when($filters['end_date'] !== '', fn ($query) => $query->whereDate('created_at', '<=', $filters['end_date']))
             ->latest()
-            ->paginate(25)
+            ->paginate($request->integer('per_page', 25))
             ->withQueryString();
 
         return Inertia::render('Dashboard/Settings/WhatsappLogs', [
             'logs' => $logs,
-            'filters' => [
-                'status' => $request->string('status')->toString(),
-                'type' => $request->string('type')->toString(),
-            ],
+            'filters' => $filters,
         ]);
     }
 

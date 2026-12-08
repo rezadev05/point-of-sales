@@ -61,8 +61,19 @@ class DocumentController extends Controller
         }
 
         return $localPath && file_exists($localPath)
-            ? 'data:image/png;base64,'.base64_encode(file_get_contents($localPath))
+            ? 'data:'.$this->imageMime($localPath).';base64,'.base64_encode(file_get_contents($localPath))
             : null;
+    }
+
+    private function imageMime(string $path): string
+    {
+        return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'gif' => 'image/gif',
+            'webp' => 'image/webp',
+            'svg' => 'image/svg+xml',
+            default => 'image/png',
+        };
     }
 
     private function barcode(string $code): string
@@ -99,9 +110,17 @@ class DocumentController extends Controller
     {
         $this->ensureFontDirectory();
 
+        // Token wajib ada: tanpa token, where('access_token', null)
+        // berubah jadi whereNull dan transaksi lama bertoken kosong
+        // bisa dibuka siapa saja. Link share yang benar selalu
+        // membawa ?token=... dari riwayat transaksi/CRM.
+        $token = trim((string) $request->query('token', ''));
+        abort_if($token === '', 404);
+
         $transaction = Transaction::with(['details.product', 'details.modifiers', 'cashier', 'customer', 'warehouse.outlet', 'adjustments'])
             ->where('invoice', $invoice)
-            ->where('access_token', $request->query('token'))
+            ->whereNotNull('access_token')
+            ->where('access_token', $token)
             ->firstOrFail();
 
         $pdf = Pdf::loadView('pdf.invoice', [
