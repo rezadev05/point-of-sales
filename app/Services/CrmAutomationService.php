@@ -133,6 +133,14 @@ class CrmAutomationService
     public function processCampaign(CustomerCampaign $campaign, ?CarbonInterface $at = null): CustomerCampaign
     {
         $at = $at ?? now();
+
+        // Penerima yang sudah terkirim pada proses sebelumnya tidak
+        // dikirim ulang saat kampanye diproses lagi (mis. setelah
+        // gateway diperbaiki): log terkirimnya dipertahankan.
+        $alreadySent = $campaign->logs()
+            ->where('status', CustomerCampaignLog::STATUS_SENT)
+            ->get()
+            ->keyBy('customer_id');
         $campaign->logs()->delete();
 
         $audience = $this->buildAudience($campaign->audience_filters ?? [], $at);
@@ -145,26 +153,54 @@ class CrmAutomationService
         ])->values()->all();
 
         $outlet = $campaign->outlet_id ? Outlet::find($campaign->outlet_id) : null;
-        $waAvailable = ($this->whatsAppService?->isAvailable($outlet) ?? false)
-            && ($this->whatsAppService?->status($outlet)['connected'] ?? false);
+        $gatewayError = $this->gatewayError($outlet);
 
         foreach ($audience as $customer) {
+            if ($sentLog = $alreadySent->get($customer->id)) {
+                $campaign->logs()->create([
+                    'customer_id' => $customer->id,
+                    'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
+                    'status' => CustomerCampaignLog::STATUS_SENT,
+                    'payload' => $sentLog->payload,
+                    'sent_at' => $sentLog->sent_at,
+                ]);
+
+                continue;
+            }
+
             $payload = $this->buildCustomerPayload($campaign, $customer);
+            $normalized = WhatsAppService::normalizePhone($customer->no_telp);
+
+            // Kegagalan yang sudah diketahui sebelum kirim (nomor
+            // kosong/tidak valid, gateway mati) langsung tercatat
+            // gagal beralasan, bukan menggantung "siap kirim".
+            $knownError = match (true) {
+                ! $customer->no_telp => 'Pelanggan tidak memiliki nomor WhatsApp.',
+                $normalized === null => WhatsAppService::invalidPhoneMessage($customer->no_telp),
+                default => $gatewayError,
+            };
 
             $log = $campaign->logs()->create([
                 'customer_id' => $customer->id,
                 'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
-                'status' => CustomerCampaignLog::STATUS_READY_TO_SEND,
-                'payload' => $payload,
+                'status' => $knownError
+                    ? CustomerCampaignLog::STATUS_FAILED
+                    : CustomerCampaignLog::STATUS_READY_TO_SEND,
+                'payload' => $knownError
+                    ? [...$payload, 'error' => $knownError]
+                    : $payload,
             ]);
 
-            if ($waAvailable && $customer->no_telp) {
+            if (! $knownError) {
+                // Sync + afterResponse: terkirim tanpa queue worker
+                // (Reza hanya menjalankan artisan serve), respons
+                // halaman proses tidak menunggu whatsapp-service.
                 SendWhatsAppMessage::dispatch(
-                    $customer->no_telp,
+                    $normalized,
                     $payload['message'],
                     $outlet?->id,
                     $log->id,
-                );
+                )->onConnection('sync')->afterResponse();
             }
         }
 
@@ -173,8 +209,34 @@ class CrmAutomationService
             'audience_snapshot' => $snapshot,
             'processed_at' => $at,
         ]);
+        $this->refreshCampaignStatus($campaign);
 
         return $campaign->fresh(['logs.customer']);
+    }
+
+    /**
+     * Alasan gateway WhatsApp tidak bisa dipakai kirim kampanye,
+     * atau null bila siap. Alasan ini dicatat ke log penerima yang
+     * gagal supaya terlihat di UI, bukan ditelan diam-diam.
+     */
+    private function gatewayError(?Outlet $outlet): ?string
+    {
+        if (! $this->whatsAppService) {
+            return 'Service WhatsApp tidak tersedia.';
+        }
+
+        if (! $this->whatsAppService->isAvailable($outlet)) {
+            return 'WhatsApp gateway belum diaktifkan. Aktifkan di Pengaturan > WhatsApp, hubungkan nomornya, lalu proses ulang kampanye.';
+        }
+
+        $status = $this->whatsAppService->status($outlet);
+        if (! ($status['connected'] ?? false)) {
+            return filled($status['error'] ?? null)
+                ? (string) $status['error']
+                : 'WhatsApp belum terhubung. Klik "Hubungkan WhatsApp" di Pengaturan > WhatsApp lalu scan QR, kemudian proses ulang kampanye.';
+        }
+
+        return null;
     }
 
     public function cancelCampaign(CustomerCampaign $campaign): CustomerCampaign
@@ -195,6 +257,28 @@ class CrmAutomationService
         }
 
         $log->update($payload);
+        $this->refreshCampaignStatus($log->campaign);
+
+        return $log->fresh();
+    }
+
+    /**
+     * Catat kegagalan kirim per penerima: status gagal + alasan yang
+     * bisa dibaca kasir di payload (ditampilkan di Delivery Logs),
+     * detail asli service disimpan terpisah untuk diagnosis.
+     */
+    public function markLogFailed(CustomerCampaignLog $log, string $error, ?string $detail = null): CustomerCampaignLog
+    {
+        $payload = [...($log->payload ?? []), 'error' => $error];
+        if (filled($detail)) {
+            $payload['error_detail'] = $detail;
+        }
+
+        $log->update([
+            'status' => CustomerCampaignLog::STATUS_FAILED,
+            'payload' => $payload,
+            'sent_at' => null,
+        ]);
         $this->refreshCampaignStatus($log->campaign);
 
         return $log->fresh();
@@ -457,13 +541,17 @@ class CrmAutomationService
         $template = $campaign->message_template ?: 'Halo {{name}}, ada promo spesial untuk Anda.';
         $message = str_replace(
             ['{{name}}', '{{phone}}'],
-            [$customer->name, $customer->no_telp],
+            [$customer->name, (string) $customer->no_telp],
             $template
         );
 
+        // Link manual wa.me harus memuat nomor ternormalisasi;
+        // wa.me/?text= saja membuka WhatsApp tanpa tujuan.
+        $normalized = WhatsAppService::normalizePhone($customer->no_telp);
+
         return [
             'message' => $message,
-            'whatsapp_url' => 'https://wa.me/?text='.urlencode($message),
+            'whatsapp_url' => 'https://wa.me/'.($normalized ?? '').'?text='.urlencode($message),
             'segments' => $customer->segments->pluck('slug')->values()->all(),
         ];
     }

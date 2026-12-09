@@ -12,16 +12,24 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 
+/**
+ * Kirim pesan kampanye CRM lewat whatsapp-service.
+ *
+ * Dijalankan afterResponse pada koneksi sync oleh
+ * CrmAutomationService (pola yang sama dengan struk WhatsApp):
+ * instalasi Reza hanya menjalankan `php artisan serve` tanpa queue
+ * worker, jadi job antrean database tidak akan pernah terkirim.
+ * Hasil per penerima selalu tercatat di log kampanye: terkirim,
+ * atau gagal beserta alasannya — tidak diam.
+ */
 class SendWhatsAppMessage implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 3;
-
-    public int $backoff = 60;
+    public int $tries = 1;
 
     public function __construct(
-        public readonly string $target,
+        public readonly string|int $target,
         public readonly string $message,
         public readonly ?int $outletId = null,
         public readonly ?int $campaignLogId = null,
@@ -30,17 +38,32 @@ class SendWhatsAppMessage implements ShouldQueue
     public function handle(WhatsAppService $whatsAppService, CrmAutomationService $crmAutomationService): void
     {
         $outlet = $this->outletId ? Outlet::find($this->outletId) : null;
+        $log = $this->campaignLogId ? CustomerCampaignLog::find($this->campaignLogId) : null;
 
-        if (! $whatsAppService->send($this->target, $this->message, $outlet)) {
+        try {
+            $result = $whatsAppService->sendDetailed($this->target, $this->message, $outlet);
+        } catch (\Throwable $e) {
+            $result = [
+                'status' => false,
+                'message' => 'Gagal mengirim pesan WhatsApp. Coba lagi; bila tetap gagal, hubungkan ulang WhatsApp di Pengaturan > WhatsApp.',
+                'detail' => $e->getMessage(),
+            ];
+        }
+
+        if (! $log) {
             return;
         }
 
-        if ($this->campaignLogId) {
-            $log = CustomerCampaignLog::find($this->campaignLogId);
+        if ($result['status']) {
+            $crmAutomationService->markLog($log, CustomerCampaignLog::STATUS_SENT);
 
-            if ($log) {
-                $crmAutomationService->markLog($log, CustomerCampaignLog::STATUS_SENT);
-            }
+            return;
         }
+
+        $crmAutomationService->markLogFailed(
+            $log,
+            $result['message'] ?? 'Gagal mengirim pesan WhatsApp.',
+            $result['detail'] ?? null,
+        );
     }
 }

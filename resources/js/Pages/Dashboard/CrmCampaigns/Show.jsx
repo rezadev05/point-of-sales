@@ -8,10 +8,19 @@ import toast from "react-hot-toast";
 import { formatDateTime } from "@/Utils/format";
 
 export default function Show({ campaign }) {
+    const statusLabels = {
+        pending: "Menunggu",
+        ready_to_send: "Siap kirim",
+        sent: "Terkirim",
+        failed: "Gagal",
+        skipped: "Dilewati",
+    };
+    const hasRetryableLogs = campaign.logs?.some((log) => ["failed", "ready_to_send"].includes(log.status));
+
     const processCampaign = () => {
         router.post(route("crm-campaigns.process", campaign.id), {}, {
             preserveScroll: true,
-            onSuccess: () => toast.success("Campaign berhasil diproses"),
+            onSuccess: () => toast.success("Campaign diproses, cek Delivery Logs untuk hasil kirimnya"),
             onError: () => toast.error("Gagal memproses campaign"),
         });
     };
@@ -37,10 +46,10 @@ export default function Show({ campaign }) {
                     description={`${campaign.type} • status ${campaign.status} • diproses ${formatDateTime(campaign.processed_at, { dateStyle: "medium", timeStyle: "short" })}`}
                     actions={
                         <div className="flex gap-2">
-                            {campaign.status === "draft" && (
+                            {(campaign.status === "draft" || hasRetryableLogs) && campaign.status !== "cancelled" && (
                                 <Button onClick={processCampaign}>
                                     <IconPlayerPlay size={16} />
-                                    Proses Audience
+                                    {campaign.status === "draft" ? "Proses Audience" : "Kirim Ulang yang Gagal"}
                                 </Button>
                             )}
                             {campaign.status !== "cancelled" && campaign.status !== "processed" && (
@@ -93,9 +102,16 @@ export default function Show({ campaign }) {
                                             </Link>
                                             <p className="text-xs text-slate-500 dark:text-slate-400">{log.customer?.no_telp || "-"}</p>
                                         </Table.Td>
-                                        <Table.Td>{log.status}</Table.Td>
+                                        <Table.Td>
+                                            <span className={log.status === "failed" ? "font-semibold text-danger-600 dark:text-danger-400" : log.status === "sent" ? "font-semibold text-success-600 dark:text-success-400" : ""}>
+                                                {statusLabels[log.status] || log.status}
+                                            </span>
+                                        </Table.Td>
                                         <Table.Td>
                                             <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{log.payload?.message || "-"}</p>
+                                            {log.payload?.error && (
+                                                <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">{log.payload.error}</p>
+                                            )}
                                         </Table.Td>
                                         <Table.Td align="center">
                                             <div className="flex items-center justify-center gap-2">

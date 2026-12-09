@@ -417,6 +417,93 @@ class WhatsappReceiptTest extends TestCase
         }
     }
 
+    public function test_receipt_image_header_centered_and_meta_two_columns(): void
+    {
+        Setting::set('store_name', "D'Celup Chicken Crispy");
+        Setting::set('store_address', 'Jl. Raya Banjarsari Dusun Cisaar, Desa Kertahayu RT009/RW003, Kec. Pamarican, Kab. Ciamis, Jawa Barat 46382');
+        Setting::set('store_phone', '082317687359');
+        Setting::set('store_email', 'rezaheryana05@gmail.com');
+        Setting::set('receipt_show_logo', '0');
+
+        $transaction = $this->checkout();
+        $transaction->update(['order_type' => 'takeaway']);
+
+        $png = app(WhatsappReceiptService::class)->receiptImagePng($transaction->fresh());
+        $image = imagecreatefromstring($png);
+        $this->assertNotFalse($image);
+
+        // Kelompokkan baris piksel gelap menjadi pita teks.
+        $bands = [];
+        $start = null;
+        for ($y = 0; $y <= imagesy($image); $y++) {
+            $dark = false;
+            if ($y < imagesy($image)) {
+                for ($x = 0; $x < imagesx($image); $x++) {
+                    $rgb = imagecolorat($image, $x, $y);
+                    if ((($rgb >> 16) & 0xFF) + (($rgb >> 8) & 0xFF) + ($rgb & 0xFF) < 300) {
+                        $dark = true;
+                        break;
+                    }
+                }
+            }
+            if ($dark && $start === null) {
+                $start = $y;
+            }
+            if (! $dark && $start !== null) {
+                $xmin = imagesx($image);
+                $xmax = 0;
+                for ($yy = $start; $yy < $y; $yy++) {
+                    for ($x = 0; $x < imagesx($image); $x++) {
+                        $rgb = imagecolorat($image, $x, $yy);
+                        if ((($rgb >> 16) & 0xFF) + (($rgb >> 8) & 0xFF) + ($rgb & 0xFF) < 300) {
+                            $xmin = min($xmin, $x);
+                            $xmax = max($xmax, $x);
+                        }
+                    }
+                }
+                $bands[] = ['height' => $y - $start, 'xmin' => $xmin, 'xmax' => $xmax];
+                $start = null;
+            }
+        }
+        imagedestroy($image);
+
+        // Nama toko (pita pertama) rata tengah, tidak melenceng ke kiri.
+        $storeName = $bands[0];
+        $this->assertGreaterThan(25, $storeName['xmin'], 'Nama toko masih menempel di kiri');
+        $this->assertEqualsWithDelta(192, ($storeName['xmin'] + $storeName['xmax']) / 2, 8, 'Nama toko tidak rata tengah');
+
+        // Meta No/Tgl/Kasir/Pelanggan/Tipe dua kolom: lima pita
+        // setelah garis pemisah pertama, label mulai di margin kiri
+        // yang sama dengan item (pita setelah pemisah kedua) dan isi
+        // berakhir di margin kanan (384 - padding 12 = 372).
+        $separatorIndexes = array_keys(array_filter(
+            $bands,
+            fn ($band) => $band['height'] <= 3 && ($band['xmax'] - $band['xmin']) > 300
+        ));
+        $this->assertGreaterThanOrEqual(2, count($separatorIndexes));
+        $metaBands = array_slice($bands, $separatorIndexes[0] + 1, 5);
+        $this->assertCount(5, $metaBands);
+        foreach ($metaBands as $metaBand) {
+            $this->assertGreaterThanOrEqual(10, $metaBand['xmin']);
+            $this->assertLessThanOrEqual(18, $metaBand['xmin'], 'Label meta tidak di margin kiri');
+            $this->assertGreaterThanOrEqual(355, $metaBand['xmax'], 'Isi meta tidak rata kanan');
+            $this->assertLessThanOrEqual(372, $metaBand['xmax'], 'Isi meta melewati margin kanan');
+        }
+        $itemBand = $bands[$separatorIndexes[1] + 1];
+        $this->assertEqualsWithDelta($itemBand['xmin'], $metaBands[0]['xmin'], 3);
+
+        // Nilai panjang dibungkus rata kanan, tidak menimpa label:
+        // gambar jadi lebih tinggi dan tetap PNG valid.
+        $this->customer->update(['name' => 'Pelanggan Dengan Nama Sangat Panjang Sekali']);
+        $longPng = app(WhatsappReceiptService::class)->receiptImagePng($transaction->fresh());
+        $this->assertStringStartsWith("\x89PNG", $longPng);
+        $this->assertGreaterThan(
+            getimagesizefromstring($png)[1],
+            getimagesizefromstring($longPng)[1],
+            'Nama pelanggan panjang tidak dibungkus ke baris lanjutan'
+        );
+    }
+
     public function test_log_filters_search_status_type_and_date(): void
     {
         $manager = User::where('email', 'manager@gmail.com')->first();

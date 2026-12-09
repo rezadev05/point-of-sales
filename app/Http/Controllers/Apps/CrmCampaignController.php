@@ -127,7 +127,7 @@ class CrmCampaignController extends Controller
 
         return redirect()
             ->route('crm-campaigns.show', $crmCampaign)
-            ->with('success', 'Campaign berhasil diproses ke audience.');
+            ->with('success', 'Campaign diproses. Pesan WhatsApp dikirim, hasil per penerima ada di Delivery Logs.');
     }
 
     public function cancel(CustomerCampaign $crmCampaign)
