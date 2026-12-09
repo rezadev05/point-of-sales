@@ -6,6 +6,7 @@ use App\Jobs\SendWhatsAppMessage;
 use App\Models\Customer;
 use App\Models\CustomerCampaign;
 use App\Models\CustomerCampaignLog;
+use App\Models\Setting;
 use App\Models\User;
 use App\Services\CrmAutomationService;
 use App\Services\WhatsAppService;
@@ -13,6 +14,8 @@ use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
@@ -199,5 +202,102 @@ class CampaignWhatsappSendTest extends TestCase
             ->keyBy('customer_id');
         $this->assertSame(CustomerCampaignLog::STATUS_SENT, $logs[$sent->id]->status);
         $this->assertSame(CustomerCampaignLog::STATUS_SENT, $logs[$flaky->id]->status);
+    }
+
+    /**
+     * Regresi screenshot Reza: kirim struk berhasil tetapi kampanye
+     * mencatat "Service WhatsApp tidak tersedia." Penyebabnya
+     * WhatsAppService di CrmAutomationService nullable ber-default
+     * sehingga container mengisi null; tes lain tidak menangkapnya
+     * karena me-mock WhatsAppService (binding eksplisit). Tes ini
+     * memakai service asli + Http fake, persis jalur produksi.
+     */
+    public function test_campaign_sends_with_real_whatsapp_service_when_gateway_connected(): void
+    {
+        $customer = $this->customer('Umum', 82317687359);
+        Setting::set('wa_enabled', '1');
+        Http::fake([
+            '*/status' => Http::response(['connected' => true, 'phone' => '6282317687359']),
+            '*/send' => Http::response(['status' => true]),
+        ]);
+
+        $campaign = $this->campaign();
+        $this->post(route('crm-campaigns.process', $campaign))
+            ->assertRedirect(route('crm-campaigns.show', $campaign));
+        $this->app->terminate();
+
+        $log = CustomerCampaignLog::query()
+            ->where('customer_campaign_id', $campaign->id)
+            ->where('customer_id', $customer->id)
+            ->firstOrFail();
+
+        $this->assertSame(CustomerCampaignLog::STATUS_SENT, $log->status);
+        $this->assertArrayNotHasKey('error', $log->payload ?? []);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/send')
+            && $request['target'] === '6282317687359');
+    }
+
+    public function test_campaign_service_unreachable_records_failed_not_sent(): void
+    {
+        $customer = $this->customer('Service Mati', '081234567890');
+        Setting::set('wa_enabled', '1');
+        Http::fake(fn () => throw new ConnectionException('Connection refused'));
+
+        $campaign = $this->campaign();
+        app(CrmAutomationService::class)->processCampaign($campaign);
+
+        $log = CustomerCampaignLog::query()
+            ->where('customer_campaign_id', $campaign->id)
+            ->where('customer_id', $customer->id)
+            ->firstOrFail();
+
+        $this->assertSame(CustomerCampaignLog::STATUS_FAILED, $log->status);
+        $this->assertNull($log->sent_at);
+        $this->assertStringContainsString('tidak terjangkau', $log->payload['error']);
+    }
+
+    /**
+     * Status Terkirim tidak boleh berdampingan dengan teks error:
+     * log gagal yang ditandai terkirim manual (tombol centang di
+     * Delivery Logs) harus kehilangan alasan gagalnya, dan proses
+     * ulang mempertahankannya bersih tanpa mengirim ulang.
+     */
+    public function test_marking_failed_log_sent_clears_error_and_reprocess_keeps_it_clean(): void
+    {
+        $customer = $this->customer('Tandai Manual', 82317687359);
+        $campaign = $this->campaign();
+        $log = $campaign->logs()->create([
+            'customer_id' => $customer->id,
+            'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
+            'status' => CustomerCampaignLog::STATUS_FAILED,
+            'payload' => [
+                'message' => 'Halo Tandai Manual',
+                'error' => 'Service WhatsApp tidak tersedia.',
+                'error_detail' => 'detail lama',
+            ],
+        ]);
+
+        $this->post(route('crm-campaign-logs.mark-sent', $log))
+            ->assertRedirect();
+
+        $log->refresh();
+        $this->assertSame(CustomerCampaignLog::STATUS_SENT, $log->status);
+        $this->assertNotNull($log->sent_at);
+        $this->assertArrayNotHasKey('error', $log->payload ?? []);
+        $this->assertArrayNotHasKey('error_detail', $log->payload ?? []);
+
+        // Proses ulang: log terkirim dipertahankan bersih dan
+        // penerima tidak dikirim ulang (gateway bahkan mati).
+        Setting::set('wa_enabled', '0');
+        Http::fake();
+        app(CrmAutomationService::class)->processCampaign($campaign->fresh());
+
+        $reprocessed = CustomerCampaignLog::query()
+            ->where('customer_campaign_id', $campaign->id)
+            ->where('customer_id', $customer->id)
+            ->firstOrFail();
+        $this->assertSame(CustomerCampaignLog::STATUS_SENT, $reprocessed->status);
+        $this->assertArrayNotHasKey('error', $reprocessed->payload ?? []);
+        Http::assertNothingSent();
     }
 }

@@ -15,9 +15,13 @@ use Illuminate\Support\Collection;
 
 class CrmAutomationService
 {
+    // WhatsAppService wajib (bukan nullable ber-default): container
+    // Laravel mengisi null untuk parameter nullable ber-default,
+    // sehingga kampanye selalu menganggap service tidak tersedia
+    // padahal jalur struk (dependensi wajib) berhasil mengirim.
     public function __construct(
         private readonly CustomerSegmentationService $segmentationService,
-        private readonly ?WhatsAppService $whatsAppService = null
+        private readonly WhatsAppService $whatsAppService
     ) {}
 
     public function audienceOptions(): array
@@ -157,11 +161,17 @@ class CrmAutomationService
 
         foreach ($audience as $customer) {
             if ($sentLog = $alreadySent->get($customer->id)) {
+                // Log terkirim tidak boleh membawa teks error lama
+                // (mis. sempat gagal lalu ditandai terkirim manual):
+                // Terkirim berarti terkirim, tanpa pesan gagal.
+                $sentPayload = $sentLog->payload ?? [];
+                unset($sentPayload['error'], $sentPayload['error_detail']);
+
                 $campaign->logs()->create([
                     'customer_id' => $customer->id,
                     'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
                     'status' => CustomerCampaignLog::STATUS_SENT,
-                    'payload' => $sentLog->payload,
+                    'payload' => $sentPayload,
                     'sent_at' => $sentLog->sent_at,
                 ]);
 
@@ -221,10 +231,6 @@ class CrmAutomationService
      */
     private function gatewayError(?Outlet $outlet): ?string
     {
-        if (! $this->whatsAppService) {
-            return 'Service WhatsApp tidak tersedia.';
-        }
-
         if (! $this->whatsAppService->isAvailable($outlet)) {
             return 'WhatsApp gateway belum diaktifkan. Aktifkan di Pengaturan > WhatsApp, hubungkan nomornya, lalu proses ulang kampanye.';
         }
@@ -248,15 +254,20 @@ class CrmAutomationService
 
     public function markLog(CustomerCampaignLog $log, string $status): CustomerCampaignLog
     {
-        $payload = [
-            'status' => $status,
-        ];
+        $payload = $log->payload ?? [];
 
-        if ($status === CustomerCampaignLog::STATUS_SENT) {
-            $payload['sent_at'] = now();
+        // Status bukan gagal tidak boleh menampilkan alasan gagal
+        // lama: Terkirim + teks error merah membingungkan kasir dan
+        // terlihat seperti pesan tidak sampai padahal sudah ditandai.
+        if ($status !== CustomerCampaignLog::STATUS_FAILED) {
+            unset($payload['error'], $payload['error_detail']);
         }
 
-        $log->update($payload);
+        $log->update([
+            'status' => $status,
+            'payload' => $payload,
+            'sent_at' => $status === CustomerCampaignLog::STATUS_SENT ? now() : null,
+        ]);
         $this->refreshCampaignStatus($log->campaign);
 
         return $log->fresh();
