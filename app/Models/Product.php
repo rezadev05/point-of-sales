@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
 
 class Product extends Model
 {
@@ -222,6 +223,36 @@ class Product extends Model
             : $this->stockTotal();
 
         return max(0, $this->max_stock - $stock);
+    }
+
+    /**
+     * Alasan produk tidak boleh dihapus, atau null bila boleh.
+     *
+     * Hanya relasi yang foreign key-nya restrict/no-action yang
+     * menghalangi; relasi cascade/nullOnDelete dibersihkan database.
+     * Pemeriksaan ini harus jalan SEBELUM file gambar disentuh, supaya
+     * penolakan tidak meninggalkan produk tanpa gambar.
+     */
+    public function deletionBlocker(): ?string
+    {
+        $blockers = [
+            ['transaction_details', 'product_id', 'Produk tidak dapat dihapus karena sudah digunakan dalam transaksi.'],
+            ['purchase_order_items', 'product_id', 'Produk tidak dapat dihapus karena sudah digunakan dalam pesanan pembelian.'],
+            ['goods_receiving_items', 'product_id', 'Produk tidak dapat dihapus karena sudah digunakan dalam penerimaan barang.'],
+            ['supplier_return_items', 'product_id', 'Produk tidak dapat dihapus karena sudah digunakan dalam retur supplier.'],
+            ['stock_transfer_items', 'product_id', 'Produk tidak dapat dihapus karena sudah digunakan dalam transfer stok.'],
+            ['product_batches', 'product_id', 'Produk tidak dapat dihapus karena masih memiliki data batch stok.'],
+            ['composite_product_items', 'component_product_id', 'Produk tidak dapat dihapus karena masih menjadi komponen produk komposit lain.'],
+            ['carts', 'product_id', 'Produk tidak dapat dihapus karena masih ada di keranjang kasir.'],
+        ];
+
+        foreach ($blockers as [$table, $column, $message]) {
+            if (DB::table($table)->where($column, $this->id)->exists()) {
+                return $message;
+            }
+        }
+
+        return null;
     }
 
     protected function image(): Attribute

@@ -10,8 +10,10 @@ use App\Http\Traits\ApiResponder;
 use App\Models\Product;
 use App\Models\Warehouse;
 use App\Services\OutletAccessService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class ProductController extends Controller
 {
@@ -122,7 +124,22 @@ class ProductController extends Controller
      */
     public function destroy(Request $request, Product $product): JsonResponse
     {
-        $product->delete();
+        // Sama seperti web: tolak sebelum menyentuh record/gambar.
+        if ($blocker = $product->deletionBlocker()) {
+            return $this->error($blocker, 422);
+        }
+
+        $image = $product->image ? basename($product->image) : null;
+
+        try {
+            $product->delete();
+        } catch (QueryException) {
+            return $this->error('Produk tidak dapat dihapus karena masih terhubung dengan data lain.', 422);
+        }
+
+        if ($image) {
+            Storage::disk('local')->delete('public/products/'.$image);
+        }
 
         return $this->noContent();
     }

@@ -16,6 +16,7 @@ use App\Services\ModifierService;
 use App\Services\OutletAccessService;
 use App\Services\StockMutationService;
 use App\Services\TaxService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
@@ -47,6 +48,14 @@ class ProductController extends Controller
         return Inertia::render('Dashboard/Products/Index', [
             'products' => $products,
             'warehouses' => $warehouses,
+            // Flash harus sampai ke halaman: penolakan hapus berbentuk
+            // redirect back + flash error, yang bagi Inertia adalah
+            // kunjungan sukses. Tanpa prop ini toast sukses hardcoded
+            // di frontend menyesatkan (pola sama seperti dine-tables).
+            'flash' => [
+                'success' => session('success'),
+                'error' => session('error'),
+            ],
         ]);
     }
 
@@ -279,13 +288,28 @@ class ProductController extends Controller
     {
         // find by ID
         $product = Product::findOrFail($id);
+
+        // Tolak sebelum menyentuh apa pun: produk yang sudah berelasi
+        // (mis. ada di transaksi) tidak boleh terhapus, dan gambarnya
+        // tidak boleh ikut hilang.
+        if ($blocker = $product->deletionBlocker()) {
+            return back()->with('error', $blocker);
+        }
+
         $before = $this->productAuditPayload($product);
+        $image = $product->image ? basename($product->image) : null;
 
-        // remove image
-        Storage::disk('local')->delete('public/products/'.basename($product->image));
+        try {
+            // Record dulu; gambar hanya dihapus setelah record benar-benar
+            // terhapus, supaya kegagalan tidak menghilangkan gambar.
+            $product->delete();
+        } catch (QueryException) {
+            return back()->with('error', 'Produk tidak dapat dihapus karena masih terhubung dengan data lain.');
+        }
 
-        // delete
-        $product->delete();
+        if ($image) {
+            Storage::disk('local')->delete('public/products/'.$image);
+        }
 
         $this->auditLogService->log(
             event: 'product.deleted',
@@ -296,7 +320,7 @@ class ProductController extends Controller
         );
 
         // redirect
-        return back();
+        return back()->with('success', 'Data berhasil dihapus!');
     }
 
     private function validateComponentProducts(Request $request, ?Product $product = null): void
