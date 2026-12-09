@@ -212,8 +212,9 @@ export default function Index({ products }) {
     };
 
     const handleDelete = () => {
+        // Toast mengikuti flash server (useEffect di atas): penolakan
+        // hapus produk berelasi tampil sebagai error, bukan sukses palsu.
         router.delete(route("products.destroy", confirming.id));
-        toast.success("Data berhasil dihapus!");
         setConfirming(null);
     };
 
