@@ -124,6 +124,18 @@ class ShiftReportXTest extends TestCase
         $response->assertSee('223.000');
         $response->assertDontSee('999.000');
         $this->assertMatchesRegularExpression('/Total Transaksi\s+7/', $response->getContent());
+
+        // Label Kasir/Gudang/Buka/Tutup mentok kiri, isinya mentok kanan
+        // (lebar penuh 48 karakter laporan 80mm).
+        $content = $response->getContent();
+        $this->assertMatchesRegularExpression('/^Kasir:\s+John Doe$/m', $content);
+        $this->assertMatchesRegularExpression('/^Gudang:\s+-$/m', $content);
+        $this->assertMatchesRegularExpression('/^Buka:\s+\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/m', $content);
+        $this->assertMatchesRegularExpression('/^Tutup:\s+\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/m', $content);
+        foreach (['Kasir:', 'Gudang:', 'Buka:', 'Tutup:'] as $label) {
+            $this->assertSame(1, preg_match('/^'.preg_quote($label, '/').'.*$/m', $content, $match));
+            $this->assertSame(48, mb_strlen($match[0]), "Baris {$label} harus selebar penuh 48 karakter.");
+        }
     }
 
     private function createTransaction(CashierShift $shift, string $method, int $grandTotal): Transaction
