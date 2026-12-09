@@ -166,6 +166,18 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
         ->middlewareFor(['create', 'store'], 'permission:categories-create')
         ->middlewareFor(['edit', 'update'], 'permission:categories-edit')
         ->middlewareFor('destroy', 'permission:categories-delete');
+    // produk massal (tambah/edit/hapus sekaligus); didefinisikan sebelum
+    // resource agar tidak tertangkap route products/{product}
+    Route::get('products/bulk-create', [ProductController::class, 'bulkCreate'])
+        ->middleware('permission:products-create')->name('products.bulk-create');
+    Route::post('products/bulk', [ProductController::class, 'bulkStore'])
+        ->middleware('permission:products-create')->name('products.bulk-store');
+    Route::get('products/bulk-edit', [ProductController::class, 'bulkEdit'])
+        ->middleware('permission:products-edit')->name('products.bulk-edit');
+    Route::put('products/bulk', [ProductController::class, 'bulkUpdate'])
+        ->middleware('permission:products-edit')->name('products.bulk-update');
+    Route::delete('products/bulk-delete', [ProductController::class, 'bulkDestroy'])
+        ->middleware('permission:products-delete')->name('products.bulk-destroy');
     Route::resource('products', ProductController::class)
         ->middlewareFor(['index', 'show'], 'permission:products-access')
         ->middlewareFor(['create', 'store'], 'permission:products-create')

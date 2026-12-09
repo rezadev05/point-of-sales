@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+    formatConversionFactor,
+    parseConversionFactor,
     formatCurrency,
     formatDate,
     formatDateTime,
@@ -18,6 +20,35 @@ describe("format utilities", () => {
     it("formats numbers with Indonesian separators", () => {
         expect(formatNumber(1234567)).toBe("1.234.567");
         expect(formatNumber(12.345, { maximumFractionDigits: 2 })).toBe("12,35");
+    });
+
+    it("formats conversion factors without trailing zeros", () => {
+        expect(formatConversionFactor("1.0000")).toBe("1");
+        expect(formatConversionFactor(1)).toBe("1");
+        expect(formatConversionFactor("1.5000")).toBe("1,5");
+        expect(formatConversionFactor("0.2500")).toBe("0,25");
+        expect(formatConversionFactor("12.0000")).toBe("12");
+        expect(formatConversionFactor(1500)).toBe("1.500");
+        expect(formatConversionFactor("")).toBe("");
+        expect(formatConversionFactor(null)).toBe("");
+    });
+
+    it("parses conversion factor input with comma or dot decimals", () => {
+        expect(parseConversionFactor("1")).toBe(1);
+        expect(parseConversionFactor("1,5")).toBe(1.5);
+        expect(parseConversionFactor("1.5")).toBe(1.5);
+        expect(parseConversionFactor("0,25")).toBe(0.25);
+        expect(parseConversionFactor("1.500")).toBe(1500);
+        expect(parseConversionFactor("1.500,25")).toBe(1500.25);
+        expect(parseConversionFactor(2)).toBe(2);
+        expect(parseConversionFactor("")).toBe("");
+        // Tidak terbaca diteruskan apa adanya agar validasi server menolak.
+        expect(parseConversionFactor("abc")).toBe("abc");
+        // Bolak-balik tampil -> simpan tidak mengubah nilai.
+        expect(parseConversionFactor(formatConversionFactor("1.0000"))).toBe(1);
+        expect(parseConversionFactor(formatConversionFactor("1.5000"))).toBe(
+            1.5
+        );
     });
 
     it("formats dates and returns a dash for empty values", () => {

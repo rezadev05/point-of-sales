@@ -117,11 +117,10 @@ export default function ProductUnitsSection({ data, setData, units, errors }) {
                                 }
                             >
                                 <Input
-                                    type="number"
+                                    type="text"
+                                    inputMode="decimal"
                                     id={`unit-${index}-conversion-factor`}
                                     className="py-2.5"
-                                    min="0.0001"
-                                    step="0.0001"
                                     value={row.conversion_factor}
                                     onChange={(e) =>
                                         updateUnitRow(

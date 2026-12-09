@@ -5,7 +5,9 @@ import Button, { IconButton, buttonStyles } from "@/Components/UI/Button";
 import Card from "@/Components/UI/Card";
 import Checkbox from "@/Components/UI/Checkbox";
 import ConfirmDialog from "@/Components/UI/ConfirmDialog";
+import Field from "@/Components/UI/Field";
 import Input from "@/Components/UI/Input";
+import Select from "@/Components/UI/Select";
 import SearchInput from "@/Components/UI/SearchInput";
 import PageHeader from "@/Components/UI/PageHeader";
 import Table from "@/Components/UI/Table";
@@ -28,8 +30,14 @@ import {
     IconPrinter,
     IconUpload,
     IconDownload,
+    IconFilter,
+    IconSearch,
+    IconX,
+    IconPencil,
+    IconStack2,
 } from "@tabler/icons-react";
 import { formatCurrency } from "@/Utils/format";
+import { PRODUCT_SORT_OPTIONS } from "@/Utils/bulkProduct";
 
 // Product Card for Grid View
 function ProductCard({
@@ -187,7 +195,7 @@ function ProductCard({
     );
 }
 
-export default function Index({ products }) {
+export default function Index({ products, categories = [], filters = {} }) {
     const { can } = useAuthorization();
     const { flash } = usePage().props;
 
@@ -197,8 +205,12 @@ export default function Index({ products }) {
     }, [flash?.success, flash?.error]);
 
     const [viewMode, setViewMode] = useState("grid"); // 'grid' | 'list'
-    const [search, setSearch] = useState("");
+    const [search, setSearch] = useState(filters.search ?? "");
+    const [showFilters, setShowFilters] = useState(false);
+    const [draftCategory, setDraftCategory] = useState(filters.category_id ?? "");
+    const [draftSort, setDraftSort] = useState(filters.sort ?? "");
     const [confirming, setConfirming] = useState(null);
+    const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
     const [showBarcodeModal, setShowBarcodeModal] = useState(false);
     const [singleProductBarcode, setSingleProductBarcode] = useState(null);
     const [selectedProducts, setSelectedProducts] = useState([]);
@@ -206,9 +218,42 @@ export default function Index({ products }) {
     const canEditProducts = can("products-edit");
     const canDeleteProducts = can("products-delete");
 
+    const hasActiveFilters = Boolean(filters.category_id || filters.sort);
+
     const submitSearch = (e) => {
         e.preventDefault();
+        setSelectedProducts([]);
+        router.get(route("products.index"), {
+            search,
+            category_id: filters.category_id ?? "",
+            sort: filters.sort ?? "",
+        });
+    };
+
+    const applyFilters = (e) => {
+        e.preventDefault();
+        setSelectedProducts([]);
+        router.get(route("products.index"), {
+            search,
+            category_id: draftCategory,
+            sort: draftSort,
+        });
+    };
+
+    const resetFilters = () => {
+        setDraftCategory("");
+        setDraftSort("");
+        setSelectedProducts([]);
         router.get(route("products.index"), { search });
+    };
+
+    const handleBulkDelete = () => {
+        // Ringkasan berhasil/tidak berhasil datang dari flash server.
+        router.delete(route("products.bulk-destroy"), {
+            data: { ids: selectedProducts.map((product) => product.id) },
+            onSuccess: () => setSelectedProducts([]),
+        });
+        setConfirmingBulkDelete(false);
     };
 
     const handleDelete = () => {
@@ -322,6 +367,30 @@ export default function Index({ products }) {
                         )}
                         {canCreateProducts && (
                             <Link
+                                href={route("products.bulk-create")}
+                                className={buttonStyles({
+                                    variant: "secondary",
+                                    className: "w-full sm:w-auto justify-center",
+                                })}
+                            >
+                                <IconStack2 size={18} />
+                                Tambah Massal
+                            </Link>
+                        )}
+                        {canEditProducts && (
+                            <Link
+                                href={route("products.bulk-edit")}
+                                className={buttonStyles({
+                                    variant: "secondary",
+                                    className: "w-full sm:w-auto justify-center",
+                                })}
+                            >
+                                <IconPencil size={18} />
+                                Edit Massal
+                            </Link>
+                        )}
+                        {canCreateProducts && (
+                            <Link
                                 href={route("products.create")}
                                 className={buttonStyles({
                                     className:
@@ -369,11 +438,35 @@ export default function Index({ products }) {
                     </label>
                 </div>
                 <div data-tour="products-view" className="flex items-center gap-2">
+                    <Button
+                        variant="secondary"
+                        onClick={() => setShowFilters(!showFilters)}
+                        className={
+                            showFilters || hasActiveFilters
+                                ? "border-primary-200 bg-primary-50 text-primary-700 dark:border-primary-800 dark:bg-primary-950/50 dark:text-primary-400"
+                                : ""
+                        }
+                    >
+                        <IconFilter size={18} />
+                        <span>Filter</span>
+                        {hasActiveFilters && (
+                            <span className="w-2 h-2 rounded-full bg-primary-500"></span>
+                        )}
+                    </Button>
                     {/* Show selection count and print selected button */}
                     {selectedProducts.length > 0 && (
                         <Button onClick={handlePrintSelected}>
                             <IconPrinter size={18} />
                             Cetak Terpilih ({selectedProducts.length})
+                        </Button>
+                    )}
+                    {selectedProducts.length > 0 && canDeleteProducts && (
+                        <Button
+                            variant="danger"
+                            onClick={() => setConfirmingBulkDelete(true)}
+                        >
+                            <IconTrash size={18} />
+                            Hapus Terpilih ({selectedProducts.length})
                         </Button>
                     )}
                     <IconButton
@@ -392,6 +485,59 @@ export default function Index({ products }) {
                     </IconButton>
                 </div>
             </div>
+
+            {showFilters && (
+                <div className="mb-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 animate-slide-up">
+                    <form onSubmit={applyFilters}>
+                        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                            <Field label="Kategori">
+                                <Select
+                                    aria-label="Filter kategori produk"
+                                    value={draftCategory}
+                                    onChange={(e) => setDraftCategory(e.target.value)}
+                                    className="h-11"
+                                >
+                                    <option value="">Semua Kategori</option>
+                                    {categories.map((category) => (
+                                        <option key={category.id} value={category.id}>
+                                            {category.name}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <Field label="Sortir">
+                                <Select
+                                    aria-label="Sortir produk"
+                                    value={draftSort}
+                                    onChange={(e) => setDraftSort(e.target.value)}
+                                    className="h-11"
+                                >
+                                    {PRODUCT_SORT_OPTIONS.map((option) => (
+                                        <option key={option.value} value={option.value}>
+                                            {option.label}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </Field>
+                            <div className="flex items-end gap-2">
+                                <Button type="submit" className="flex-1">
+                                    <IconSearch size={18} />
+                                    <span>Cari</span>
+                                </Button>
+                                {hasActiveFilters && (
+                                    <IconButton
+                                        label="Reset filter"
+                                        variant="secondary"
+                                        onClick={resetFilters}
+                                    >
+                                        <IconX size={18} />
+                                    </IconButton>
+                                )}
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            )}
 
             {/* Content */}
             <div data-tour="products-list" className="contents">
@@ -417,6 +563,7 @@ export default function Index({ products }) {
                             <Table>
                                 <Table.Thead>
                                     <Table.Tr>
+                                        <Table.Th className="w-10"></Table.Th>
                                         <Table.Th className="w-10">No</Table.Th>
                                         <Table.Th>Produk</Table.Th>
                                         <Table.Th>Kategori</Table.Th>
@@ -432,6 +579,15 @@ export default function Index({ products }) {
                                             className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
                                             key={product.id}
                                         >
+                                            <Table.Td>
+                                                <Checkbox
+                                                    checked={isProductSelected(product.id)}
+                                                    onChange={() =>
+                                                        toggleProductSelection(product)
+                                                    }
+                                                    aria-label={`Pilih ${product.title}`}
+                                                />
+                                            </Table.Td>
                                             <Table.Td className="text-center">
                                                 {++i +
                                                     (products.current_page -
@@ -600,6 +756,14 @@ export default function Index({ products }) {
                 }}
                 products={selectedProducts}
                 singleProduct={singleProductBarcode}
+            />
+
+            <ConfirmDialog
+                open={confirmingBulkDelete}
+                onClose={() => setConfirmingBulkDelete(false)}
+                onConfirm={handleBulkDelete}
+                title="Hapus Produk Massal"
+                description={`Hapus ${selectedProducts.length} produk terpilih? Produk yang sudah berelasi (mis. ada di transaksi) tidak akan terhapus dan akan dilaporkan alasannya.`}
             />
 
             <ConfirmDialog
