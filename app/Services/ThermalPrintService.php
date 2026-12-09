@@ -232,12 +232,15 @@ class ThermalPrintService
         $lines[] = $this->line($maxWidth);
         $lines[] = $this->center("LAPORAN {$reportType} — SHIFT #{$shift->id}", $maxWidth);
         $lines[] = $this->line($maxWidth);
-        $lines[] = $this->left('Kasir: '.($shift->user?->name ?? '-'), $maxWidth);
-        $lines[] = $this->left('Gudang: '.($shift->warehouse?->name ?? '-'), $maxWidth);
-        $lines[] = $this->left('Buka: '.($shift->opened_at?->copy()->setTimezone($timezone)->format('d/m/Y H:i') ?? '-'), $maxWidth);
+        // Label mentok kiri, isi mentok kanan (seperti baris angka di bawah).
+        // Batas kanan dilonggarkan dari default 14 agar nama dan tanggal
+        // (16 karakter) tidak terpotong.
+        $lines[] = $this->leftRight('Kasir:', $shift->user?->name ?? '-', $maxWidth, $maxWidth - 8);
+        $lines[] = $this->leftRight('Gudang:', $shift->warehouse?->name ?? '-', $maxWidth, $maxWidth - 8);
+        $lines[] = $this->leftRight('Buka:', $shift->opened_at?->copy()->setTimezone($timezone)->format('d/m/Y H:i') ?? '-', $maxWidth, $maxWidth - 8);
 
         if ($shift->closed_at) {
-            $lines[] = $this->left('Tutup: '.$shift->closed_at->copy()->setTimezone($timezone)->format('d/m/Y H:i'), $maxWidth);
+            $lines[] = $this->leftRight('Tutup:', $shift->closed_at->copy()->setTimezone($timezone)->format('d/m/Y H:i'), $maxWidth, $maxWidth - 8);
         }
 
         // Kolom ringkasan di cashier_shifts baru terisi saat shift ditutup.
@@ -343,9 +346,9 @@ class ThermalPrintService
         return mb_substr($text, 0, $width);
     }
 
-    private function leftRight(string $left, string $right, int $width): string
+    private function leftRight(string $left, string $right, int $width, int $rightMax = 14): string
     {
-        $right = mb_substr($right, 0, 14);
+        $right = mb_substr($right, 0, $rightMax);
         // Kiri hanya dipotong sejauh perlu: label promo panjang di 58mm
         // ("Promo: Beli 2 Gratis 1") tidak terpotong bila kanan pendek.
         $left = mb_substr($left, 0, max(1, $width - mb_strlen($right) - 1));
