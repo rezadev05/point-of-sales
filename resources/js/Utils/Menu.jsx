@@ -37,6 +37,7 @@ IconRulerMeasure,
     IconArrowsLeftRight,
     IconAlertCircle,
     IconListDetails,
+    IconMapPin,
     IconBrandWhatsapp,
     IconToolsKitchen2,
 } from "@tabler/icons-react";
@@ -87,6 +88,12 @@ export default function Menu() {
                     href: route("customers.index"),
                     icon: <IconUsersPlus size={20} strokeWidth={1.5} />,
                     permissions: checkPermission(["customers-access"]),
+                },
+                {
+                    title: t("sidebar.items.regions"),
+                    href: route("regions.index"),
+                    icon: <IconMapPin size={20} strokeWidth={1.5} />,
+                    permissions: checkPermission(["regions-access"]),
                 },
                 {
                     title: t("sidebar.items.suppliers"),

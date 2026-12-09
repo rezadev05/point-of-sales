@@ -22,6 +22,9 @@ class DatabaseSeeder extends Seeder
             DineInSettingsSeeder::class,
             TransactionFieldSeeder::class,
             QuickCashNominalSeeder::class,
+            // Data wilayah wajib ada agar dropdown provinsi s.d. kelurahan
+            // di form pelanggan/member bisa dipilih.
+            RegionSeeder::class,
         ]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();

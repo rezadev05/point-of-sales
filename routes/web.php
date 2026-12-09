@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Apps\Admin\PermissionController;
+use App\Http\Controllers\Apps\Admin\RegionAdminController;
 use App\Http\Controllers\Apps\Admin\RegionController;
 use App\Http\Controllers\Apps\Admin\RoleController;
 use App\Http\Controllers\Apps\Admin\UserController;
@@ -138,6 +139,18 @@ Route::group(['prefix' => 'dashboard', 'middleware' => ['auth']], function () {
     Route::get('/regions/regencies', [RegionController::class, 'regencies'])->name('regions.regencies');
     Route::get('/regions/districts', [RegionController::class, 'districts'])->name('regions.districts');
     Route::get('/regions/villages', [RegionController::class, 'villages'])->name('regions.villages');
+
+    // admin data wilayah (provinsi s.d. kelurahan)
+    Route::get('/regions', [RegionAdminController::class, 'index'])
+        ->middleware('permission:regions-access')->name('regions.index');
+    Route::post('/regions', [RegionAdminController::class, 'store'])
+        ->middleware('permission:regions-create')->name('regions.store');
+    Route::put('/regions/{level}/{code}', [RegionAdminController::class, 'update'])
+        ->where('level', 'province|regency|district|village')
+        ->middleware('permission:regions-update')->name('regions.update');
+    Route::delete('/regions/{level}/{code}', [RegionAdminController::class, 'destroy'])
+        ->where('level', 'province|regency|district|village')
+        ->middleware('permission:regions-delete')->name('regions.destroy');
 
     Route::resource('categories', CategoryController::class)
         ->middlewareFor(['index', 'show'], 'permission:categories-access')

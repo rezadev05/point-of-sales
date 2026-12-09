@@ -28,6 +28,7 @@ class RoleSeeder extends Seeder
         $this->createRoleWithPermissions('products-access', '%products%');
         $this->createRoleWithPermissions('pricing-rules-access', '%pricing-rules%');
         $this->createRoleWithPermissions('customers-access', '%customers%');
+        $this->createRoleWithPermissions('regions-access', '%regions%');
         $this->createRoleWithPermissions('customer-vouchers-access', '%customer-vouchers%');
         $this->createRoleWithPermissions('customer-segments-access', '%customer-segments%');
         $this->createRoleWithPermissions('crm-campaigns-access', '%crm-campaigns%');
