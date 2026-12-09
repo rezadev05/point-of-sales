@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\OrderType;
 use App\Models\Transaction;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
@@ -107,7 +108,13 @@ class ReceiptImageService
 
                 continue;
             }
-            $this->drawLine($image, $black, $segment['text'], $y, $segment['bold'] ?? false);
+            if ($segment['type'] === 'meta') {
+                $this->drawMeta($image, $black, $segment['label'], $segment['value'], $y);
+                $y += self::LINE_HEIGHT;
+
+                continue;
+            }
+            $this->drawLine($image, $black, $segment['text'], $y, $segment['bold'] ?? false, $segment['align'] ?? 'left');
             $y += self::LINE_HEIGHT;
         }
 
@@ -133,13 +140,32 @@ class ReceiptImageService
      * QRIS diganti segmen QR asli di posisi yang sama (urutan footer:
      * QRIS -> teks footer -> barcode).
      *
-     * @return array<int, array{type: string, text?: string, bold?: bool}>
+     * Perataan ditentukan dari section struk, BUKAN dari spasi awal teks
+     * thermal: header (sebelum garis pemisah pertama) dan footer
+     * (setelah garis pemisah terakhir) rata tengah, meta dua kolom
+     * (label rata kiri, isi rata kanan), item/total rata kiri. Cara
+     * lama menggambar spasi centering apa adanya, tetapi trim() pada
+     * seluruh teks membuang spasi awal baris pertama sehingga nama
+     * toko melenceng ke kiri.
+     *
+     * @return array<int, array{type: string, text?: string, label?: string, value?: string, bold?: bool, align?: string}>
      */
     private function segments(Transaction $transaction, bool $hasQris): array
     {
-        $lines = explode("\n", trim($this->thermalPrintService->generateReceiptText($transaction, '58mm')));
+        $lines = explode("\n", $this->thermalPrintService->generateReceiptText($transaction, '58mm'));
+        // Buang baris kosong di awal/akhir saja; spasi di dalam baris utuh.
+        while ($lines !== [] && trim($lines[0]) === '') {
+            array_shift($lines);
+        }
+        while ($lines !== [] && trim(end($lines)) === '') {
+            array_pop($lines);
+        }
+
         $segments = [];
         $firstText = true;
+        $metaEmitted = false;
+        // Section: 0 header, 1 meta, 2 item, 3 total, 4 footer.
+        $section = 0;
 
         for ($i = 0; $i < count($lines); $i++) {
             $line = rtrim($lines[$i]);
@@ -152,35 +178,169 @@ class ReceiptImageService
 
                 continue;
             }
+
+            $isSeparator = (bool) preg_match('/^-{10,}$/', trim($line));
+
+            // Meta dua kolom: label rata kiri, isi rata kanan di
+            // margin yang sama dengan angka total. Nilai diambil
+            // utuh dari transaksi (teks thermal memotong 32 karakter)
+            // lalu dibungkus, jadi nama panjang tampil penuh.
+            if ($section === 1 && preg_match('/^(No|Tgl|Kasir|Pelanggan|Tipe):/', trim($line))) {
+                if (! $metaEmitted) {
+                    foreach ($this->metaRows($transaction) as [$label, $value]) {
+                        foreach ($this->metaSegments($label, $value) as $metaSegment) {
+                            $segments[] = $metaSegment;
+                        }
+                    }
+                    $metaEmitted = true;
+                    $firstText = false;
+                }
+
+                continue;
+            }
+
+            $align = match (true) {
+                $isSeparator => 'left',
+                $section === 0 => 'center',
+                // Footer rata tengah, kecuali catatan transaksi.
+                $section >= 4 && ! str_starts_with(trim($line), 'Cat:') => 'center',
+                default => 'left',
+            };
+
             $segments[] = [
                 'type' => 'text',
                 'text' => $line,
                 'bold' => $firstText || str_starts_with(trim($line), 'TOTAL'),
+                'align' => $align,
             ];
             if (trim($line) !== '') {
                 $firstText = false;
+            }
+            if ($isSeparator) {
+                $section++;
             }
         }
 
         return $segments;
     }
 
-    private function drawLine($image, int $color, string $text, int $y, bool $bold): void
+    /**
+     * Label + nilai meta sama seperti teks thermal, tanpa potongan
+     * 32 karakter.
+     *
+     * @return array<int, array{0: string, 1: string}>
+     */
+    private function metaRows(Transaction $transaction): array
+    {
+        $rows = [
+            ['No:', (string) ($transaction->invoice ?? '')],
+            ['Tgl:', $transaction->created_at?->copy()->setTimezone(ReceiptDisplayService::timezone())->format('d/m/Y H:i') ?? ''],
+            ['Kasir:', $transaction->cashier?->name ?? '-'],
+            ['Pelanggan:', $transaction->customer?->name ?? 'Umum'],
+        ];
+        if ($transaction->order_type instanceof OrderType) {
+            $rows[] = ['Tipe:', $transaction->order_type->label()];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Baris meta dua kolom. Nilai yang tidak muat di samping label
+     * dibungkus (kata panjang dipotong paksa) menjadi baris lanjutan
+     * rata kanan tanpa label, supaya tidak menimpa label.
+     *
+     * @return array<int, array{type: string, label: string, value: string}>
+     */
+    private function metaSegments(string $label, string $value): array
+    {
+        if ($value === '') {
+            return [['type' => 'meta', 'label' => $label, 'value' => '']];
+        }
+
+        $available = max(8, self::CHARS - mb_strlen($label) - 1);
+        $chunks = explode("\n", wordwrap($value, $available, "\n", true));
+
+        return array_map(
+            fn (int $index, string $chunk) => [
+                'type' => 'meta',
+                'label' => $index === 0 ? $label : '',
+                'value' => $chunk,
+            ],
+            array_keys($chunks),
+            $chunks
+        );
+    }
+
+    private function drawMeta($image, int $color, string $label, string $value, int $y): void
+    {
+        if ($label !== '') {
+            $this->drawTextAt($image, $color, $label, self::PADDING, $y, false);
+        }
+        if ($value !== '') {
+            $x = self::WIDTH - self::PADDING - $this->textWidth($value, false);
+            $this->drawTextAt($image, $color, $value, max(self::PADDING, $x), $y, false);
+        }
+    }
+
+    private function textWidth(string $text, bool $bold): int
+    {
+        $font = $this->fontPath($bold);
+        if ($font === null) {
+            return imagefontwidth(5) * mb_strlen($text);
+        }
+        $box = imagettfbbox($this->fontSize($font), 0, $font, $text);
+
+        return $box === false ? 0 : $box[2] - $box[0];
+    }
+
+    private function drawTextAt($image, int $color, string $text, int $x, int $y, bool $bold): void
+    {
+        $font = $this->fontPath($bold);
+        if ($font === null) {
+            imagestring($image, 5, $x, $y, $text, $color);
+
+            return;
+        }
+        $size = $this->fontSize($font);
+        $box = imagettfbbox($size, 0, $font, $text);
+        $offset = $box === false ? 0 : $box[0];
+        imagettftext($image, $size, 0, $x - $offset, $y + $size + 2, $color, $font, $text);
+    }
+
+    private function drawLine($image, int $color, string $text, int $y, bool $bold, string $align = 'left'): void
     {
         if (trim($text) === '') {
             return;
         }
 
+        // Rata tengah: spasi centering teks thermal dibuang, posisi
+        // dihitung dari lebar piksel teks. Rata kiri: mulai tepat di
+        // margin (indent modifier "  + ..." dipertahankan).
+        $drawText = $align === 'center' ? trim($text) : $text;
+
         $font = $this->fontPath($bold);
         if ($font === null) {
             // Fallback font bawaan GD (9px/karakter, 32 karakter muat).
-            imagestring($image, 5, self::PADDING, $y, $text, $color);
+            $textWidth = imagefontwidth(5) * mb_strlen($drawText);
+            $x = $align === 'center'
+                ? max(0, (int) ((self::WIDTH - $textWidth) / 2))
+                : self::PADDING;
+            imagestring($image, 5, $x, $y, $drawText, $color);
 
             return;
         }
 
         $size = $this->fontSize($font);
-        imagettftext($image, $size, 0, self::PADDING, $y + $size + 2, $color, $font, $text);
+        $x = self::PADDING;
+        if ($align === 'center') {
+            $box = imagettfbbox($size, 0, $font, $drawText);
+            if ($box !== false) {
+                $textWidth = $box[2] - $box[0];
+                $x = max(0, (int) ((self::WIDTH - $textWidth) / 2) - $box[0]);
+            }
+        }
+        imagettftext($image, $size, 0, $x, $y + $size + 2, $color, $font, $drawText);
     }
 
     private function fontPath(bool $bold): ?string
@@ -335,7 +495,7 @@ class ReceiptImageService
             number_format((int) $transaction->grand_total, 0, ',', '.'),
             'Pembayaran Non Tunai',
         ] as $label) {
-            $this->drawLine($image, $black, $this->center($label), $y, false);
+            $this->drawLine($image, $black, $label, $y, false, 'center');
             $y += self::LINE_HEIGHT;
         }
 
@@ -359,12 +519,5 @@ class ReceiptImageService
             $width, 50, imagesx($barcode), imagesy($barcode)
         );
         imagedestroy($barcode);
-    }
-
-    private function center(string $text): string
-    {
-        $pad = (int) max(0, (self::CHARS - mb_strlen($text)) / 2);
-
-        return str_repeat(' ', $pad).$text;
     }
 }

@@ -57,11 +57,15 @@ class QueuedCampaignTest extends TestCase
         ], $user->id);
 
         $processed = $service->processCampaign($campaign);
+        // Job afterResponse baru di-dispatch saat aplikasi terminate.
+        $this->app->terminate();
 
-        Queue::assertPushed(SendWhatsAppMessage::class, function (SendWhatsAppMessage $job) use ($customer) {
-            return $job->target === $customer->no_telp
+        Queue::assertPushed(SendWhatsAppMessage::class, function (SendWhatsAppMessage $job) {
+            // Sync + afterResponse: terkirim tanpa queue worker.
+            return $job->target === '628111000099'
                 && $job->message === 'Halo Customer Queued'
-                && $job->campaignLogId !== null;
+                && $job->campaignLogId !== null
+                && $job->connection === 'sync';
         });
 
         $log = CustomerCampaignLog::query()->where('customer_id', $customer->id)->firstOrFail();
