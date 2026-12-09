@@ -197,8 +197,86 @@ class ProductBulkTest extends TestCase
         $this->assertDatabaseHas('product_units', [
             'product_id' => $a->id, 'unit_id' => $karton->id, 'is_base' => true, 'conversion_factor' => 10,
         ]);
+        // Satuan utama diganti, bukan ditambah: PCS lama tidak tertinggal
+        // sebagai satuan tambahan.
+        $this->assertDatabaseMissing('product_units', [
+            'product_id' => $a->id, 'unit_id' => $this->pcs->id,
+        ]);
+        $this->assertSame(1, $a->units()->count());
+    }
+
+    public function test_bulk_update_changing_base_unit_replaces_it_without_stacking(): void
+    {
+        $box = Unit::firstOrCreate(['code' => 'BOX'], ['code' => 'BOX', 'name' => 'Box', 'symbol' => 'box']);
+        $dus = Unit::firstOrCreate(['code' => 'DUS'], ['code' => 'DUS', 'name' => 'Dus', 'symbol' => 'dus']);
+
+        $row = fn (Product $p, int $unitId, $conversion = 1) => [
+            'id' => $p->id, 'title' => $p->title, 'sku' => $p->sku, 'barcode' => $p->barcode,
+            'category_id' => $p->category_id, 'buy_price' => $p->buy_price,
+            'sell_price' => $p->sell_price, 'track_stock' => true,
+            'tax_type' => 'exclusive', 'tax_rate' => 0,
+            'unit_id' => $unitId, 'conversion_factor' => $conversion,
+        ];
+        $bulkUpdate = fn (array $rows) => $this->from(route('products.bulk-edit'))
+            ->put(route('products.bulk-update'), ['products' => $rows])
+            ->assertRedirect(route('products.bulk-edit'))
+            ->assertSessionHas('success');
+
+        // Contoh Reza: BOX diubah jadi PCS, satuan tetap satu.
+        $single = $this->makeProduct(['title' => 'Satu Satuan']);
+        $single->units()->attach($box->id, ['is_base' => true, 'conversion_factor' => 1, 'buy_price' => 5000, 'sell_price' => 9000]);
+
+        $bulkUpdate([$row($single, $this->pcs->id)]);
+
+        $this->assertSame(1, $single->units()->count());
         $this->assertDatabaseHas('product_units', [
-            'product_id' => $a->id, 'unit_id' => $this->pcs->id, 'is_base' => false,
+            'product_id' => $single->id, 'unit_id' => $this->pcs->id, 'is_base' => true, 'conversion_factor' => 1,
+        ]);
+        $this->assertDatabaseMissing('product_units', [
+            'product_id' => $single->id, 'unit_id' => $box->id,
+        ]);
+
+        // Edit berulang tidak menumpuk satuan.
+        $bulkUpdate([$row($single, $box->id)]);
+        $bulkUpdate([$row($single, $this->pcs->id)]);
+        $this->assertSame(1, $single->units()->count());
+        $this->assertDatabaseHas('product_units', [
+            'product_id' => $single->id, 'unit_id' => $this->pcs->id, 'is_base' => true,
+        ]);
+
+        // Satuan tambahan lain dipertahankan saat satuan utama diganti.
+        $withExtra = $this->makeProduct(['title' => 'Ada Tambahan']);
+        $withExtra->units()->attach($box->id, ['is_base' => true, 'conversion_factor' => 1, 'buy_price' => 5000, 'sell_price' => 9000]);
+        $withExtra->units()->attach($dus->id, ['is_base' => false, 'conversion_factor' => 12, 'buy_price' => 60000, 'sell_price' => 100000]);
+
+        $bulkUpdate([$row($withExtra, $this->pcs->id)]);
+
+        $this->assertSame(2, $withExtra->units()->count());
+        $this->assertDatabaseHas('product_units', [
+            'product_id' => $withExtra->id, 'unit_id' => $this->pcs->id, 'is_base' => true,
+        ]);
+        $this->assertDatabaseHas('product_units', [
+            'product_id' => $withExtra->id, 'unit_id' => $dus->id, 'is_base' => false, 'conversion_factor' => 12,
+        ]);
+        $this->assertDatabaseMissing('product_units', [
+            'product_id' => $withExtra->id, 'unit_id' => $box->id,
+        ]);
+
+        // Satuan tujuan sudah jadi tambahan: naik jadi utama tanpa dobel,
+        // konversinya mengikuti isian edit massal.
+        $promote = $this->makeProduct(['title' => 'Naik Utama']);
+        $promote->units()->attach($box->id, ['is_base' => true, 'conversion_factor' => 1, 'buy_price' => 5000, 'sell_price' => 9000]);
+        $promote->units()->attach($this->pcs->id, ['is_base' => false, 'conversion_factor' => 1, 'buy_price' => 5000, 'sell_price' => 9000]);
+
+        $bulkUpdate([$row($promote, $this->pcs->id, 2)]);
+
+        $this->assertSame(2, $promote->units()->count());
+        $this->assertSame(1, $promote->units()->where('units.id', $this->pcs->id)->count());
+        $this->assertDatabaseHas('product_units', [
+            'product_id' => $promote->id, 'unit_id' => $this->pcs->id, 'is_base' => true, 'conversion_factor' => 2,
+        ]);
+        $this->assertDatabaseHas('product_units', [
+            'product_id' => $promote->id, 'unit_id' => $box->id, 'is_base' => false,
         ]);
     }
 
