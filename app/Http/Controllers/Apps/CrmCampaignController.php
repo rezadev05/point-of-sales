@@ -170,7 +170,7 @@ class CrmCampaignController extends Controller
 
         return redirect()
             ->route('crm-campaigns.show', $campaign)
-            ->with('success', 'Campaign share invoice transaksi berhasil dibuat.');
+            ->with('success', 'Campaign share invoice dibuat dan pesan WhatsApp dikirim. Hasil per penerima ada di Delivery Logs.');
     }
 
     public function shareReceivable(Receivable $receivable, Request $request)
@@ -184,6 +184,6 @@ class CrmCampaignController extends Controller
 
         return redirect()
             ->route('crm-campaigns.show', $campaign)
-            ->with('success', 'Campaign share piutang berhasil dibuat.');
+            ->with('success', 'Campaign share piutang dibuat dan pesan WhatsApp dikirim. Hasil per penerima ada di Delivery Logs.');
     }
 }

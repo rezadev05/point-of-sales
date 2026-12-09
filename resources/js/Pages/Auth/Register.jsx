@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Head, Link, useForm } from "@inertiajs/react";
+import { Head, Link, useForm, usePage } from "@inertiajs/react";
 import AuthBotGuardFields from "@/Components/AuthBotGuardFields";
 import { BrandLogo } from "@/Components/Brand/Logo";
 import Button, { IconButton } from "@/Components/UI/Button";
@@ -17,6 +17,7 @@ import {
 } from "@tabler/icons-react";
 
 export default function Register({ botGuard }) {
+    const { appSettings } = usePage().props;
     const honeypotField = botGuard?.honeypot_field || "company_website";
     const tokenField = botGuard?.token_field || "bot_guard_token";
     const { data, setData, post, processing, errors, reset } = useForm({
@@ -52,7 +53,7 @@ export default function Register({ botGuard }) {
                             Bergabung Bersama Kami
                         </h2>
                         <p className="text-lg opacity-90">
-                            Mulai kelola bisnis Anda dengan Dikasir
+                            Mulai kelola bisnis Anda dengan {appSettings?.websiteTitle || "Dikasir"}
                             yang modern, cepat, dan mudah digunakan.
                         </p>
                         <div className="mt-8 space-y-3">

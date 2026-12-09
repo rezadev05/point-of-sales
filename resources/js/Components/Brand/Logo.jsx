@@ -59,7 +59,8 @@ function useWebLogo() {
 
     return {
         src: appSettings?.webLogo || null,
-        alt: storeProfile?.name || "Logo",
+        alt: storeProfile?.name || appSettings?.websiteTitle || "Logo",
+        title: appSettings?.websiteTitle || "Dikasir",
     };
 }
 
@@ -87,7 +88,7 @@ export function BrandMark({ size = 32, tone = "brand", className = "" }) {
             width={size}
             height={size}
             role="img"
-            aria-label="Dikasir"
+            aria-label={webLogo.title}
             className={className}
         >
             <path fillRule="evenodd" className={colors.symbol} d={MARK_SYMBOL} />
@@ -119,7 +120,7 @@ export function BrandLogo({ height = 44, tone = "brand", className = "" }) {
             width={width}
             height={height}
             role="img"
-            aria-label="Dikasir"
+            aria-label={webLogo.title}
             className={className}
         >
             <g transform="translate(12 0)">

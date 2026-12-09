@@ -10,7 +10,7 @@ import { BrandLogo, BrandMark } from "@/Components/Brand/Logo";
 let lastSidebarScrollTop = 0;
 
 export default function Sidebar({ sidebarOpen }) {
-    const { appVersion } = usePage().props;
+    const { appVersion, appSettings } = usePage().props;
     const { url } = usePage();
     const menuNavigation = Menu();
     const navRef = useRef(null);
@@ -118,7 +118,7 @@ export default function Sidebar({ sidebarOpen }) {
             {sidebarOpen && (
                 <div className="p-4 border-t border-slate-100 dark:border-slate-800">
                     <p className="text-[10px] text-slate-400 dark:text-slate-600 text-center">
-                        Dikasir {appVersion}
+                        {appSettings?.websiteTitle || "Dikasir"} {appVersion}
                     </p>
                     <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-600 flex items-center justify-center gap-1">
                         <span>Built with love</span>

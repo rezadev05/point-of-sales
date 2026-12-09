@@ -16,6 +16,7 @@ export default function Show({ campaign }) {
         skipped: "Dilewati",
     };
     const hasRetryableLogs = campaign.logs?.some((log) => ["failed", "ready_to_send"].includes(log.status));
+    const hasFailedLogs = campaign.logs?.some((log) => log.status === "failed");
 
     const processCampaign = () => {
         router.post(route("crm-campaigns.process", campaign.id), {}, {
@@ -49,7 +50,7 @@ export default function Show({ campaign }) {
                             {(campaign.status === "draft" || hasRetryableLogs) && campaign.status !== "cancelled" && (
                                 <Button onClick={processCampaign}>
                                     <IconPlayerPlay size={16} />
-                                    {campaign.status === "draft" ? "Proses Audience" : "Kirim Ulang yang Gagal"}
+                                    {campaign.status === "draft" ? "Proses Audience" : hasFailedLogs ? "Kirim Ulang yang Gagal" : "Kirim Pesan"}
                                 </Button>
                             )}
                             {campaign.status !== "cancelled" && campaign.status !== "processed" && (
@@ -109,6 +110,16 @@ export default function Show({ campaign }) {
                                         </Table.Td>
                                         <Table.Td>
                                             <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{log.payload?.message || "-"}</p>
+                                            {log.payload?.share_url && (
+                                                <a
+                                                    href={log.payload.share_url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="mt-1 inline-block text-xs font-semibold text-primary-600 hover:underline dark:text-primary-400"
+                                                >
+                                                    Buka Invoice
+                                                </a>
+                                            )}
                                             {log.status === "failed" && log.payload?.error && (
                                                 <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">{log.payload.error}</p>
                                             )}
