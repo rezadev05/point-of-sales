@@ -53,6 +53,40 @@ export function formatNumber(value = 0, options = {}) {
     return new Intl.NumberFormat("id-ID", options).format(Number(value ?? 0));
 }
 
+// Nilai konversi satuan tersimpan sebagai decimal(15,4) sehingga dari
+// server bisa datang sebagai "1.0000". Tampilkan bersih ala Indonesia
+// tanpa nol ekor: 1, 1,5, 0,25; bilangan besar tetap berkelompok ribuan.
+export function formatConversionFactor(value) {
+    if (value === null || value === undefined || value === "") return "";
+    const number = Number(value);
+    if (Number.isNaN(number)) return String(value);
+    return new Intl.NumberFormat("id-ID", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 4,
+    }).format(number);
+}
+
+// Kebalikan formatConversionFactor untuk input admin: menerima "1",
+// "1,5", "1.5", dan bentuk berkelompok "1.500" / "1.500,25".
+// Mengembalikan angka, "" untuk kosong, atau nilai asli bila tidak
+// terbaca agar validasi server yang menolaknya dengan pesan jelas.
+export function parseConversionFactor(value) {
+    if (value === null || value === undefined || value === "") return "";
+    if (typeof value === "number") return value;
+    const text = String(value).trim();
+    if (text === "") return "";
+    let normalized = text;
+    if (text.includes(",")) {
+        // Koma desimal Indonesia; titik hanya pemisah ribuan.
+        normalized = text.replace(/\./g, "").replace(",", ".");
+    } else if (/^-?\d{1,3}(\.\d{3})+$/.test(text)) {
+        // "1.500" ala Indonesia adalah seribu lima ratus, bukan 1,5.
+        normalized = text.replace(/\./g, "");
+    }
+    const number = Number(normalized);
+    return Number.isNaN(number) ? value : number;
+}
+
 export function formatPercentage(value = 0) {
     return formatNumber(value, {
         minimumFractionDigits: 0,

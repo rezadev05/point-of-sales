@@ -8,6 +8,10 @@ import ProductModifiersSection from "@/Components/Products/ProductModifiersSecti
 import ProductPricingSection from "@/Components/Products/ProductPricingSection";
 import ProductUnitsSection from "@/Components/Products/ProductUnitsSection";
 import { getProductImageUrl } from "@/Utils/imageUrl";
+import {
+    formatConversionFactor,
+    parseConversionFactor,
+} from "@/Utils/format";
 import toast from "react-hot-toast";
 import { IconDeviceFloppy } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -53,7 +57,11 @@ export default function ProductForm({
               units: (product.units ?? []).map((u) => ({
                   unit_id: u.id,
                   is_base: !!u.pivot?.is_base,
-                  conversion_factor: u.pivot?.conversion_factor ?? 1,
+                  // Tersimpan decimal(15,4) ("1.0000"); tampilkan bersih
+                  // "1" / "1,5" di kolom input, nilai tidak berubah.
+                  conversion_factor: formatConversionFactor(
+                      u.pivot?.conversion_factor ?? 1
+                  ),
                   sell_price: u.pivot?.sell_price ?? "",
                   barcode: u.pivot?.barcode ?? "",
               })),
@@ -121,10 +129,24 @@ export default function ProductForm({
     const submit = (e) => {
         e.preventDefault();
 
+        // Input konversi menerima koma desimal ("1,5") maupun titik
+        // ("1.5"); kirim ke server sebagai angka agar validasi numeric
+        // dan nilai tersimpan tidak berubah.
+        const normalizeUnits = (current) => ({
+            ...current,
+            units: (current.units ?? []).map((row) => ({
+                ...row,
+                conversion_factor: parseConversionFactor(
+                    row.conversion_factor
+                ),
+            })),
+        });
+
         if (isEdit) {
             if (data.is_composite) {
                 setData("sell_price", 0);
             }
+            transform(normalizeUnits);
             post(route("products.update", product.id), {
                 onSuccess: () => toast.success("Produk berhasil diperbarui"),
                 onError: () => toast.error("Gagal memperbarui produk"),
@@ -133,7 +155,7 @@ export default function ProductForm({
         }
 
         transform((current) => ({
-            ...current,
+            ...normalizeUnits(current),
             sell_price: current.is_composite ? 0 : current.sell_price,
             stock: current.is_composite ? 0 : current.stock,
         }));

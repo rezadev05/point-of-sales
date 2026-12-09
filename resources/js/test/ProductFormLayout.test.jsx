@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ProductForm from '../Components/Products/ProductForm';
 
 const postMock = vi.hoisted(() => vi.fn());
+const transformMock = vi.hoisted(() => ({ fn: null }));
 
 vi.mock('@inertiajs/react', async () => {
     const React = await import('react');
@@ -28,7 +29,9 @@ vi.mock('@inertiajs/react', async () => {
                 setData,
                 post: postMock,
                 processing: false,
-                transform: () => {},
+                transform: (fn) => {
+                    transformMock.fn = fn;
+                },
             };
         },
     };
@@ -108,6 +111,7 @@ function renderEditForm(productOverrides = {}) {
 describe('Product form layout (poin 11)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        transformMock.fn = null;
     });
 
     it('places the barcode hint neatly under the barcode field', () => {
@@ -218,5 +222,49 @@ describe('Product form layout (poin 11)', () => {
         expect(hapus.parentElement).toBe(dasar.closest('label').parentElement);
         expect(hapus.parentElement.className).toContain('h-[42px]');
         expect(hapus.parentElement.className).toContain('items-center');
+    });
+
+    it('shows stored conversion 1.0000 as 1 and resaves it unchanged', () => {
+        renderEditForm({
+            units: [
+                {
+                    id: 1,
+                    pivot: {
+                        is_base: true,
+                        conversion_factor: '1.0000',
+                        sell_price: 13000,
+                        barcode: '',
+                    },
+                },
+                {
+                    id: 2,
+                    pivot: {
+                        is_base: false,
+                        conversion_factor: '1.5000',
+                        sell_price: 19500,
+                        barcode: '',
+                    },
+                },
+            ],
+        });
+
+        const [base, karton] = screen.getAllByLabelText('Konversi');
+        expect(base.value).toBe('1');
+        expect(karton.value).toBe('1,5');
+
+        // Input menerima koma maupun titik desimal.
+        fireEvent.change(karton, { target: { value: '2.5' } });
+        expect(karton.value).toBe('2.5');
+
+        fireEvent.submit(base.closest('form'));
+        expect(postMock).toHaveBeenCalled();
+        const payload = transformMock.fn({
+            units: [
+                { unit_id: 1, conversion_factor: base.value },
+                { unit_id: 2, conversion_factor: karton.value },
+            ],
+        });
+        expect(payload.units[0].conversion_factor).toBe(1);
+        expect(payload.units[1].conversion_factor).toBe(2.5);
     });
 });
