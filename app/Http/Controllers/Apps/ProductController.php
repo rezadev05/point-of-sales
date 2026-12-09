@@ -690,31 +690,35 @@ class ProductController extends Controller
     }
 
     /**
-     * Jadikan $unitId satuan utama produk tanpa menghapus satuan lain.
-     * Mengembalikan true bila ada perubahan.
+     * Jadikan $unitId satuan utama produk dengan MENGGANTI satuan utama
+     * lama, bukan menambah baris satuan baru: produk BOX diubah jadi PCS
+     * lewat edit massal berakhir dengan satuan utama PCS dan jumlah
+     * satuan tetap, satuan tambahan lain dipertahankan. Bila satuan
+     * tujuan sudah ada sebagai satuan tambahan, satuan itu naik jadi
+     * utama (konversinya diperbarui) dan satuan utama lama turun jadi
+     * tambahan, tanpa baris dobel. Mengembalikan true bila berubah.
      */
     private function applyBaseUnit(Product $product, int $unitId, mixed $conversionFactor): bool
     {
         $conversion = (float) $conversionFactor;
-        $existing = DB::table('product_units')
+        $rows = DB::table('product_units')
             ->where('product_id', $product->id)
-            ->where('unit_id', $unitId)
-            ->first();
-        $currentBase = DB::table('product_units')
-            ->where('product_id', $product->id)
-            ->where('is_base', true)
-            ->first();
+            ->get();
+        $existing = $rows->firstWhere('unit_id', $unitId);
+        // Tanpa baris is_base, baris pertama adalah yang ditampilkan
+        // sebagai satuan utama di edit massal, jadi itu yang diganti.
+        $currentBase = $rows->firstWhere('is_base', true) ?? $rows->first();
 
-        if ($existing && $currentBase && $currentBase->unit_id === $unitId
+        if ($existing && $existing->is_base
             && abs((float) $existing->conversion_factor - $conversion) < 0.00001) {
             return false;
         }
 
-        DB::table('product_units')
-            ->where('product_id', $product->id)
-            ->update(['is_base' => false]);
-
         if ($existing) {
+            DB::table('product_units')
+                ->where('product_id', $product->id)
+                ->update(['is_base' => false]);
+
             DB::table('product_units')
                 ->where('product_id', $product->id)
                 ->where('unit_id', $unitId)
@@ -723,14 +727,29 @@ class ProductController extends Controller
                     'conversion_factor' => $conversion,
                     'updated_at' => now(),
                 ]);
-        } else {
-            $product->units()->attach($unitId, [
-                'is_base' => true,
-                'conversion_factor' => $conversion,
-                'buy_price' => $product->buy_price,
-                'sell_price' => $product->sell_price,
-            ]);
+
+            return true;
         }
+
+        // Satuan tujuan belum ada: hapus baris satuan utama lama lalu
+        // pasang satuan baru sebagai utama, jumlah satuan tetap.
+        if ($currentBase) {
+            DB::table('product_units')
+                ->where('product_id', $product->id)
+                ->where('unit_id', $currentBase->unit_id)
+                ->delete();
+        }
+
+        DB::table('product_units')
+            ->where('product_id', $product->id)
+            ->update(['is_base' => false]);
+
+        $product->units()->attach($unitId, [
+            'is_base' => true,
+            'conversion_factor' => $conversion,
+            'buy_price' => $product->buy_price,
+            'sell_price' => $product->sell_price,
+        ]);
 
         return true;
     }
