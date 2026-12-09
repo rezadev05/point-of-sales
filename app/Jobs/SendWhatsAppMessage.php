@@ -40,6 +40,18 @@ class SendWhatsAppMessage implements ShouldQueue
         $outlet = $this->outletId ? Outlet::find($this->outletId) : null;
         $log = $this->campaignLogId ? CustomerCampaignLog::find($this->campaignLogId) : null;
 
+        // Idempoten: log yang sudah terkirim tidak dikirim ulang bila
+        // job terpicu dua kali (mis. afterResponse + terminate).
+        // Log yang sudah dihapus/diganti proses ulang juga tidak
+        // boleh terkirim: job basi bukan alasan mengirim dobel.
+        if ($this->campaignLogId && ! $log) {
+            return;
+        }
+
+        if ($log?->status === CustomerCampaignLog::STATUS_SENT) {
+            return;
+        }
+
         try {
             $result = $whatsAppService->sendDetailed($this->target, $this->message, $outlet);
         } catch (\Throwable $e) {

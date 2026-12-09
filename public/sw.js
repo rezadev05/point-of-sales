@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pos-cache-v2';
+const CACHE_NAME = 'pos-cache-v3';
 const MASTER_API_PATTERNS = ['/products', '/customers', '/pricing', '/categories', '/warehouses'];
 
 self.addEventListener('install', (_event) => {
@@ -36,6 +36,15 @@ self.addEventListener('fetch', (event) => {
                 status: 503,
                 headers: { 'Content-Type': 'application/json' },
             }))
+        );
+        return;
+    }
+
+    // Manifest + ikon PWA mengikuti pengaturan admin: network-first
+    // agar nama/ikon baru tidak terkunci cache lama.
+    if (url.pathname === '/manifest.webmanifest' || url.pathname.startsWith('/pwa-icon/')) {
+        event.respondWith(
+            fetch(event.request).catch(() => caches.match(event.request))
         );
         return;
     }

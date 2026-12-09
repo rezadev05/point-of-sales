@@ -7,20 +7,40 @@
     <meta name="theme-color" content="#4f46e5">
     <meta name="author" content="Arya Dwi Putra">
     <link rel="author" href="https://aryadwip.com">
-    <meta property="og:site_name" content="Dikasir">
-    <meta property="og:title" content="Dikasir — Sistem Kasir Open Source untuk UMKM">
-    <meta property="og:description" content="POS gratis & open source: multi-warehouse, PPN, loyalty & CRM, WhatsApp gateway, offline mode. Laravel 13 + React 19.">
+    @php
+        // Identitas aplikasi dari Pengaturan Umum admin (judul website,
+        // logo web, favicon): title tab, favicon, manifest/ikon PWA,
+        // apple-touch-icon, dan meta og/twitter semua mengikutinya.
+        // Kosong = bawaan Dikasir.
+        $identity = app(\App\Support\AppIdentity::class);
+        $websiteTitle = $identity->title();
+        $isDefaultTitle = $websiteTitle === \App\Support\AppIdentity::DEFAULT_TITLE;
+        $ogTitle = $isDefaultTitle
+            ? 'Dikasir — Sistem Kasir Open Source untuk UMKM'
+            : $websiteTitle;
+        $ogImage = $identity->logoUrl() ?: $identity->faviconUrl();
+        $ogImage = $ogImage
+            ? (str_starts_with($ogImage, 'http') ? $ogImage : url($ogImage))
+            : config('app.url') . '/images/og-image.png';
+    @endphp
+    <meta name="application-name" content="{{ $websiteTitle }}">
+    <meta name="apple-mobile-web-app-title" content="{{ $websiteTitle }}">
+    <meta property="og:site_name" content="{{ $websiteTitle }}">
+    <meta property="og:title" content="{{ $ogTitle }}">
+    <meta property="og:description" content="{{ $identity->description() }}">
     <meta property="og:type" content="website">
     <meta property="og:url" content="{{ url()->current() }}">
     <meta property="og:locale" content="{{ request('lang') === 'en' ? 'en_US' : 'id_ID' }}">
     <meta property="og:locale:alternate" content="{{ request('lang') === 'en' ? 'id_ID' : 'en_US' }}">
-    <meta property="og:image" content="{{ config('app.url') }}/images/og-image.png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
+    <meta property="og:image" content="{{ $ogImage }}">
+    @if (! $identity->logoUrl() && ! $identity->faviconUrl())
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+    @endif
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Dikasir — Sistem Kasir Open Source untuk UMKM">
-    <meta name="twitter:description" content="POS gratis & open source: multi-warehouse, PPN, loyalty & CRM, WhatsApp gateway, offline mode.">
-    <meta name="twitter:image" content="{{ config('app.url') }}/images/og-image.png">
+    <meta name="twitter:title" content="{{ $ogTitle }}">
+    <meta name="twitter:description" content="{{ $identity->description() }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
     @php
         $isPublicPage = request()->path() === '/' || request()->routeIs(
             'features.index',
@@ -38,7 +58,7 @@
                     [
                         '@type' => 'WebSite',
                         '@id' => url('/') . '#website',
-                        'name' => 'Dikasir',
+                        'name' => $websiteTitle,
                         'url' => url('/'),
                         'inLanguage' => request('lang') === 'en' ? 'en' : 'id',
                         'publisher' => ['@id' => $authorId],
@@ -52,7 +72,7 @@
                     ],
                     [
                         '@type' => 'SoftwareApplication',
-                        'name' => 'Dikasir',
+                        'name' => $websiteTitle,
                         'applicationCategory' => 'BusinessApplication',
                         'operatingSystem' => 'Web',
                         'url' => url('/'),
@@ -71,44 +91,21 @@
         </script>
     @endif
 
-    <link rel="manifest" href="/manifest.json">
-    @php
-        // Favicon + title custom dari Pengaturan Umum (setting global
-        // `favicon` / `website_title`); kosong/tabel belum ada =
-        // favicon bawaan dan title "Dikasir".
-        $customFavicon = null;
-        $websiteTitle = 'Dikasir';
-        try {
-            if (\Illuminate\Support\Facades\Schema::hasTable('settings')) {
-                $customFavicon = \App\Models\Setting::get('favicon');
-                $websiteTitle = trim((string) (\App\Models\Setting::get('website_title') ?? '')) ?: 'Dikasir';
-            }
-        } catch (\Throwable $e) {
-            $customFavicon = null;
-            $websiteTitle = 'Dikasir';
-        }
-        $customFaviconUrl = $customFavicon
-            ? (str_starts_with($customFavicon, 'http') || str_starts_with($customFavicon, '/storage')
-                ? $customFavicon
-                : asset('storage/' . ltrim($customFavicon, '/')))
-            : null;
-        $customFaviconType = match (strtolower(pathinfo((string) $customFavicon, PATHINFO_EXTENSION))) {
-            'ico' => 'image/x-icon',
-            'png' => 'image/png',
-            'jpg', 'jpeg' => 'image/jpeg',
-            'webp' => 'image/webp',
-            default => null,
-        };
-    @endphp
-    @if ($customFaviconUrl)
-        <link rel="icon" href="{{ $customFaviconUrl }}" @if ($customFaviconType) type="{{ $customFaviconType }}" @endif>
+    <link rel="manifest" href="{{ $identity->manifestUrl() }}">
+    @if ($identity->faviconUrl())
+        <link rel="icon" href="{{ $identity->faviconUrl() }}" @if ($identity->faviconType()) type="{{ $identity->faviconType() }}" @endif>
+        <link rel="icon" href="{{ $identity->iconUrl(32) }}" sizes="32x32" type="image/png">
+        <link rel="icon" href="{{ $identity->iconUrl(16) }}" sizes="16x16" type="image/png">
+    @elseif ($identity->hasCustomIcon())
+        <link rel="icon" href="{{ $identity->iconUrl(32) }}" sizes="32x32" type="image/png">
+        <link rel="icon" href="{{ $identity->iconUrl(16) }}" sizes="16x16" type="image/png">
     @else
         <link rel="icon" href="/favicon.ico" sizes="48x48">
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
         <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
     @endif
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <link rel="apple-touch-icon" href="{{ $identity->iconUrl(180) }}">
 
     <title data-inertia>{{ $websiteTitle }}</title>
 

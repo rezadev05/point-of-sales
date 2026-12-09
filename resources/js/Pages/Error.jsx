@@ -1,4 +1,5 @@
-import { Head, Link } from "@inertiajs/react";
+import { Head, Link, usePage } from "@inertiajs/react";
+import { BrandMark } from "@/Components/Brand/Logo";
 import {
     IconAlertTriangle,
     IconArrowLeft,
@@ -50,6 +51,7 @@ const errorContent = {
 
 export default function Error({ status, homeUrl, homeLabel }) {
     const { darkMode, themeSwitcher } = useTheme();
+    const { appSettings } = usePage().props;
     const content = errorContent[status] ?? errorContent[500];
     const Icon = content.icon;
 
@@ -63,12 +65,10 @@ export default function Error({ status, homeUrl, homeLabel }) {
                 <div className="relative mx-auto flex min-h-screen max-w-7xl flex-col px-6 py-6">
                     <div className="flex items-center justify-between">
                         <Link href={homeUrl} className="flex items-center gap-3">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 shadow-lg shadow-primary-500/25">
-                                <IconHome2 size={22} className="text-white" />
-                            </div>
+                            <BrandMark size={44} />
                             <div>
                                 <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                                    Dikasir
+                                    {appSettings?.websiteTitle || "Dikasir"}
                                 </p>
                                 <p className="text-lg font-semibold text-slate-900 dark:text-white">
                                     Error {status}

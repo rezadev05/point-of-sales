@@ -52,6 +52,7 @@ use App\Http\Controllers\Apps\TransactionController;
 use App\Http\Controllers\Apps\TransactionFieldController;
 use App\Http\Controllers\Apps\UnitController;
 use App\Http\Controllers\Apps\WarehouseController;
+use App\Http\Controllers\Public\AppIdentityController;
 use App\Http\Controllers\Public\DineMenuController;
 use App\Http\Controllers\Public\DineOrderController;
 use App\Http\Controllers\Public\PublicPortalController;
@@ -95,6 +96,14 @@ Route::get('/kontribusi', fn () => Inertia::render('Public/Contributing'))->name
 Route::get('/dashboard/access', function () {
     return Inertia::render('Dashboard/Access');
 })->middleware(['auth'])->name('dashboard.access');
+
+// Manifest PWA + ikon aplikasi dinamis dari Pengaturan Umum admin
+// (judul website, logo, favicon); menggantikan manifest.json statis.
+Route::get('/manifest.webmanifest', [AppIdentityController::class, 'manifest'])
+    ->name('app.manifest');
+Route::get('/pwa-icon/{size}.png', [AppIdentityController::class, 'icon'])
+    ->whereNumber('size')
+    ->name('app.icon');
 
 // Public share routes (no login, but require the transaction access token)
 Route::get('/share/transactions/{invoice}', [DocumentController::class, 'publicInvoice'])

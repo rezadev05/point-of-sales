@@ -12,6 +12,7 @@ use App\Models\Receivable;
 use App\Models\Transaction;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class CrmAutomationService
 {
@@ -137,6 +138,15 @@ class CrmAutomationService
     public function processCampaign(CustomerCampaign $campaign, ?CarbonInterface $at = null): CustomerCampaign
     {
         $at = $at ?? now();
+
+        // Kampanye share invoice bukan broadcast audience: memprosesnya
+        // dengan jalur broadcast menghapus log share, mengirim template
+        // mentah "{{invoice}}: {{url}}" ke semua pelanggan, dan link
+        // invoice yang benar hilang. Proses ulang harus membuat ulang
+        // pesan share untuk transaksi/piutang kampanye ini saja.
+        if ($campaign->type === CustomerCampaign::TYPE_INVOICE_SHARE) {
+            return $this->processInvoiceShareCampaign($campaign, $at);
+        }
 
         // Penerima yang sudah terkirim pada proses sebelumnya tidak
         // dikirim ulang saat kampanye diproses lagi (mis. setelah
@@ -297,10 +307,14 @@ class CrmAutomationService
 
     public function createInvoiceShareCampaignForTransaction(Transaction $transaction, int $userId): CustomerCampaign
     {
+        $transaction->loadMissing(['customer', 'warehouse.outlet']);
+        $outletId = $transaction->warehouse?->outlet?->id;
+
         $campaign = CustomerCampaign::query()->firstOrCreate(
             ['context_key' => 'invoice-share-transaction-'.$transaction->id],
             [
                 'name' => 'Share Invoice '.$transaction->invoice,
+                'outlet_id' => $outletId,
                 'type' => CustomerCampaign::TYPE_INVOICE_SHARE,
                 'status' => CustomerCampaign::STATUS_READY,
                 'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
@@ -316,31 +330,214 @@ class CrmAutomationService
             ]
         );
 
+        if (! $campaign->outlet_id && $outletId) {
+            $campaign->update(['outlet_id' => $outletId]);
+        }
+
+        return $this->sendInvoiceShareCampaign(
+            $campaign,
+            ['transaction_id' => $transaction->id, 'customer_id' => $transaction->customer_id],
+            $this->invoiceSharePayload($transaction),
+        );
+    }
+
+    /**
+     * Buat kampanye share langsung mengirim pesannya, sama seperti
+     * broadcast yang diproses saat dibuat. Sebelumnya pembuatan
+     * kampanye share hanya meninggalkan log "siap kirim" tanpa
+     * dispatch apa pun, sehingga pesan berisi link tidak pernah
+     * terkirim sampai tombol proses ditekan manual. Log yang sudah
+     * terkirim tidak dikirim ulang (klik share berulang anti dobel),
+     * payload-nya saja diperbarui agar link yang tampil terbaru.
+     */
+    private function sendInvoiceShareCampaign(CustomerCampaign $campaign, array $logKeys, array $payload): CustomerCampaign
+    {
+        $existingLog = $campaign->logs()->where($logKeys)->first();
+
+        if ($existingLog?->status === CustomerCampaignLog::STATUS_SENT) {
+            $existingLog->update(['payload' => $payload]);
+
+            return $campaign->fresh(['logs.customer', 'logs.transaction', 'logs.receivable']);
+        }
+
         $campaign->logs()->updateOrCreate(
-            [
-                'transaction_id' => $transaction->id,
-                'customer_id' => $transaction->customer_id,
-            ],
+            $logKeys,
             [
                 'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
                 'status' => CustomerCampaignLog::STATUS_READY_TO_SEND,
-                'payload' => [
-                    'message' => 'Invoice '.$transaction->invoice.': '.route('transactions.public', ['invoice' => $transaction->invoice, 'token' => $transaction->access_token], true),
-                    'whatsapp_url' => 'https://wa.me/?text='.urlencode('Invoice '.$transaction->invoice.': '.route('transactions.public', ['invoice' => $transaction->invoice, 'token' => $transaction->access_token], true)),
-                    'invoice' => $transaction->invoice,
-                ],
+                'payload' => $payload,
+                'sent_at' => null,
             ]
         );
 
-        return $campaign->fresh(['logs.customer', 'logs.transaction']);
+        return $this->processCampaign($campaign);
+    }
+
+    /**
+     * Payload pesan share invoice: link publik selalu membawa token
+     * akses transaksi yang berlaku saat ini. Transaksi lama yang
+     * tokennya masih kosong dibuatkan token dulu, kalau tidak link
+     * yang dibagikan pasti ditolak halaman publik.
+     */
+    private function invoiceSharePayload(Transaction $transaction): array
+    {
+        if (blank($transaction->access_token)) {
+            $transaction->forceFill([
+                'access_token' => (string) Str::uuid(),
+            ])->save();
+        }
+
+        $shareUrl = route('transactions.public', [
+            'invoice' => $transaction->invoice,
+            'token' => $transaction->access_token,
+        ], true);
+        $message = 'Invoice '.$transaction->invoice.': '.$shareUrl;
+        $normalized = WhatsAppService::normalizePhone($transaction->customer?->no_telp);
+
+        return [
+            'message' => $message,
+            'share_url' => $shareUrl,
+            // wa.me tanpa nomor membuka WhatsApp tanpa tujuan;
+            // sertakan nomor pelanggan ternormalisasi seperti broadcast.
+            'whatsapp_url' => 'https://wa.me/'.($normalized ?? '').'?text='.urlencode($message),
+            'invoice' => $transaction->invoice,
+        ];
+    }
+
+    private function receivableSharePayload(Receivable $receivable): array
+    {
+        $shareText = sprintf(
+            'Pengingat piutang %s. Sisa tagihan Rp %s. Jatuh tempo: %s',
+            $receivable->invoice,
+            number_format($receivable->remaining, 0, ',', '.'),
+            optional($receivable->due_date)?->format('d/m/Y') ?? '-'
+        );
+        $normalized = WhatsAppService::normalizePhone($receivable->customer?->no_telp);
+
+        return [
+            'message' => $shareText,
+            'whatsapp_url' => 'https://wa.me/'.($normalized ?? '').'?text='.urlencode($shareText),
+            'invoice' => $receivable->invoice,
+        ];
+    }
+
+    /**
+     * Proses ulang kampanye share invoice/piutang: buat ulang log
+     * share dari transaksi/piutang asalnya (link + token terbaru),
+     * lalu kirim lewat gateway yang sama seperti broadcast. Log yang
+     * sudah terkirim dipertahankan (anti dobel) tetapi link-nya
+     * diperbarui agar yang tampil di Delivery Logs selalu bisa dibuka.
+     */
+    private function processInvoiceShareCampaign(CustomerCampaign $campaign, CarbonInterface $at): CustomerCampaign
+    {
+        $filters = $campaign->audience_filters ?? [];
+        $existingLog = $campaign->logs()->first();
+
+        $transaction = isset($filters['transaction_id'])
+            ? Transaction::with('customer')->find($filters['transaction_id'])
+            : ($existingLog?->transaction_id
+                ? Transaction::with('customer')->find($existingLog->transaction_id)
+                : null);
+        $receivable = ! $transaction && isset($filters['receivable_id'])
+            ? Receivable::with('customer')->find($filters['receivable_id'])
+            : (! $transaction && $existingLog?->receivable_id
+                ? Receivable::with('customer')->find($existingLog->receivable_id)
+                : null);
+
+        $alreadySent = $campaign->logs()
+            ->where('status', CustomerCampaignLog::STATUS_SENT)
+            ->exists();
+
+        // Log share yang ada dipakai ulang (bukan dihapus lalu dibuat
+        // baru): id log tetap sama sehingga job kirim yang sudah
+        // terjadwal mengenali status terkirimnya dan tidak mengirim
+        // dobel. Log lain sisa proses lama dibersihkan.
+        if ($existingLog) {
+            $campaign->logs()->whereKeyNot($existingLog->id)->delete();
+        }
+
+        if (! $transaction && ! $receivable) {
+            $campaign->logs()->updateOrCreate(
+                ['id' => $existingLog?->id],
+                [
+                    'customer_id' => $existingLog?->customer_id,
+                    'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
+                    'status' => CustomerCampaignLog::STATUS_FAILED,
+                    'payload' => [
+                        'message' => $campaign->message_template ?? '',
+                        'error' => 'Transaksi asal kampanye share invoice tidak ditemukan, link tidak dapat dibuat ulang.',
+                    ],
+                    'sent_at' => null,
+                ]
+            );
+            $campaign->update([
+                'status' => CustomerCampaign::STATUS_PROCESSED,
+                'processed_at' => $at,
+            ]);
+
+            return $campaign->fresh(['logs.customer', 'logs.transaction', 'logs.receivable']);
+        }
+
+        $customer = $transaction?->customer ?? $receivable?->customer;
+        $payload = $transaction
+            ? $this->invoiceSharePayload($transaction)
+            : $this->receivableSharePayload($receivable);
+        $outlet = $campaign->outlet_id
+            ? Outlet::find($campaign->outlet_id)
+            : ($transaction?->warehouse?->outlet ?? $receivable?->transaction?->warehouse?->outlet);
+        $normalized = WhatsAppService::normalizePhone($customer?->no_telp);
+
+        $knownError = $alreadySent ? null : match (true) {
+            ! $customer?->no_telp => 'Pelanggan tidak memiliki nomor WhatsApp.',
+            $normalized === null => WhatsAppService::invalidPhoneMessage($customer->no_telp),
+            default => $this->gatewayError($outlet),
+        };
+
+        $log = $campaign->logs()->updateOrCreate(
+            ['id' => $existingLog?->id],
+            [
+                'customer_id' => $customer?->id,
+                'transaction_id' => $transaction?->id,
+                'receivable_id' => $receivable?->id,
+                'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
+                'status' => match (true) {
+                    $alreadySent => CustomerCampaignLog::STATUS_SENT,
+                    $knownError !== null => CustomerCampaignLog::STATUS_FAILED,
+                    default => CustomerCampaignLog::STATUS_READY_TO_SEND,
+                },
+                'payload' => $knownError ? [...$payload, 'error' => $knownError] : $payload,
+                'sent_at' => $alreadySent ? $existingLog?->sent_at : null,
+            ]
+        );
+
+        if (! $alreadySent && ! $knownError) {
+            SendWhatsAppMessage::dispatch(
+                $normalized,
+                $payload['message'],
+                $outlet?->id,
+                $log->id,
+            )->onConnection('sync')->afterResponse();
+        }
+
+        $campaign->update([
+            'status' => CustomerCampaign::STATUS_READY,
+            'processed_at' => $at,
+        ]);
+        $this->refreshCampaignStatus($campaign);
+
+        return $campaign->fresh(['logs.customer', 'logs.transaction', 'logs.receivable']);
     }
 
     public function createInvoiceShareCampaignForReceivable(Receivable $receivable, int $userId): CustomerCampaign
     {
+        $receivable->loadMissing(['customer', 'transaction.warehouse.outlet']);
+        $outletId = $receivable->transaction?->warehouse?->outlet?->id;
+
         $campaign = CustomerCampaign::query()->firstOrCreate(
             ['context_key' => 'invoice-share-receivable-'.$receivable->id],
             [
                 'name' => 'Share Piutang '.$receivable->invoice,
+                'outlet_id' => $outletId,
                 'type' => CustomerCampaign::TYPE_INVOICE_SHARE,
                 'status' => CustomerCampaign::STATUS_READY,
                 'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
@@ -356,30 +553,15 @@ class CrmAutomationService
             ]
         );
 
-        $shareText = sprintf(
-            'Pengingat piutang %s. Sisa tagihan Rp %s. Jatuh tempo: %s',
-            $receivable->invoice,
-            number_format($receivable->remaining, 0, ',', '.'),
-            optional($receivable->due_date)?->format('d/m/Y') ?? '-'
-        );
+        if (! $campaign->outlet_id && $outletId) {
+            $campaign->update(['outlet_id' => $outletId]);
+        }
 
-        $campaign->logs()->updateOrCreate(
-            [
-                'receivable_id' => $receivable->id,
-                'customer_id' => $receivable->customer_id,
-            ],
-            [
-                'channel' => CustomerCampaign::CHANNEL_WHATSAPP_LINK,
-                'status' => CustomerCampaignLog::STATUS_READY_TO_SEND,
-                'payload' => [
-                    'message' => $shareText,
-                    'whatsapp_url' => 'https://wa.me/?text='.urlencode($shareText),
-                    'invoice' => $receivable->invoice,
-                ],
-            ]
+        return $this->sendInvoiceShareCampaign(
+            $campaign,
+            ['receivable_id' => $receivable->id, 'customer_id' => $receivable->customer_id],
+            $this->receivableSharePayload($receivable),
         );
-
-        return $campaign->fresh(['logs.customer', 'logs.receivable']);
     }
 
     public function generateScheduledReminders(?CarbonInterface $at = null): void
