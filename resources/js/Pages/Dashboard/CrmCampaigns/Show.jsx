@@ -109,7 +109,7 @@ export default function Show({ campaign }) {
                                         </Table.Td>
                                         <Table.Td>
                                             <p className="line-clamp-2 text-sm text-slate-600 dark:text-slate-300">{log.payload?.message || "-"}</p>
-                                            {log.payload?.error && (
+                                            {log.status === "failed" && log.payload?.error && (
                                                 <p className="mt-1 text-xs text-danger-600 dark:text-danger-400">{log.payload.error}</p>
                                             )}
                                         </Table.Td>
