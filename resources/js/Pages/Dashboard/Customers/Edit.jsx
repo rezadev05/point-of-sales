@@ -44,26 +44,41 @@ export default function Edit({ customer }) {
 
     const fetchRegencies = async (provinceId) => {
         if (!provinceId) return setRegencyList([]);
-        const res = await get(route("regions.regencies"), {
-            params: { province_id: provinceId },
-        });
-        setRegencyList(res.data);
+        try {
+            const res = await get(route("regions.regencies"), {
+                params: { province_id: provinceId },
+            });
+            setRegencyList(res.data);
+        } catch {
+            setRegencyList([]);
+            toast.error("Gagal memuat data kota/kabupaten. Coba pilih provinsi lagi.");
+        }
     };
 
     const fetchDistricts = async (regencyId) => {
         if (!regencyId) return setDistrictList([]);
-        const res = await get(route("regions.districts"), {
-            params: { regency_id: regencyId },
-        });
-        setDistrictList(res.data);
+        try {
+            const res = await get(route("regions.districts"), {
+                params: { regency_id: regencyId },
+            });
+            setDistrictList(res.data);
+        } catch {
+            setDistrictList([]);
+            toast.error("Gagal memuat data kecamatan. Coba pilih kota/kabupaten lagi.");
+        }
     };
 
     const fetchVillages = async (districtId) => {
         if (!districtId) return setVillageList([]);
-        const res = await get(route("regions.villages"), {
-            params: { district_id: districtId },
-        });
-        setVillageList(res.data);
+        try {
+            const res = await get(route("regions.villages"), {
+                params: { district_id: districtId },
+            });
+            setVillageList(res.data);
+        } catch {
+            setVillageList([]);
+            toast.error("Gagal memuat data kelurahan. Coba pilih kecamatan lagi.");
+        }
     };
 
     // Track previous selection to avoid clearing on initial mount
@@ -229,7 +244,15 @@ export default function Edit({ customer }) {
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <Field label="Provinsi" error={errors.province_id}>
+                            <Field
+                                label="Provinsi"
+                                error={errors.province_id}
+                                hint={
+                                    provinces.length === 0
+                                        ? "Data wilayah belum tersedia. Jalankan php artisan migrate lalu muat ulang halaman ini."
+                                        : undefined
+                                }
+                            >
                                 <Select
                                     value={data.province_id}
                                     onChange={(e) =>

@@ -60,6 +60,12 @@ class PermissionSeeder extends Seeder
         $create('customers-create');
         $create('customers-edit');
         $create('customers-delete');
+
+        // admin data wilayah (provinsi s.d. kelurahan)
+        $create('regions-access');
+        $create('regions-create');
+        $create('regions-update');
+        $create('regions-delete');
         $create('customer-vouchers-access');
         $create('customer-vouchers-create');
         $create('customer-vouchers-update');
