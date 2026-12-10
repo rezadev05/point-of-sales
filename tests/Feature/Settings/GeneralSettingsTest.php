@@ -354,8 +354,11 @@ class GeneralSettingsTest extends TestCase
             ->assertSessionHasErrors('timezone');
     }
 
-    public function test_shared_props_contract_and_logo_fallback(): void
+    public function test_shared_props_contract_metadata_only_from_general_settings(): void
     {
+        // Data toko terisi, Pengaturan Umum kosong: metadata web harus
+        // bawaan aplikasi, bukan nama/logo toko.
+        Setting::set('store_name', 'Nama Toko Berbeda');
         Setting::set('store_logo', 'store/logo-toko.png');
         QuickCashNominal::where('amount', 20000)->update(['is_active' => false]);
 
@@ -363,19 +366,21 @@ class GeneralSettingsTest extends TestCase
         $response->assertOk();
         $props = $this->sharedProps($response);
 
-        // Logo web kosong -> fallback logo toko.
-        $this->assertStringEndsWith('/storage/store/logo-toko.png', $props['appSettings']['webLogo']);
+        $this->assertSame('Dikasir', $props['appSettings']['websiteTitle']);
+        $this->assertNull($props['appSettings']['webLogo']);
         $this->assertNull($props['appSettings']['favicon']);
         $this->assertSame('Asia/Jakarta', $props['appSettings']['timezone']);
         $this->assertSame('TRX', $props['appSettings']['transactionIdPrefix']);
         $this->assertSame([10000, 50000, 100000], $props['quickCashNominals']);
 
+        Setting::set('website_title', 'Judul Umum');
         Setting::set('web_logo', 'branding/logo-web.png');
         Setting::set('favicon', 'branding/favicon.png');
         Setting::set('timezone', 'Asia/Jayapura');
         Setting::set('transaction_id_prefix', 'DC');
 
         $props = $this->sharedProps($this->get('/login')->assertOk());
+        $this->assertSame('Judul Umum', $props['appSettings']['websiteTitle']);
         $this->assertStringEndsWith('/storage/branding/logo-web.png', $props['appSettings']['webLogo']);
         $this->assertStringEndsWith('/storage/branding/favicon.png', $props['appSettings']['favicon']);
         $this->assertSame('Asia/Jayapura', $props['appSettings']['timezone']);
@@ -399,6 +404,8 @@ class GeneralSettingsTest extends TestCase
     public function test_transaction_resource_local_time_and_api_general(): void
     {
         Setting::set('timezone', 'Asia/Makassar');
+        Setting::set('store_name', 'Nama Toko Berbeda');
+        Setting::set('store_logo', 'store/logo-toko.png');
 
         $transaction = new Transaction([
             'invoice' => 'TRX-TEST',
@@ -415,6 +422,8 @@ class GeneralSettingsTest extends TestCase
         Sanctum::actingAs($user, ['dashboard-access']);
         $this->getJson('/api/v1/settings/general')
             ->assertOk()
+            ->assertJsonPath('data.appSettings.websiteTitle', 'Dikasir')
+            ->assertJsonPath('data.appSettings.webLogo', null)
             ->assertJsonPath('data.appSettings.timezone', 'Asia/Makassar')
             ->assertJsonPath('data.appSettings.transactionIdPrefix', 'TRX')
             ->assertJsonPath('data.quickCashNominals', [10000, 20000, 50000, 100000]);

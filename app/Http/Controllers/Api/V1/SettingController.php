@@ -39,13 +39,13 @@ class SettingController extends Controller
      * GET /api/v1/settings/general
      *
      * Pengaturan umum global (sama dengan shared props web):
-     * logo web, favicon, zona waktu, prefix ID transaksi,
-     * dan nominal cepat aktif.
+     * title website, logo web, favicon, zona waktu, prefix ID
+     * transaksi, dan nominal cepat aktif. Metadata hanya dari
+     * Pengaturan Umum; kosong = bawaan aplikasi, bukan data toko.
      */
     public function general(): JsonResponse
     {
-        $outlet = $this->outletAccessService->activeOutlet(request());
-        $webLogo = Setting::get('web_logo') ?: Setting::getForOutlet('store_logo', $outlet);
+        $webLogo = Setting::get('web_logo');
         $favicon = Setting::get('favicon');
 
         $url = fn ($path) => $path
@@ -56,6 +56,7 @@ class SettingController extends Controller
 
         return $this->ok([
             'appSettings' => [
+                'websiteTitle' => trim((string) (Setting::get('website_title') ?? '')) ?: 'Dikasir',
                 'webLogo' => $url($webLogo),
                 'favicon' => $url($favicon),
                 'timezone' => Timezone::current(),

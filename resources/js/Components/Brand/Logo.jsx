@@ -50,16 +50,16 @@ const TONES = {
 };
 
 /**
- * Logo web custom dari Pengaturan Umum (shared props appSettings.webLogo,
- * sudah fallback ke logo toko di backend). Null = logo bawaan Dikasir.
+ * Logo web dari Pengaturan Umum saja (shared props appSettings.webLogo).
+ * Null = logo bawaan Dikasir; logo/nama toko tidak pernah dipakai.
  * Dipakai semua tempat BrandLogo/BrandMark: sidebar, header, login, POS.
  */
 function useWebLogo() {
-    const { appSettings, storeProfile } = usePage().props;
+    const { appSettings } = usePage().props;
 
     return {
         src: appSettings?.webLogo || null,
-        alt: storeProfile?.name || appSettings?.websiteTitle || "Logo",
+        alt: appSettings?.websiteTitle || "Logo",
         title: appSettings?.websiteTitle || "Dikasir",
     };
 }

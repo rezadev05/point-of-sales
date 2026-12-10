@@ -84,7 +84,6 @@ class DineMenuController extends Controller
         })->values();
 
         $storeName = Setting::getForOutlet('store_name', $outlet, 'Restoran');
-        $storeLogo = Setting::getForOutlet('store_logo', $outlet);
 
         return Inertia::render('Public/DineMenu', [
             'table' => [
@@ -98,7 +97,6 @@ class DineMenuController extends Controller
             'products' => $products,
             'selfOrderEnabled' => $selfOrderEnabled,
             'storeName' => $storeName,
-            'storeLogo' => $storeLogo,
         ]);
     }
 }

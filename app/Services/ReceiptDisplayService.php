@@ -64,7 +64,9 @@ class ReceiptDisplayService
             ];
         }
 
-        $logo = Setting::getForOutlet('store_logo', $outlet) ?: Setting::get('web_logo');
+        // Header struk murni Profil Toko; logo web Pengaturan Umum
+        // tidak dipakai sebagai fallback struk.
+        $logo = Setting::getForOutlet('store_logo', $outlet);
         if ($logo && ! str_starts_with($logo, 'http') && ! str_starts_with($logo, '/storage')) {
             $logo = asset('storage/'.ltrim($logo, '/'));
         }
