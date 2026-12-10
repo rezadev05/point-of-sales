@@ -123,6 +123,36 @@ class AppIdentity
         return url('/manifest.webmanifest').'?v='.$this->version();
     }
 
+    /**
+     * Link ikon untuk <head> semua halaman HTML (app.blade.php, QR
+     * meja, dokumen thermal, laporan shift, docs API): satu sumber
+     * dari Pengaturan Umum agar favicon tidak ada yang tertinggal
+     * memakai bawaan browser. Kosong = ikon bawaan di public/.
+     */
+    public function iconLinksHtml(): string
+    {
+        $links = ['<link rel="manifest" href="'.e($this->manifestUrl()).'">'];
+
+        if ($this->faviconUrl()) {
+            $type = $this->faviconType() ? ' type="'.e($this->faviconType()).'"' : '';
+            $links[] = '<link rel="icon" href="'.e($this->faviconUrl()).'"'.$type.'>';
+            $links[] = '<link rel="icon" href="'.e($this->iconUrl(32)).'" sizes="32x32" type="image/png">';
+            $links[] = '<link rel="icon" href="'.e($this->iconUrl(16)).'" sizes="16x16" type="image/png">';
+        } elseif ($this->hasCustomIcon()) {
+            $links[] = '<link rel="icon" href="'.e($this->iconUrl(32)).'" sizes="32x32" type="image/png">';
+            $links[] = '<link rel="icon" href="'.e($this->iconUrl(16)).'" sizes="16x16" type="image/png">';
+        } else {
+            $links[] = '<link rel="icon" href="/favicon.ico" sizes="48x48">';
+            $links[] = '<link rel="icon" href="/favicon.svg" type="image/svg+xml">';
+            $links[] = '<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">';
+            $links[] = '<link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">';
+        }
+
+        $links[] = '<link rel="apple-touch-icon" href="'.e($this->iconUrl(180)).'">';
+
+        return implode("\n    ", $links);
+    }
+
     public function iconUrl(int $size, bool $maskable = false): string
     {
         if (! $this->hasCustomIcon()) {

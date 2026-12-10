@@ -6,6 +6,7 @@ use App\Enums\OrderType;
 use App\Models\CashierShift;
 use App\Models\ShiftCashMovement;
 use App\Models\Transaction;
+use App\Support\AppIdentity;
 
 class ThermalPrintService
 {
@@ -210,7 +211,31 @@ class ThermalPrintService
     {
         $text = $this->generateReceiptText($transaction, '80mm');
 
-        return '<pre style="font-family:monospace;font-size:12px;line-height:1.4;width:80mm;margin:0;padding:4mm;">'.e($text).'</pre>';
+        return $this->wrapHtml('Struk '.$transaction->invoice, $text);
+    }
+
+    /**
+     * Dokumen HTML lengkap untuk halaman print thermal: tanpa <head>
+     * browser memakai favicon bawaan, jadi title + favicon/manifest
+     * Pengaturan Umum (AppIdentity) selalu disertakan. Isi <pre>
+     * tidak berubah dari format thermal semula.
+     */
+    private function wrapHtml(string $title, string $text): string
+    {
+        $identity = app(AppIdentity::class);
+
+        return '<!DOCTYPE html>'."\n"
+            .'<html lang="id">'."\n"
+            .'<head>'."\n"
+            .'    <meta charset="utf-8">'."\n"
+            .'    <meta name="viewport" content="width=device-width, initial-scale=1">'."\n"
+            .'    '.$identity->iconLinksHtml()."\n"
+            .'    <title>'.e($title.' - '.$identity->title()).'</title>'."\n"
+            .'</head>'."\n"
+            .'<body style="margin:0;">'
+            .'<pre style="font-family:monospace;font-size:12px;line-height:1.4;width:80mm;margin:0;padding:4mm;">'.e($text).'</pre>'
+            .'</body>'."\n"
+            .'</html>';
     }
 
     public function generateShiftReportText(CashierShift $shift, string $paperSize = '80mm', string $reportType = 'X'): string
@@ -316,7 +341,7 @@ class ThermalPrintService
     {
         $text = $this->generateShiftReportText($shift, '80mm', $reportType);
 
-        return '<pre style="font-family:monospace;font-size:12px;line-height:1.4;width:80mm;margin:0;padding:4mm;">'.e($text).'</pre>';
+        return $this->wrapHtml("Laporan {$reportType} Shift #{$shift->id}", $text);
     }
 
     private function barcodeBars(string $value, int $width): string
