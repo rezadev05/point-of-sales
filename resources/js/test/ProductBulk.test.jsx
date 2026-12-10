@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import ProductsIndex from "../Pages/Dashboard/Products/Index";
 import BulkCreate from "../Pages/Dashboard/Products/BulkCreate";
+import BulkEdit from "../Pages/Dashboard/Products/BulkEdit";
 
 const mocks = vi.hoisted(() => ({
     routerGet: vi.fn(),
@@ -150,5 +151,86 @@ describe("Produk massal", () => {
             "/products.bulk-destroy",
             expect.objectContaining({ data: { ids: [1, 2] } })
         );
+    });
+
+    it("menu Aksi ringkas: Edit Massal nonaktif tanpa pilihan, aktif dengan jumlah terpilih", () => {
+        render(
+            <ProductsIndex products={products} categories={categories} filters={{}} />
+        );
+
+        // Tombol-tombol sekunder tidak lagi berjejer di header.
+        expect(
+            screen.queryByRole("button", { name: /Cetak All Barcode/ })
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole("button", { name: "Menu aksi produk" }));
+        expect(
+            screen.getByRole("menuitem", { name: /Cetak All Barcode/ })
+        ).toBeInTheDocument();
+        expect(screen.getByRole("menuitem", { name: /Export/ })).toBeInTheDocument();
+        expect(screen.getByRole("menuitem", { name: /Import/ })).toBeInTheDocument();
+        expect(
+            screen.getByRole("menuitem", { name: /Tambah Massal/ })
+        ).toBeInTheDocument();
+
+        const editMassal = screen.getByRole("menuitem", { name: /Edit Massal/ });
+        expect(editMassal).toBeDisabled();
+        expect(
+            screen.getByText("Pilih produk dulu dengan checkbox")
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText("Pilih Ayam Crispy"));
+        fireEvent.click(screen.getByLabelText("Pilih Es Teh"));
+
+        const editMassalAktif = screen.getByRole("menuitem", {
+            name: /Edit Massal/,
+        });
+        expect(editMassalAktif).not.toBeDisabled();
+        expect(screen.getByText("2 produk terpilih")).toBeInTheDocument();
+
+        fireEvent.click(editMassalAktif);
+        expect(mocks.routerGet).toHaveBeenCalledWith("/products.bulk-edit", {
+            ids: [1, 2],
+        });
+    });
+
+    it("edit massal menampilkan konteks terpilih dan pencarian lokal", () => {
+        const selected = [
+            {
+                id: 1, title: "Ayam Crispy", sku: "SKU-1", barcode: "BC-1",
+                category_id: 1, buy_price: 5000, sell_price: 9000, stock: 10,
+                track_stock: true, tax_type: "exclusive", tax_rate: 0,
+                is_composite: false, unit_id: 1, conversion_factor: 1,
+            },
+            {
+                id: 2, title: "Es Teh", sku: "SKU-2", barcode: "BC-2",
+                category_id: 2, buy_price: 1000, sell_price: 3000, stock: 20,
+                track_stock: true, tax_type: "exclusive", tax_rate: 0,
+                is_composite: false, unit_id: 1, conversion_factor: 1,
+            },
+        ];
+        render(
+            <BulkEdit products={selected} categories={categories} units={units} />
+        );
+
+        expect(screen.getByText(/2 produk terpilih untuk diedit/)).toBeInTheDocument();
+        expect(screen.getByDisplayValue("Ayam Crispy")).toBeInTheDocument();
+        expect(screen.getByDisplayValue("Es Teh")).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText("Cari di produk terpilih"), {
+            target: { value: "Es Teh" },
+        });
+        expect(screen.queryByDisplayValue("Ayam Crispy")).not.toBeInTheDocument();
+        // Nilai pencarian juga "Es Teh", jadi ada dua elemen bernilai sama.
+        expect(screen.getAllByDisplayValue("Es Teh")).toHaveLength(2);
+    });
+
+    it("edit massal tanpa pilihan menampilkan petunjuk memilih dulu", () => {
+        render(<BulkEdit products={[]} categories={categories} units={units} />);
+
+        expect(screen.getByText("Belum Ada Produk Terpilih")).toBeInTheDocument();
+        expect(
+            screen.getByText(/Pilih produk dulu dengan checkbox/)
+        ).toBeInTheDocument();
     });
 });

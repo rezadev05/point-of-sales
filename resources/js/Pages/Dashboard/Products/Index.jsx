@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { Menu, Transition } from "@headlessui/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import { Head, Link, router, usePage } from "@inertiajs/react";
 import Button, { IconButton, buttonStyles } from "@/Components/UI/Button";
@@ -35,6 +36,8 @@ import {
     IconX,
     IconPencil,
     IconStack2,
+    IconChevronDown,
+    IconDotsVertical,
 } from "@tabler/icons-react";
 import { formatCurrency } from "@/Utils/format";
 import { PRODUCT_SORT_OPTIONS } from "@/Utils/bulkProduct";
@@ -309,43 +312,154 @@ export default function Index({ products, categories = [], filters = {} }) {
                     actions={
                         <div
                             data-tour="products-actions"
-                            className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto"
+                            className="flex items-center gap-2"
                         >
-                        <Button
-                            variant="secondary"
-                            onClick={handlePrintAllBarcodes}
-                            className="w-full sm:w-auto"
-                        >
-                            <IconBarcode size={18} />
-                            Cetak All Barcode
-                        </Button>
-                        {canCreateProducts && (
-                            <>
-                                <a
-                                    href={route("export.products")}
-                                    className={buttonStyles({
-                                        variant: "secondary",
-                                        className: "w-full sm:w-auto",
-                                    })}
-                                >
-                                    <IconDownload size={18} />
-                                    Export
-                                </a>
-                                <Button
-                                    type="button"
+                            {/* Semua aksi sekunder dalam satu menu Aksi agar
+                                header ringkas, tidak berjejer panjang. */}
+                            <Menu as="div" className="relative">
+                                <Menu.Button
+                                    as={Button}
                                     variant="secondary"
-                                    onClick={() =>
-                                        document
-                                            .getElementById(
-                                                "import-products-input"
-                                            )
-                                            ?.click()
-                                    }
-                                    className="w-full sm:w-auto"
+                                    aria-label="Menu aksi produk"
+                                    className="relative"
                                 >
-                                    <IconUpload size={18} />
-                                    Import
-                                </Button>
+                                    <IconDotsVertical size={18} />
+                                    Aksi
+                                    {selectedProducts.length > 0 && (
+                                        <span
+                                            aria-label={`${selectedProducts.length} produk terpilih`}
+                                            className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary-600 px-1.5 py-0.5 text-xs font-semibold text-white"
+                                        >
+                                            {selectedProducts.length}
+                                        </span>
+                                    )}
+                                    <IconChevronDown
+                                        size={16}
+                                        className="text-slate-400 transition-transform ui-open:rotate-180"
+                                    />
+                                </Menu.Button>
+                                <Transition
+                                    as={Fragment}
+                                    enter="transition duration-100 ease-out"
+                                    enterFrom="transform scale-95 opacity-0"
+                                    enterTo="transform scale-100 opacity-100"
+                                    leave="transition duration-75 ease-in"
+                                    leaveFrom="transform scale-100 opacity-100"
+                                    leaveTo="transform scale-95 opacity-0"
+                                >
+                                    <Menu.Items className="absolute right-0 z-30 mt-2 w-72 origin-top-right rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10 focus:outline-none dark:border-slate-800 dark:bg-slate-900">
+                                        <Menu.Item>
+                                            {({ active }) => (
+                                                <Button
+                                                    variant="ghost"
+                                                    onClick={handlePrintAllBarcodes}
+                                                    className={`w-full !justify-start ${active ? "bg-slate-100 dark:bg-slate-800" : ""}`}
+                                                >
+                                                    <IconBarcode size={18} />
+                                                    Cetak All Barcode
+                                                </Button>
+                                            )}
+                                        </Menu.Item>
+                                        {canCreateProducts && (
+                                            <>
+                                                <Menu.Item>
+                                                    {({ active }) => (
+                                                        <a
+                                                            href={route("export.products")}
+                                                            className={buttonStyles({
+                                                                variant: "ghost",
+                                                                className: `w-full !justify-start ${active ? "bg-slate-100 dark:bg-slate-800" : ""}`,
+                                                            })}
+                                                        >
+                                                            <IconDownload size={18} />
+                                                            Export
+                                                        </a>
+                                                    )}
+                                                </Menu.Item>
+                                                <Menu.Item>
+                                                    {({ active }) => (
+                                                        <Button
+                                                            variant="ghost"
+                                                            onClick={() =>
+                                                                document
+                                                                    .getElementById(
+                                                                        "import-products-input"
+                                                                    )
+                                                                    ?.click()
+                                                            }
+                                                            className={`w-full !justify-start ${active ? "bg-slate-100 dark:bg-slate-800" : ""}`}
+                                                        >
+                                                            <IconUpload size={18} />
+                                                            Import
+                                                        </Button>
+                                                    )}
+                                                </Menu.Item>
+                                                <div className="my-1.5 border-t border-slate-100 dark:border-slate-800" />
+                                                <Menu.Item>
+                                                    {({ active }) => (
+                                                        <Link
+                                                            href={route("products.bulk-create")}
+                                                            className={buttonStyles({
+                                                                variant: "ghost",
+                                                                className: `w-full !justify-start ${active ? "bg-slate-100 dark:bg-slate-800" : ""}`,
+                                                            })}
+                                                        >
+                                                            <IconStack2 size={18} />
+                                                            Tambah Massal
+                                                        </Link>
+                                                    )}
+                                                </Menu.Item>
+                                            </>
+                                        )}
+                                        {canEditProducts && (
+                                            <Menu.Item
+                                                disabled={selectedProducts.length === 0}
+                                            >
+                                                {({ active, disabled }) => (
+                                                    <Button
+                                                        variant="ghost"
+                                                        disabled={disabled}
+                                                        title={
+                                                            disabled
+                                                                ? "Pilih produk dulu dengan checkbox"
+                                                                : undefined
+                                                        }
+                                                        onClick={() =>
+                                                            router.get(
+                                                                route("products.bulk-edit"),
+                                                                {
+                                                                    ids: selectedProducts.map(
+                                                                        (product) => product.id
+                                                                    ),
+                                                                }
+                                                            )
+                                                        }
+                                                        className={`!h-auto w-full !justify-start py-2 ${active && !disabled ? "bg-slate-100 dark:bg-slate-800" : ""}`}
+                                                    >
+                                                        <IconPencil size={18} />
+                                                        <span className="flex flex-col items-start leading-tight">
+                                                            <span className="inline-flex items-center gap-2">
+                                                                Edit Massal
+                                                                {selectedProducts.length > 0 && (
+                                                                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary-600 px-1.5 py-0.5 text-xs font-semibold text-white">
+                                                                        {selectedProducts.length}
+                                                                    </span>
+                                                                )}
+                                                            </span>
+                                                            <span className="text-xs font-normal text-slate-400 dark:text-slate-500">
+                                                                {selectedProducts.length > 0
+                                                                    ? `${selectedProducts.length} produk terpilih`
+                                                                    : "Pilih produk dulu dengan checkbox"}
+                                                            </span>
+                                                        </span>
+                                                    </Button>
+                                                )}
+                                            </Menu.Item>
+                                        )}
+                                    </Menu.Items>
+                                </Transition>
+                            </Menu>
+                            {canCreateProducts && (
                                 <Input
                                     id="import-products-input"
                                     type="file"
@@ -363,44 +477,19 @@ export default function Index({ products, categories = [], filters = {} }) {
                                             );
                                     }}
                                 />
-                            </>
-                        )}
-                        {canCreateProducts && (
-                            <Link
-                                href={route("products.bulk-create")}
-                                className={buttonStyles({
-                                    variant: "secondary",
-                                    className: "w-full sm:w-auto justify-center",
-                                })}
-                            >
-                                <IconStack2 size={18} />
-                                Tambah Massal
-                            </Link>
-                        )}
-                        {canEditProducts && (
-                            <Link
-                                href={route("products.bulk-edit")}
-                                className={buttonStyles({
-                                    variant: "secondary",
-                                    className: "w-full sm:w-auto justify-center",
-                                })}
-                            >
-                                <IconPencil size={18} />
-                                Edit Massal
-                            </Link>
-                        )}
-                        {canCreateProducts && (
-                            <Link
-                                href={route("products.create")}
-                                className={buttonStyles({
-                                    className:
-                                        "shadow-lg shadow-primary-500/30 w-full sm:w-auto justify-center",
-                                })}
-                            >
-                                <IconCirclePlus size={18} strokeWidth={1.5} />
-                                Tambah Produk
-                            </Link>
-                        )}
+                            )}
+                            {canCreateProducts && (
+                                <Link
+                                    href={route("products.create")}
+                                    className={buttonStyles({
+                                        className:
+                                            "shadow-lg shadow-primary-500/30 justify-center",
+                                    })}
+                                >
+                                    <IconCirclePlus size={18} strokeWidth={1.5} />
+                                    Tambah Produk
+                                </Link>
+                            )}
                         </div>
                     }
                 />

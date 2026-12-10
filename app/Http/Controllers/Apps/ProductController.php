@@ -378,24 +378,31 @@ class ProductController extends Controller
     }
 
     /**
-     * Edit produk massal: semua produk yang cocok dengan pencarian +
-     * filter kategori dalam satu tabel yang bisa diubah.
+     * Edit produk massal: hanya produk yang dipilih (ids) dari daftar
+     * produk. Tanpa ids halaman kosong dengan petunjuk memilih dulu,
+     * tidak pernah memuat semua produk. Id tidak valid/di luar data
+     * diabaikan tanpa error; urutan mengikuti urutan pilihan.
      */
     public function bulkEdit(Request $request)
     {
-        $products = Product::when($request->search, function ($products, $search) {
-            $products = $products->where(function ($query) use ($search) {
-                $query->where('title', 'like', '%'.$search.'%')
-                    ->orWhere('sku', 'like', '%'.$search.'%')
-                    ->orWhere('barcode', 'like', '%'.$search.'%');
-            });
-        })->when($request->filled('category_id'), function ($products) use ($request) {
-            $products = $products->where('category_id', $request->integer('category_id'));
-        })->with(['category', 'units']);
-        // Edit massal memakai daftar+sortir yang sama dengan daftar produk;
-        // tanpa pilihan sortir, urutan nama A-Z agar mudah dicari.
-        $this->applyProductSort($products, $request->input('sort'), defaultNameAsc: true);
-        $products = $products->get();
+        $rawIds = $request->input('ids', []);
+        if (is_string($rawIds)) {
+            $rawIds = explode(',', $rawIds);
+        }
+        $ids = collect(is_array($rawIds) ? $rawIds : [])
+            ->map(fn ($id) => (int) $id)
+            ->filter(fn (int $id) => $id > 0)
+            ->unique()
+            ->take(1000)
+            ->values();
+
+        $products = $ids->isEmpty()
+            ? collect()
+            : Product::whereIn('id', $ids)
+                ->with(['category', 'units'])
+                ->get()
+                ->sortBy(fn (Product $product) => $ids->search($product->id))
+                ->values();
 
         return Inertia::render('Dashboard/Products/BulkEdit', [
             'products' => $products->map(function (Product $product) {
@@ -419,13 +426,9 @@ class ProductController extends Controller
                     'conversion_factor' => $baseUnit?->pivot?->conversion_factor ?? 1,
                 ];
             })->values(),
+            'selectedIds' => $products->pluck('id')->values(),
             'categories' => Category::orderBy('name')->get(['id', 'name']),
             'units' => Unit::orderBy('code')->get(['id', 'code', 'symbol']),
-            'filters' => [
-                'search' => $request->input('search', ''),
-                'category_id' => $request->input('category_id', ''),
-                'sort' => $this->validProductSort($request->input('sort')),
-            ],
             'flash' => [
                 'success' => session('success'),
                 'error' => session('error'),
