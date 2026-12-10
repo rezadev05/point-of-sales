@@ -155,19 +155,22 @@ class ProductBulkTest extends TestCase
         $this->assertDatabaseCount('products', 1);
     }
 
-    public function test_bulk_edit_page_lists_all_matching_and_update_saves_changes(): void
+    public function test_bulk_edit_page_lists_only_selected_and_update_saves_changes(): void
     {
         $a = $this->makeProduct(['title' => 'Edit A']);
         $b = $this->makeProduct(['title' => 'Edit B', 'category_id' => $this->otherCategory->id]);
         $karton = Unit::firstOrCreate(['code' => 'KARTON'], ['code' => 'KARTON', 'name' => 'Karton', 'symbol' => 'krt']);
         $a->units()->attach($this->pcs->id, ['is_base' => true, 'conversion_factor' => 1, 'buy_price' => 5000, 'sell_price' => 9000]);
 
-        $this->get(route('products.bulk-edit', ['category_id' => $this->category->id]))
+        // Hanya produk terpilih yang dimuat, urutan mengikuti pilihan.
+        $this->get(route('products.bulk-edit', ['ids' => [$b->id, $a->id]]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard/Products/BulkEdit')
-                ->has('products', 1)
-                ->where('products.0.id', $a->id));
+                ->has('products', 2)
+                ->where('products.0.id', $b->id)
+                ->where('products.1.id', $a->id)
+                ->where('selectedIds', [$b->id, $a->id]));
 
         $row = fn (Product $p, array $overrides = []) => array_merge([
             'id' => $p->id,
@@ -280,6 +283,34 @@ class ProductBulkTest extends TestCase
         ]);
     }
 
+    public function test_bulk_edit_without_ids_loads_nothing_and_invalid_ids_are_ignored(): void
+    {
+        $a = $this->makeProduct(['title' => 'Terpilih A']);
+        $this->makeProduct(['title' => 'Tidak Terpilih']);
+
+        // Tanpa ids: halaman kosong, tidak memuat semua produk.
+        $this->get(route('products.bulk-edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard/Products/BulkEdit')
+                ->has('products', 0)
+                ->where('selectedIds', []));
+
+        // Id tidak valid, duplikat, dan bukan angka diabaikan tanpa 500;
+        // hanya id valid yang dimuat sekali.
+        $this->get(route('products.bulk-edit', ['ids' => [$a->id, $a->id, 999999, 'acak', 0, -1]]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('products', 1)
+                ->where('products.0.id', $a->id)
+                ->where('selectedIds', [$a->id]));
+
+        // Bentuk string koma juga diterima.
+        $this->get(route('products.bulk-edit', ['ids' => (string) $a->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('products', 1));
+    }
+
     public function test_bulk_update_invalid_row_saves_nothing(): void
     {
         $a = $this->makeProduct(['title' => 'Tetap A']);
@@ -353,7 +384,7 @@ class ProductBulkTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id]);
     }
 
-    public function test_index_and_bulk_edit_sort_orders(): void
+    public function test_index_sort_orders(): void
     {
         // Profit: Bravo 7000, Alpha 4000, Charlie 1000.
         $this->makeProduct(['title' => 'Alpha', 'buy_price' => 5000, 'sell_price' => 9000, 'stock' => 5]);
@@ -378,10 +409,6 @@ class ProductBulkTest extends TestCase
                     ->where('filters.sort', $sort)
                     ->where('products.data', fn ($data) => collect($data)->pluck('title')->all() === $titles));
 
-            $this->get(route('products.bulk-edit', ['sort' => $sort]))
-                ->assertOk()
-                ->assertInertia(fn (Assert $page) => $page
-                    ->where('products', fn ($data) => collect($data)->pluck('title')->all() === $titles));
         }
 
         // Sortir digabung filter kategori: hanya kategori Ayam, profit tertinggi dulu.
