@@ -5,13 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @php $identity = app(\App\Support\AppIdentity::class); @endphp
-    <link rel="manifest" href="{{ $identity->manifestUrl() }}">
-    @if ($identity->faviconUrl())
-        <link rel="icon" href="{{ $identity->faviconUrl() }}" @if ($identity->faviconType()) type="{{ $identity->faviconType() }}" @endif>
-    @else
-        <link rel="icon" href="{{ $identity->iconUrl(32) }}" sizes="32x32" type="image/png">
-    @endif
-    <link rel="apple-touch-icon" href="{{ $identity->iconUrl(180) }}">
+    {!! $identity->iconLinksHtml() !!}
     <title>QR {{ $table->name }} - {{ $identity->title() }}</title>
     <style>
         * { box-sizing: border-box; }

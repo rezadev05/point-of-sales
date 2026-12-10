@@ -2,9 +2,13 @@
 
 namespace Tests\Feature\Settings;
 
+use App\Models\CashierShift;
 use App\Models\Setting;
+use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class AppIdentityTest extends TestCase
@@ -137,5 +141,94 @@ class AppIdentityTest extends TestCase
         $this->assertStringContainsString('/storage/branding/favicon-umum.png', $html);
         $this->assertStringNotContainsString('Nama Toko Berbeda', $html);
         $this->assertStringNotContainsString('logo-toko.png', $html);
+    }
+
+    public function test_thermal_shift_and_docs_pages_use_general_settings_favicon(): void
+    {
+        Storage::fake('public');
+        $this->storePng('branding/favicon-umum.png');
+        Setting::set('website_title', 'Judul Umum');
+        Setting::set('favicon', 'branding/favicon-umum.png');
+
+        foreach (['transactions-access', 'cashier-shifts-access'] as $permission) {
+            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+        }
+        $user = User::factory()->create();
+        $user->givePermissionTo(['transactions-access', 'cashier-shifts-access']);
+
+        $transaction = Transaction::create([
+            'invoice' => 'TRX-FAVICON', 'cashier_id' => $user->id,
+            'discount' => 0, 'grand_total' => 1000, 'cash' => 1000, 'change' => 0,
+            'payment_method' => 'cash',
+        ]);
+        $shift = CashierShift::create([
+            'user_id' => $user->id, 'opened_by' => $user->id,
+            'opened_at' => now(), 'opening_cash' => 0, 'expected_cash' => 0,
+            'status' => CashierShift::STATUS_OPEN,
+        ]);
+
+        $pages = [
+            route('pdf.transactions.thermal', $transaction->invoice),
+            route('cashier-shifts.report', [$shift, 'x']),
+            route('cashier-shifts.report', [$shift, 'z']),
+        ];
+
+        foreach ($pages as $url) {
+            $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
+            $head = explode('</head>', $html)[0];
+            $this->assertStringContainsString('/storage/branding/favicon-umum.png', $head, $url);
+            $this->assertStringContainsString('rel="manifest"', $head, $url);
+            $this->assertStringContainsString('rel="apple-touch-icon"', $head, $url);
+            $this->assertStringContainsString('Judul Umum', $head, $url);
+            $this->assertStringNotContainsString('href="/favicon.ico"', $head, $url);
+        }
+
+        // Docs API Scramble memakai override view dengan sumber ikon
+        // yang sama (render penuh docs terlalu berat untuk unit test).
+        foreach (['docs', 'scalar'] as $view) {
+            $blade = file_get_contents(resource_path("views/vendor/scramble/{$view}.blade.php"));
+            $this->assertStringContainsString('iconLinksHtml()', $blade, $view);
+            $this->assertStringNotContainsString('/favicon.ico', $blade, $view);
+        }
+
+        // Audit: tidak ada favicon hardcoded di halaman HTML mana pun;
+        // semua lewat AppIdentity::iconLinksHtml().
+        $views = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(resource_path('views')));
+        foreach ($views as $file) {
+            if (! $file->isFile() || ! str_ends_with($file->getFilename(), '.blade.php')) {
+                continue;
+            }
+            $blade = file_get_contents($file->getPathname());
+            $this->assertStringNotContainsString('rel="icon"', $blade, $file->getPathname());
+            $this->assertStringNotContainsString('rel="apple-touch-icon"', $blade, $file->getPathname());
+        }
+    }
+
+    public function test_thermal_and_shift_pages_fall_back_to_default_favicon_when_general_settings_empty(): void
+    {
+        foreach (['transactions-access', 'cashier-shifts-access'] as $permission) {
+            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
+        }
+        $user = User::factory()->create();
+        $user->givePermissionTo(['transactions-access', 'cashier-shifts-access']);
+
+        $transaction = Transaction::create([
+            'invoice' => 'TRX-FAVICON-DEFAULT', 'cashier_id' => $user->id,
+            'discount' => 0, 'grand_total' => 1000, 'cash' => 1000, 'change' => 0,
+            'payment_method' => 'cash',
+        ]);
+        $shift = CashierShift::create([
+            'user_id' => $user->id, 'opened_by' => $user->id,
+            'opened_at' => now(), 'opening_cash' => 0, 'expected_cash' => 0,
+            'status' => CashierShift::STATUS_OPEN,
+        ]);
+
+        foreach ([route('pdf.transactions.thermal', $transaction->invoice), route('cashier-shifts.report', [$shift, 'x'])] as $url) {
+            $html = $this->actingAs($user)->get($url)->assertOk()->getContent();
+            $head = explode('</head>', $html)[0];
+            $this->assertStringContainsString('href="/favicon.ico"', $head, $url);
+            $this->assertStringContainsString('rel="apple-touch-icon" href="/apple-touch-icon.png"', $head, $url);
+            $this->assertStringContainsString('Dikasir', $head, $url);
+        }
     }
 }

@@ -91,21 +91,7 @@
         </script>
     @endif
 
-    <link rel="manifest" href="{{ $identity->manifestUrl() }}">
-    @if ($identity->faviconUrl())
-        <link rel="icon" href="{{ $identity->faviconUrl() }}" @if ($identity->faviconType()) type="{{ $identity->faviconType() }}" @endif>
-        <link rel="icon" href="{{ $identity->iconUrl(32) }}" sizes="32x32" type="image/png">
-        <link rel="icon" href="{{ $identity->iconUrl(16) }}" sizes="16x16" type="image/png">
-    @elseif ($identity->hasCustomIcon())
-        <link rel="icon" href="{{ $identity->iconUrl(32) }}" sizes="32x32" type="image/png">
-        <link rel="icon" href="{{ $identity->iconUrl(16) }}" sizes="16x16" type="image/png">
-    @else
-        <link rel="icon" href="/favicon.ico" sizes="48x48">
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-        <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
-        <link rel="icon" href="/favicon-16.png" sizes="16x16" type="image/png">
-    @endif
-    <link rel="apple-touch-icon" href="{{ $identity->iconUrl(180) }}">
+    {!! $identity->iconLinksHtml() !!}
 
     <title data-inertia>{{ $websiteTitle }}</title>
 
