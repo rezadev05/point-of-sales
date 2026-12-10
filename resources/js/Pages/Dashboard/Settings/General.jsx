@@ -125,7 +125,7 @@ function BrandingSection({ settings, canUpdate }) {
         <Section
             icon={<IconPhoto size={20} className="text-primary-500" />}
             title="Title Website, Logo Web & Favicon"
-            description="Title tampil di tab browser; kosong = Dikasir. Logo web tampil di sidebar, header, dan halaman login. Kosong = memakai logo toko, lalu logo bawaan. Favicon kosong = favicon bawaan."
+            description="Title tampil di tab browser; kosong = Dikasir. Logo web tampil di sidebar, header, dan halaman login; kosong = logo bawaan. Favicon kosong = favicon bawaan. Semua metadata web hanya dari Pengaturan Umum ini, bukan Profil Toko."
         >
             <form onSubmit={submit} className="space-y-4">
                 <div className="max-w-md">

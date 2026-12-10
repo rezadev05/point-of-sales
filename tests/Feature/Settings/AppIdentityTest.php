@@ -89,4 +89,53 @@ class AppIdentityTest extends TestCase
         $this->assertNotSame($first[1], $second[1]);
         $this->assertStringContainsString('<title data-inertia>Toko Berubah</title>', $htmlAfter);
     }
+
+    public function test_store_data_is_never_used_when_general_settings_empty(): void
+    {
+        Storage::fake('public');
+        $this->storePng('store/logo-toko.png');
+        Setting::set('app_setup_completed', '1');
+        Setting::set('store_name', 'Nama Toko Berbeda');
+        Setting::set('store_logo', 'store/logo-toko.png');
+
+        $manifest = json_decode($this->get('/manifest.webmanifest')->assertOk()->getContent(), true);
+        $this->assertSame('Dikasir — Sistem Kasir untuk UMKM', $manifest['name']);
+        $this->assertSame('Dikasir', $manifest['short_name']);
+        $this->assertSame('/images/icon-192.png', $manifest['icons'][0]['src']);
+        $this->assertSame('/images/maskable-512.png', $manifest['icons'][2]['src']);
+
+        // Hanya head yang metadata; storeProfile di body adalah data bisnis.
+        $html = explode('</head>', $this->get('/login')->assertOk()->getContent())[0];
+        $this->assertStringContainsString('<title data-inertia>Dikasir</title>', $html);
+        $this->assertStringContainsString('name="application-name" content="Dikasir"', $html);
+        $this->assertStringContainsString('property="og:site_name" content="Dikasir"', $html);
+        $this->assertStringContainsString('rel="apple-touch-icon" href="/apple-touch-icon.png"', $html);
+        $this->assertStringNotContainsString('Nama Toko Berbeda', $html);
+        $this->assertStringNotContainsString('logo-toko.png', $html);
+    }
+
+    public function test_general_settings_win_over_different_store_data(): void
+    {
+        Storage::fake('public');
+        $this->storePng('store/logo-toko.png');
+        $this->storePng('branding/logo-umum.png');
+        $this->storePng('branding/favicon-umum.png');
+        Setting::set('app_setup_completed', '1');
+        Setting::set('store_name', 'Nama Toko Berbeda');
+        Setting::set('store_logo', 'store/logo-toko.png');
+        Setting::set('website_title', 'Judul Umum');
+        Setting::set('web_logo', 'branding/logo-umum.png');
+        Setting::set('favicon', 'branding/favicon-umum.png');
+
+        $manifest = json_decode($this->get('/manifest.webmanifest')->assertOk()->getContent(), true);
+        $this->assertSame('Judul Umum', $manifest['name']);
+        $this->assertStringContainsString('/pwa-icon/192.png?v=', $manifest['icons'][0]['src']);
+
+        $html = explode('</head>', $this->get('/login')->assertOk()->getContent())[0];
+        $this->assertStringContainsString('<title data-inertia>Judul Umum</title>', $html);
+        $this->assertStringContainsString('property="og:image" content="http://localhost/storage/branding/logo-umum.png"', $html);
+        $this->assertStringContainsString('/storage/branding/favicon-umum.png', $html);
+        $this->assertStringNotContainsString('Nama Toko Berbeda', $html);
+        $this->assertStringNotContainsString('logo-toko.png', $html);
+    }
 }

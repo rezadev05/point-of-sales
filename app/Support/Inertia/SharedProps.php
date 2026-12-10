@@ -60,7 +60,7 @@ class SharedProps
             'receivableAgingSummary' => $user ? $this->receivableService->getAgingSummary($warehouseIds) : null,
             'activeCashierShift' => $this->activeCashierShift($activeShift),
             'storeProfile' => $this->storeProfile($storeOutlet),
-            'appSettings' => $this->appSettings($storeOutlet),
+            'appSettings' => $this->appSettings(),
             'quickCashNominals' => $this->quickCashNominals(),
             'printerSettings' => $this->printerSettings($storeOutlet),
             'receiptSettings' => $this->receiptSettings($storeOutlet),
@@ -307,38 +307,28 @@ class SharedProps
 
     /**
      * Pengaturan umum global untuk semua halaman (termasuk login):
-     * title website (fallback "Dikasir"), logo web (fallback logo
-     * toko, lalu null = logo bawaan), favicon (null = favicon
-     * bawaan), zona waktu efektif, dan prefix ID transaksi efektif.
+     * title website (kosong = "Dikasir"), logo web (kosong = null =
+     * logo bawaan; logo toko tidak pernah dipakai), favicon (null =
+     * favicon bawaan), zona waktu, dan prefix ID transaksi efektif.
      */
-    private function appSettings(?Outlet $outlet): array
+    private function appSettings(): array
     {
         // Satu query untuk semua key (shared props sensitif query);
         // tabel settings belum ada (pra-migrasi) = nilai bawaan.
         try {
             $rows = DB::table('settings')
-                ->whereIn('key', ['website_title', 'web_logo', 'favicon', 'timezone', 'transaction_id_prefix', 'store_logo'])
-                ->where(function ($query) use ($outlet) {
-                    $query->whereNull('outlet_id');
-                    if ($outlet) {
-                        $query->orWhere('outlet_id', $outlet->id);
-                    }
-                })
+                ->whereIn('key', ['website_title', 'web_logo', 'favicon', 'timezone', 'transaction_id_prefix'])
+                ->whereNull('outlet_id')
                 ->get(['key', 'value', 'outlet_id']);
         } catch (\Throwable) {
             $rows = collect();
         }
 
-        $global = $rows->whereNull('outlet_id')->pluck('value', 'key');
-        $storeLogo = $outlet
-            ? ($rows->firstWhere(fn ($row) => $row->key === 'store_logo' && (int) $row->outlet_id === $outlet->id)?->value
-                ?? $global->get('store_logo'))
-            : $global->get('store_logo');
+        $global = $rows->pluck('value', 'key');
 
         return [
             'websiteTitle' => trim((string) ($global->get('website_title') ?? '')) ?: 'Dikasir',
-            'webLogo' => $this->assetUrl($global->get('web_logo'))
-                ?? $this->assetUrl($storeLogo),
+            'webLogo' => $this->assetUrl($global->get('web_logo')),
             'favicon' => $this->assetUrl($global->get('favicon')),
             'timezone' => Timezone::current($global->get('timezone') ?? ''),
             'transactionIdPrefix' => TransactionId::prefix($global->get('transaction_id_prefix') ?? ''),

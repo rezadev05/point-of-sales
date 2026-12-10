@@ -63,10 +63,13 @@ class AppIdentity
         };
     }
 
-    /** Logo web custom, fallback logo toko global, atau null. */
+    /**
+     * Logo web dari Pengaturan Umum saja, atau null = logo bawaan.
+     * Logo toko (Profil Toko) tidak pernah dipakai metadata web.
+     */
     public function logoPath(): ?string
     {
-        return $this->settingPath('web_logo') ?? $this->settingPath('store_logo');
+        return $this->settingPath('web_logo');
     }
 
     public function logoUrl(): ?string
@@ -75,8 +78,8 @@ class AppIdentity
     }
 
     /**
-     * Sumber ikon aplikasi: favicon custom menang, lalu logo web,
-     * lalu logo toko. Null = ikon bawaan di public/.
+     * Sumber ikon aplikasi: favicon custom menang, lalu logo web
+     * Pengaturan Umum. Null = ikon bawaan di public/.
      */
     public function iconSourcePath(): ?string
     {
@@ -226,7 +229,7 @@ class AppIdentity
 
             return $this->settings = Setting::query()
                 ->whereNull('outlet_id')
-                ->whereIn('key', ['website_title', 'web_logo', 'favicon', 'store_logo'])
+                ->whereIn('key', ['website_title', 'web_logo', 'favicon'])
                 ->pluck('value', 'key')
                 ->all();
         } catch (\Throwable) {

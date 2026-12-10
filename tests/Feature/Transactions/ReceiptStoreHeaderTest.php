@@ -77,6 +77,7 @@ class ReceiptStoreHeaderTest extends TestCase
         ]);
 
         Setting::set('store_address', '');
+        Setting::set('web_logo', 'branding/logo-web.png');
         $header = app(ReceiptDisplayService::class)->storeHeaderForOutlet($bare);
 
         // Profil toko outlet lain tidak bocor, data outlet tidak jadi header.
@@ -85,6 +86,8 @@ class ReceiptStoreHeaderTest extends TestCase
         $this->assertSame('', $header['phone']);
         $this->assertSame('', $header['email']);
         $this->assertSame('', $header['website']);
+        // Logo web Pengaturan Umum bukan fallback header struk.
+        $this->assertNull($header['logo']);
     }
 
     public function test_social_comes_from_store_profile(): void
