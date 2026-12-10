@@ -202,7 +202,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/sales-returns', [V1SalesReturnController::class, 'listReturns'])->name('api.sales-returns.index');
             Route::get('/sales-returns/create/{transaction}', [V1SalesReturnController::class, 'createFor'])->name('api.sales-returns.create');
             Route::get('/sales-returns/{salesReturn}', [V1SalesReturnController::class, 'showReturn'])->name('api.sales-returns.show');
-            Route::post('/sales-returns', [V1SalesReturnController::class, 'createReturn'])->name('api.sales-returns.store');
+            Route::post('/sales-returns/{transaction?}', [V1SalesReturnController::class, 'createReturn'])->name('api.sales-returns.store');
             Route::put('/sales-returns/{salesReturn}', [V1SalesReturnController::class, 'updateReturn'])->name('api.sales-returns.update');
             Route::post('/sales-returns/{salesReturn}/complete', [V1SalesReturnController::class, 'completeReturn'])->name('api.sales-returns.complete');
         });

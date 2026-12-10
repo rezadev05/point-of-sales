@@ -112,4 +112,34 @@ describe('Nominal retur penjualan', () => {
         // Kumulatif: round(10000*2/3) - round(10000*1/3) = 6667 - 3333 = 3334.
         expect(screen.getAllByText(/3\.334/).length).toBeGreaterThan(0);
     });
+    it('retur modifier saja menampilkan nominal modifier terpilih', () => {
+        renderForm({
+            ...detailDuaProduk,
+            price: 34000,
+            product_total: 26000,
+            product_tax_allocation: 0,
+            modifiers: [
+                {
+                    id: 7,
+                    name: 'Saus BBQ',
+                    price_delta: 4000,
+                    qty: 2,
+                    total: 8000,
+                    tax_allocation: 0,
+                    returned_completed_qty: 0,
+                    remaining_returnable_qty: 2,
+                    draft_qty_return: 0,
+                },
+            ],
+            product: { title: 'Ayam Crispy BBQ', barcode: 'SKU-2', sku: 'SKU-2' },
+        });
+
+        fireEvent.change(
+            screen.getByLabelText('Qty retur modifier Saus BBQ'),
+            { target: { value: '1' } },
+        );
+
+        expect(screen.getAllByText(/4\.000/).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/17\.000/)).not.toBeInTheDocument();
+    });
 });

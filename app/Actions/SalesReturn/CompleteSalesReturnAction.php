@@ -45,7 +45,8 @@ class CompleteSalesReturnAction
                 'transaction.details.modifiers',
                 'transaction.details.product',
                 'items.product',
-                'items.transactionDetail',
+                'items.modifiers',
+                'items.transactionDetail.modifiers',
             ]);
 
             // Profit baris transaksi asal (termasuk alokasi potongan
@@ -66,12 +67,17 @@ class CompleteSalesReturnAction
                 excludeSalesReturnId: $salesReturn->id,
             );
 
+            $returnedModifierQtyMap = $this->salesReturnService->getCompletedReturnedModifierQtyMap(
+                $salesReturn->transaction_id,
+                excludeSalesReturnId: $salesReturn->id,
+            );
+
             foreach ($salesReturn->items as $item) {
                 $detail = $item->transactionDetail;
 
-                if (! $detail || $item->qty_return < 1) {
+                if (! $detail || ($item->qty_return < 1 && $item->modifiers->sum('qty_return') < 1)) {
                     throw ValidationException::withMessages([
-                        'sales_return' => 'Seluruh item retur harus memiliki kuantitas minimal 1.',
+                        'sales_return' => 'Seluruh item retur harus memiliki kuantitas produk atau modifier minimal 1.',
                     ]);
                 }
 
@@ -83,6 +89,15 @@ class CompleteSalesReturnAction
                         'sales_return' => 'Ada item retur yang melebihi sisa qty yang bisa diretur.',
                     ]);
                 }
+
+                foreach ($item->modifiers as $modifier) {
+                    $modifierReturnedBefore = (float) ($returnedModifierQtyMap[$modifier->transaction_detail_modifier_id] ?? 0);
+                    if ((float) $modifier->qty_return > $modifier->qty_sold - $modifierReturnedBefore + 0.0001) {
+                        throw ValidationException::withMessages([
+                            'sales_return' => "Qty retur modifier {$modifier->name} melebihi sisa yang bisa diretur.",
+                        ]);
+                    }
+                }
             }
 
             foreach ($salesReturn->items as $item) {
@@ -91,7 +106,7 @@ class CompleteSalesReturnAction
                 // Stock effect is in base units: selling qty x conversion factor.
                 $baseQty = (int) round((int) $item->qty_return * (float) ($detail->conversion_factor ?? 1));
 
-                if ($item->restock_to_inventory && $item->product) {
+                if ($item->qty_return > 0 && $item->restock_to_inventory && $item->product) {
                     $product = $item->product()->lockForUpdate()->first();
 
                     if ($product) {
@@ -123,12 +138,20 @@ class CompleteSalesReturnAction
                 }
 
                 $returnedBefore = (int) ($returnedQtyMap[$detail->id] ?? 0);
-                $margin = $this->profitCalculator->returnReversal(
-                    $lineProfits[$detail->id] ?? 0,
-                    (int) $detail->qty,
-                    $returnedBefore,
-                    (int) $item->qty_return
-                );
+                // Retur baru membalik profit komponen produk + modifier
+                // yang dipilih (tersimpan saat draft dibuat); retur lama
+                // tanpa pilihan modifier tetap proporsional qty produk.
+                $margin = $item->has_modifier_selection
+                    ? (int) ($item->profit_reversal ?? 0)
+                    : $this->profitCalculator->returnReversal(
+                        $lineProfits[$detail->id] ?? 0,
+                        (int) $detail->qty,
+                        $returnedBefore,
+                        (int) $item->qty_return
+                    );
+                if (! $item->has_modifier_selection) {
+                    $item->update(['profit_reversal' => $margin]);
+                }
 
                 Profit::create([
                     'transaction_id' => $salesReturn->transaction_id,
@@ -186,7 +209,7 @@ class CompleteSalesReturnAction
         });
 
         $salesReturn->refresh();
-        $salesReturn->load('items.product');
+        $salesReturn->load('items.product', 'items.modifiers');
         $this->auditLogService->log(
             event: 'sales_return.completed',
             module: 'sales_returns',

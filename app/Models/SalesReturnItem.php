@@ -20,6 +20,11 @@ class SalesReturnItem extends Model
         'subtotal',
         'return_reason',
         'restock_to_inventory',
+        'has_modifier_selection',
+        'product_subtotal',
+        'modifier_subtotal',
+        'tax_amount',
+        'profit_reversal',
     ];
 
     protected $casts = [
@@ -32,6 +37,11 @@ class SalesReturnItem extends Model
         'unit_price' => 'integer',
         'subtotal' => 'integer',
         'restock_to_inventory' => 'boolean',
+        'has_modifier_selection' => 'boolean',
+        'product_subtotal' => 'integer',
+        'modifier_subtotal' => 'integer',
+        'tax_amount' => 'integer',
+        'profit_reversal' => 'integer',
     ];
 
     public function salesReturn()
@@ -42,6 +52,11 @@ class SalesReturnItem extends Model
     public function transactionDetail()
     {
         return $this->belongsTo(TransactionDetail::class);
+    }
+
+    public function modifiers()
+    {
+        return $this->hasMany(SalesReturnItemModifier::class);
     }
 
     public function product()

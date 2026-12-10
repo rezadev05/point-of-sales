@@ -70,11 +70,14 @@ class SalesReturnController extends Controller
         return $this->ok($this->salesReturnQuery->transformTransactionForEditor($transaction));
     }
 
-    public function createReturn(StoreSalesReturnRequest $request, Transaction $transaction): JsonResponse
+    public function createReturn(StoreSalesReturnRequest $request, ?Transaction $transaction = null): JsonResponse
     {
         $this->salesReturnService->ensureSalesReturnTablesExist();
 
-        $transaction = $this->salesReturnQuery->resolveAccessibleTransaction($request->user(), $transaction->id);
+        // Transaksi dari segmen URL, atau transaction_id di body
+        // untuk klien lama yang POST ke /sales-returns saja.
+        $transactionId = $transaction?->id ?? (int) $request->input('transaction_id');
+        $transaction = $this->salesReturnQuery->resolveAccessibleTransaction($request->user(), $transactionId);
         $salesReturn = $this->createSalesReturnAction->execute(
             $transaction,
             CreateSalesReturnData::fromArray($request->validated()),
