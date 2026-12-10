@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\DB;
  * nilai retur dari pendapatan. Retur yang masih draft tidak dihitung.
  * Nilai retur diatribusikan ke transaksi asal (bukan tanggal retur),
  * sama seperti pembalikan keuntungan lewat tabel profits.
- * transaction_details.price adalah total line, jadi nilai per detail
- * adalah qty_return * (price / qty).
+ * Nilai retur adalah subtotal tersimpan per item retur: komponen
+ * produk + modifier yang dipilih + porsi PPN exclusive. Retur lama
+ * subtotalnya proporsional total baris, jadi hasilnya sama seperti
+ * rumus qty_return * (price / qty) sebelumnya.
  */
 trait CompletedReturns
 {
@@ -25,7 +27,7 @@ trait CompletedReturns
             ->join('sales_return_items as sri', 'sri.sales_return_id', '=', 'sales_returns.id')
             ->join('transaction_details as rtd', 'rtd.id', '=', 'sri.transaction_detail_id')
             ->where('sales_returns.status', SalesReturnStatus::Completed->value)
-            ->selectRaw('sales_returns.transaction_id, COALESCE(SUM(sri.qty_return * (rtd.price * 1.0 / NULLIF(rtd.qty, 0))), 0) as returned_total')
+            ->selectRaw('sales_returns.transaction_id, COALESCE(SUM(sri.subtotal), 0) as returned_total')
             ->groupBy('sales_returns.transaction_id');
     }
 
@@ -38,7 +40,7 @@ trait CompletedReturns
             ->join('sales_return_items as sri', 'sri.sales_return_id', '=', 'sales_returns.id')
             ->join('transaction_details as rtd', 'rtd.id', '=', 'sri.transaction_detail_id')
             ->where('sales_returns.status', SalesReturnStatus::Completed->value)
-            ->selectRaw('sri.transaction_detail_id, COALESCE(SUM(sri.qty_return * (rtd.price * 1.0 / NULLIF(rtd.qty, 0))), 0) as returned_total, COALESCE(SUM(sri.qty_return), 0) as qty_returned')
+            ->selectRaw('sri.transaction_detail_id, COALESCE(SUM(sri.subtotal), 0) as returned_total, COALESCE(SUM(sri.qty_return), 0) as qty_returned, COALESCE(SUM(sri.profit_reversal), 0) as profit_returned, COALESCE(SUM(CASE WHEN sri.profit_reversal IS NULL THEN sri.qty_return ELSE 0 END), 0) as legacy_qty_returned')
             ->groupBy('sri.transaction_detail_id');
     }
 
@@ -106,11 +108,18 @@ trait CompletedReturns
             .' - COALESCE(modc.modifier_cost_total, 0))';
     }
 
-    /** Profit baris neto retur selesai (butuh join ret per detail). */
+    /**
+     * Profit baris neto retur selesai (butuh join ret per detail).
+     * Retur baru membalik profit komponen produk + modifier terpilih
+     * (profit_reversal tersimpan); retur lama tanpa nilai itu tetap
+     * proporsional qty produk seperti sebelumnya.
+     */
     protected function netLineProfitExpression(string $detail = 'td', string $product = 'p'): string
     {
         $lineProfit = $this->lineProfitExpression($detail, $product);
 
-        return "({$lineProfit} - ROUND({$lineProfit} * COALESCE(ret.qty_returned, 0) * 1.0 / NULLIF({$detail}.qty, 0)))";
+        return "({$lineProfit}"
+            .' - COALESCE(ret.profit_returned, 0)'
+            ." - ROUND({$lineProfit} * COALESCE(ret.legacy_qty_returned, 0) * 1.0 / NULLIF({$detail}.qty, 0)))";
     }
 }

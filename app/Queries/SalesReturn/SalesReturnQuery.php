@@ -8,6 +8,7 @@ use App\Models\SalesReturnItem;
 use App\Models\Transaction;
 use App\Models\TransactionDetail;
 use App\Models\User;
+use App\Services\SalesReturnService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -15,6 +16,10 @@ use Illuminate\Support\Facades\Gate;
 
 class SalesReturnQuery
 {
+    public function __construct(
+        private readonly SalesReturnService $salesReturnService,
+    ) {}
+
     public function paginate(User $user, array $filters, int $perPage = 10): LengthAwarePaginator
     {
         return SalesReturn::query()
@@ -43,8 +48,11 @@ class SalesReturnQuery
                 'cashier:id,name',
                 'customer:id,name',
                 'receivable',
-                'details.product:id,title,barcode,sku,buy_price',
+                'details.product:id,title,barcode,sku,buy_price,tax_type,tax_rate',
+                'details.modifiers',
                 'details.salesReturnItems.salesReturn:id,status',
+                'details.salesReturnItems.modifiers',
+                'adjustments',
             ])
             ->when(! $user->isSuperAdmin(), fn (Builder $query) => $query->where('cashier_id', $user->id))
             ->findOrFail($transactionId);
@@ -66,10 +74,14 @@ class SalesReturnQuery
                 'transaction.cashier:id,name',
                 'transaction.customer:id,name',
                 'transaction.receivable',
-                'transaction.details.product:id,title,barcode,sku,buy_price',
+                'transaction.details.product:id,title,barcode,sku,buy_price,tax_type,tax_rate',
+                'transaction.details.modifiers',
                 'transaction.details.salesReturnItems.salesReturn:id,status',
+                'transaction.details.salesReturnItems.modifiers',
+                'transaction.adjustments',
                 'items.product:id,title,barcode,sku,buy_price',
-                'items.transactionDetail:id,transaction_id,product_id,qty,price',
+                'items.modifiers',
+                'items.transactionDetail',
             ])
             ->when(! $user->isSuperAdmin(), function (Builder $query) use ($user) {
                 $query->whereHas('transaction', fn (Builder $builder) => $builder->where('cashier_id', $user->id));
@@ -114,12 +126,15 @@ class SalesReturnQuery
                 'remaining' => (int) $transaction->receivable->remaining,
             ] : null,
             'details' => $transaction->details->map(function (TransactionDetail $detail) use ($draftItems) {
-                $completedReturnedQty = (int) $detail->salesReturnItems
-                    ->filter(fn (SalesReturnItem $item) => $item->salesReturn?->status === SalesReturnStatus::Completed)
-                    ->sum('qty_return');
+                $completedItems = $detail->salesReturnItems
+                    ->filter(fn (SalesReturnItem $item) => $item->salesReturn?->status === SalesReturnStatus::Completed);
+                $completedReturnedQty = (int) $completedItems->sum('qty_return');
 
                 $draftItem = $draftItems->get($detail->id);
                 $qtySold = (int) $detail->qty;
+                $components = $this->salesReturnService->lineComponentBreakdown($detail);
+                $draftModifiers = collect($draftItem?->modifiers ?? [])
+                    ->keyBy('transaction_detail_modifier_id');
 
                 return [
                     'id' => $detail->id,
@@ -134,11 +149,47 @@ class SalesReturnQuery
                     'price' => (int) $detail->price,
                     'returned_completed_qty' => $completedReturnedQty,
                     'remaining_returnable_qty' => max(0, $qtySold - $completedReturnedQty),
+                    'product_total' => $components['product_total'],
+                    'product_tax_allocation' => $components['product_tax_allocation'],
+                    'modifiers' => collect($components['modifiers'])->map(function (array $component) use ($completedItems, $draftModifiers, $qtySold) {
+                        $modifier = $component['modifier'];
+                        $returnedCompletedQty = 0.0;
+                        foreach ($completedItems as $completedItem) {
+                            if ($completedItem->has_modifier_selection) {
+                                $returnedCompletedQty += (float) $completedItem->modifiers
+                                    ->where('transaction_detail_modifier_id', $modifier->id)
+                                    ->sum('qty_return');
+                            } else {
+                                // Retur lama implisit proporsional qty produk.
+                                $returnedCompletedQty += $component['qty'] * (int) $completedItem->qty_return / max(1, $qtySold);
+                            }
+                        }
+                        $remaining = max(0, $component['qty'] - $returnedCompletedQty);
+
+                        return [
+                            'id' => $modifier->id,
+                            'modifier_id' => $modifier->modifier_id,
+                            'group_name' => $modifier->group_name,
+                            'name' => $modifier->name,
+                            'price_delta' => (int) $modifier->price_delta,
+                            'cost_delta' => (int) ($modifier->cost_delta ?? 0),
+                            'qty' => $component['qty'],
+                            'total' => $component['total'],
+                            'tax_allocation' => $component['tax_allocation'],
+                            'returned_completed_qty' => $returnedCompletedQty,
+                            'remaining_returnable_qty' => (int) floor($remaining + 0.0001),
+                            'draft_qty_return' => (int) ($draftModifiers->get($modifier->id)?->qty_return ?? 0),
+                        ];
+                    })->values(),
                     'draft_item' => $draftItem ? [
                         'qty_return' => (int) $draftItem->qty_return,
                         'return_reason' => $draftItem->return_reason,
                         'restock_to_inventory' => (bool) $draftItem->restock_to_inventory,
                         'subtotal' => (int) $draftItem->subtotal,
+                        'modifiers' => $draftItem->modifiers->map(fn ($modifier) => [
+                            'transaction_detail_modifier_id' => $modifier->transaction_detail_modifier_id,
+                            'qty_return' => (int) $modifier->qty_return,
+                        ])->values(),
                     ] : null,
                 ];
             })->values(),
@@ -187,6 +238,21 @@ class SalesReturnQuery
                     'subtotal' => (int) $item->subtotal,
                     'return_reason' => $item->return_reason,
                     'restock_to_inventory' => (bool) $item->restock_to_inventory,
+                    'product_subtotal' => (int) $item->product_subtotal,
+                    'modifier_subtotal' => (int) $item->modifier_subtotal,
+                    'tax_amount' => (int) $item->tax_amount,
+                    'modifiers' => $item->modifiers->map(fn ($modifier) => [
+                        'id' => $modifier->id,
+                        'transaction_detail_modifier_id' => $modifier->transaction_detail_modifier_id,
+                        'group_name' => $modifier->group_name,
+                        'name' => $modifier->name,
+                        'price_delta' => (int) $modifier->price_delta,
+                        'cost_delta' => (int) $modifier->cost_delta,
+                        'qty_sold' => (int) $modifier->qty_sold,
+                        'qty_return' => (float) $modifier->qty_return,
+                        'subtotal' => (int) $modifier->subtotal,
+                        'tax_amount' => (int) $modifier->tax_amount,
+                    ])->values(),
                 ];
             })->values(),
         ];
@@ -194,12 +260,23 @@ class SalesReturnQuery
 
     public function transactionHasReturnableItems(Transaction $transaction): bool
     {
-        return $transaction->details->contains(function (TransactionDetail $detail) {
+        $returnedModifierQtyMap = $this->salesReturnService
+            ->getCompletedReturnedModifierQtyMap($transaction->id);
+
+        return $transaction->details->contains(function (TransactionDetail $detail) use ($returnedModifierQtyMap) {
             $completedReturnedQty = (int) $detail->salesReturnItems
                 ->filter(fn (SalesReturnItem $item) => $item->salesReturn?->status === SalesReturnStatus::Completed)
                 ->sum('qty_return');
 
-            return $completedReturnedQty < (int) $detail->qty;
+            if ($completedReturnedQty < (int) $detail->qty) {
+                return true;
+            }
+
+            return $detail->modifiers->contains(function ($modifier) use ($returnedModifierQtyMap) {
+                $returned = (float) ($returnedModifierQtyMap[$modifier->id] ?? 0);
+
+                return $returned < max(1, (int) ($modifier->qty ?? 1)) - 0.0001;
+            });
         });
     }
 }

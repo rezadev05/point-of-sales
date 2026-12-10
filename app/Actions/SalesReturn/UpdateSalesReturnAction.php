@@ -37,11 +37,18 @@ class UpdateSalesReturnAction
             ]);
 
             $salesReturn->items()->delete();
-            $salesReturn->items()->createMany($payload['items']);
+            foreach ($payload['items'] as $itemPayload) {
+                $modifiers = $itemPayload['modifiers'] ?? [];
+                unset($itemPayload['modifiers']);
+                $item = $salesReturn->items()->create($itemPayload);
+                if ($modifiers !== []) {
+                    $item->modifiers()->createMany($modifiers);
+                }
+            }
         });
 
         $salesReturn->refresh();
-        $salesReturn->load('items.product');
+        $salesReturn->load('items.product', 'items.modifiers');
         $this->auditLogService->log(
             event: 'sales_return.updated',
             module: 'sales_returns',

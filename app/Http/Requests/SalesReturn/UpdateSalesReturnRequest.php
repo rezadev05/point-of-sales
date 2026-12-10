@@ -21,6 +21,18 @@ class UpdateSalesReturnRequest extends FormRequest
             'items.*.qty_return' => ['nullable', 'integer', 'min:0'],
             'items.*.return_reason' => ['nullable', 'string', 'max:255'],
             'items.*.restock_to_inventory' => ['nullable', 'boolean'],
+            'items.*.modifiers' => ['nullable', 'array'],
+            'items.*.modifiers.*.transaction_detail_modifier_id' => ['required', 'integer', 'exists:transaction_detail_modifiers,id'],
+            'items.*.modifiers.*.qty_return' => ['nullable', 'integer', 'min:0'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'items.*.qty_return.min' => 'Qty retur produk tidak boleh negatif.',
+            'items.*.modifiers.*.qty_return.min' => 'Qty retur modifier tidak boleh negatif.',
+            'items.*.modifiers.*.transaction_detail_modifier_id.exists' => 'Modifier retur tidak ditemukan pada transaksi asal.',
         ];
     }
 }

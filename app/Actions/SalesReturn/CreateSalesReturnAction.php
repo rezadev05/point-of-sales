@@ -35,12 +35,19 @@ class CreateSalesReturnAction
                 'notes' => $payload['notes'],
             ]);
 
-            $salesReturn->items()->createMany($payload['items']);
+            foreach ($payload['items'] as $itemPayload) {
+                $modifiers = $itemPayload['modifiers'] ?? [];
+                unset($itemPayload['modifiers']);
+                $item = $salesReturn->items()->create($itemPayload);
+                if ($modifiers !== []) {
+                    $item->modifiers()->createMany($modifiers);
+                }
+            }
 
             return $salesReturn;
         });
 
-        $salesReturn->load('items.product');
+        $salesReturn->load('items.product', 'items.modifiers');
         $this->auditLogService->log(
             event: 'sales_return.created',
             module: 'sales_returns',

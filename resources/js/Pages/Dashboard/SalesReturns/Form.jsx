@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { Fragment, useEffect, useMemo } from "react";
 import { Head, Link, router, useForm } from "@inertiajs/react";
 import DashboardLayout from "@/Layouts/DashboardLayout";
 import Button from "@/Components/UI/Button";
@@ -33,6 +33,10 @@ export default function SalesReturnForm({
                 return_reason: detail.draft_item?.return_reason ?? "",
                 restock_to_inventory:
                     detail.draft_item?.restock_to_inventory ?? true,
+                modifiers: (detail.modifiers ?? []).map((modifier) => ({
+                    transaction_detail_modifier_id: modifier.id,
+                    qty_return: modifier.draft_qty_return ?? 0,
+                })),
             })),
         [transaction.details]
     );
@@ -70,21 +74,70 @@ export default function SalesReturnForm({
                 restock_to_inventory: true,
             };
             const qtyReturn = Number(current.qty_return || 0);
-            // detail.price adalah total baris, bukan harga satuan.
-            // Nominal retur proporsional dan kumulatif terhadap retur
-            // selesai sebelumnya, sama persis dengan hitungan server
-            // (SalesReturnService) agar pratinjau = nilai tersimpan.
+            // Nominal per komponen, sama persis dengan server
+            // (SalesReturnService): komponen produk dibagi qty produk,
+            // tiap modifier dibagi qty modifier-nya, masing-masing
+            // kumulatif terhadap retur selesai sebelumnya, ditambah
+            // porsi PPN exclusive komponen yang diretur.
+            const cumulative = (total, before, qty, sold) =>
+                Math.round((total * Math.min(before + qty, sold)) / sold) -
+                Math.round((total * Math.min(before, sold)) / sold);
             const qtySold = Math.max(1, Number(detail.qty || 0));
-            const lineTotal = Number(detail.price || 0);
             const returnedBefore = Number(detail.returned_completed_qty || 0);
-            const subtotal =
-                Math.round(
-                    (lineTotal * (returnedBefore + qtyReturn)) / qtySold
-                ) - Math.round((lineTotal * returnedBefore) / qtySold);
+            const productTotal = Number(
+                detail.product_total ?? detail.price ?? 0
+            );
+            let subtotal =
+                cumulative(productTotal, returnedBefore, qtyReturn, qtySold) +
+                cumulative(
+                    Number(detail.product_tax_allocation || 0),
+                    returnedBefore,
+                    qtyReturn,
+                    qtySold
+                );
+
+            const choiceMap = new Map(
+                (current.modifiers ?? []).map((modifier) => [
+                    modifier.transaction_detail_modifier_id,
+                    Number(modifier.qty_return || 0),
+                ])
+            );
+            const modifiers = (detail.modifiers ?? []).map((modifier) => {
+                const modifierQtyReturn = choiceMap.get(modifier.id) ?? 0;
+                const modifierSold = Math.max(1, Number(modifier.qty || 0));
+                const modifierBefore = Number(
+                    modifier.returned_completed_qty || 0
+                );
+                const modifierSubtotal =
+                    cumulative(
+                        Number(modifier.total || 0),
+                        modifierBefore,
+                        modifierQtyReturn,
+                        modifierSold
+                    ) +
+                    cumulative(
+                        Number(modifier.tax_allocation || 0),
+                        modifierBefore,
+                        modifierQtyReturn,
+                        modifierSold
+                    );
+                subtotal += modifierSubtotal;
+
+                return {
+                    ...modifier,
+                    qty_return: modifierQtyReturn,
+                    subtotal: modifierSubtotal,
+                };
+            });
 
             return {
                 ...detail,
+                modifiers,
                 qty_return: qtyReturn,
+                modifier_qty_return: modifiers.reduce(
+                    (carry, modifier) => carry + modifier.qty_return,
+                    0
+                ),
                 return_reason: current.return_reason || "",
                 restock_to_inventory: Boolean(current.restock_to_inventory),
                 subtotal,
@@ -93,9 +146,11 @@ export default function SalesReturnForm({
     }, [form.data.items, transaction.details]);
 
     const summary = useMemo(() => {
-        const selectedItems = itemStates.filter((item) => item.qty_return > 0);
+        const selectedItems = itemStates.filter(
+            (item) => item.qty_return > 0 || item.modifier_qty_return > 0
+        );
         const totalItems = selectedItems.reduce(
-            (carry, item) => carry + item.qty_return,
+            (carry, item) => carry + item.qty_return + item.modifier_qty_return,
             0
         );
         const totalAmount = selectedItems.reduce(
@@ -159,6 +214,25 @@ export default function SalesReturnForm({
             form.data.items.map((item) =>
                 item.transaction_detail_id === transactionDetailId
                     ? { ...item, [key]: value }
+                    : item
+            )
+        );
+    };
+
+    const updateModifier = (transactionDetailId, modifierId, value) => {
+        form.setData(
+            "items",
+            form.data.items.map((item) =>
+                item.transaction_detail_id === transactionDetailId
+                    ? {
+                          ...item,
+                          modifiers: (item.modifiers ?? []).map((modifier) =>
+                              modifier.transaction_detail_modifier_id ===
+                              modifierId
+                                  ? { ...modifier, qty_return: value }
+                                  : modifier
+                          ),
+                      }
                     : item
             )
         );
@@ -287,7 +361,8 @@ export default function SalesReturnForm({
                             </Table.Thead>
                             <Table.Tbody>
                                 {itemStates.map((item) => (
-                                    <Table.Tr key={item.id}>
+                                    <Fragment key={item.id}>
+                                    <Table.Tr>
                                         <Table.Td>
                                             <div>
                                                 <p className="font-medium text-slate-800 dark:text-slate-100">
@@ -357,6 +432,52 @@ export default function SalesReturnForm({
                                             {formatCurrency(item.subtotal)}
                                         </Table.Td>
                                     </Table.Tr>
+                                    {item.modifiers?.length > 0 && (
+                                        <Table.Tr key={`${item.id}-modifiers`}>
+                                            <Table.Td colSpan={8}>
+                                                <div className="space-y-2 pl-4">
+                                                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                                                        Modifier
+                                                    </p>
+                                                    {item.modifiers.map(
+                                                        (modifier) => (
+                                                            <div
+                                                                key={modifier.id}
+                                                                className="flex flex-wrap items-center gap-3 text-sm"
+                                                            >
+                                                                <span className="min-w-40 font-medium text-slate-700 dark:text-slate-200">
+                                                                    {modifier.name}
+                                                                </span>
+                                                                <span className="text-slate-500 dark:text-slate-400">
+                                                                    {formatCurrency(modifier.price_delta)} × beli {modifier.qty}, sudah retur {modifier.returned_completed_qty}, sisa {modifier.remaining_returnable_qty}
+                                                                </span>
+                                                                <Input
+                                                                    type="number"
+                                                                    min="0"
+                                                                    max={modifier.remaining_returnable_qty}
+                                                                    aria-label={`Qty retur modifier ${modifier.name}`}
+                                                                    value={modifier.qty_return}
+                                                                    disabled={!canEdit}
+                                                                    onChange={(event) =>
+                                                                        updateModifier(
+                                                                            item.id,
+                                                                            modifier.id,
+                                                                            event.target.value
+                                                                        )
+                                                                    }
+                                                                    className="h-10 w-24"
+                                                                />
+                                                                <span className="text-slate-500 dark:text-slate-400">
+                                                                    {formatCurrency(modifier.subtotal)}
+                                                                </span>
+                                                            </div>
+                                                        )
+                                                    )}
+                                                </div>
+                                            </Table.Td>
+                                        </Table.Tr>
+                                    )}
+                                    </Fragment>
                                 ))}
                             </Table.Tbody>
                         </Table>
